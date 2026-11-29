@@ -9,6 +9,8 @@ import { RuleEditor } from './RuleEditor.js'
 
 /** The session rule's scope line (decision-actions.ts `ruleScopeText`), spelled out: the test pins the wording. */
 const SESSION_SCOPE = 'Sessionszabály: csak ebben a sessionben érvényes, amíg az véget nem ér, és nem kerül fájlba.'
+const PROJECT_SCOPE = 'Projektszabály: csak ebben a projektben (.claude/settings.local.json).'
+const MACHINE_SCOPE = 'Gépszintű szabály: minden projektre és sessionre érvényes (~/.claude/settings.json).'
 
 function bashDecision(overrides: Partial<PendingDecisionView> = {}): PendingDecisionView {
   return {
@@ -299,14 +301,13 @@ describe('rule suggestion mark', () => {
     return [...html.matchAll(pattern)].map((match) => match[0])
   }
 
-  it('marks the project and the machine rule and names the suggested rule in their tooltip', () => {
+  it('marks the project and the machine rule and names the suggested rule in their tooltip after the scope', () => {
     const html = render(bashDecision({ suggestedRules: [{ toolName: 'Bash', ruleContent: 'node -e *' }] }))
     const buttons = ruleButtons(html)
     expect(buttons).toHaveLength(2)
-    for (const button of buttons) {
-      expect(button).toContain('title="A Claude Code szabályt javasol:\nBash(node -e *)"')
-      expect(button).toMatch(/<kbd class="suggested">[PG]<\/kbd>/)
-    }
+    expect(buttons[0]).toContain(`title="${PROJECT_SCOPE}\nA Claude Code szabályt javasol:\nBash(node -e *)"`)
+    expect(buttons[1]).toContain(`title="${MACHINE_SCOPE}\nA Claude Code szabályt javasol:\nBash(node -e *)"`)
+    for (const button of buttons) expect(button).toMatch(/<kbd class="suggested">[PG]<\/kbd>/)
   })
 
   it('marks the session rule too, with the suggested rule after its scope', () => {
@@ -316,17 +317,28 @@ describe('rule suggestion mark', () => {
     expect(session).toContain('<kbd class="suggested">S</kbd>')
   })
 
-  it('changes nothing without a suggestion, and the session rule still says its scope', () => {
+  it('marks nothing without a suggestion, and every rule button still says its scope', () => {
     const html = render(bashDecision())
-    const buttons = ruleButtons(html)
-    expect(buttons).toHaveLength(2)
-    for (const button of buttons) {
-      expect(button).not.toContain('title=')
-      expect(button).not.toContain('class="suggested"')
-    }
-    const [session] = ruleButtons(html, 'S')
-    expect(session).toContain(`title="${SESSION_SCOPE}"`)
-    expect(session).not.toContain('class="suggested"')
+    const buttons = ruleButtons(html, 'SPG')
+    expect(buttons).toHaveLength(3)
+    const scopes = [SESSION_SCOPE, PROJECT_SCOPE, MACHINE_SCOPE]
+    scopes.forEach((scope, index) => {
+      expect(buttons[index]).toContain(`title="${scope}"`)
+      expect(buttons[index]).not.toContain('class="suggested"')
+    })
+  })
+})
+
+describe('the rule box', () => {
+  it('holds the three rule buttons under its title, after allow and deny, each with its scope only', () => {
+    const html = render(bashDecision())
+    const box = /<div class="rule-group" role="group" aria-label="Szabály"><span class="rule-group-title">Szabály<\/span>(.*?)<\/div>/.exec(html)
+    expect(box).not.toBeNull()
+    const labels = [...(box?.[1] ?? '').matchAll(/<kbd[^>]*>([A-Z])<\/kbd> ([^<]*)<\/button>/g)].map(
+      (match) => `${match[1]} ${match[2]}`,
+    )
+    expect(labels).toEqual(['S Session', 'P Projekt', 'G Gép'])
+    expect(html.indexOf('rule-group')).toBeGreaterThan(html.indexOf('</kbd> Tiltás</button>'))
   })
 })
 
@@ -339,7 +351,7 @@ describe('the session rule button', () => {
   it('shows on a command between deny and the project rule, with its label', () => {
     const html = render(bashDecision())
     expect(keysInOrder(html)).toEqual(['A', 'D', 'S', 'P', 'G'])
-    expect(html).toMatch(/<kbd[^>]*>S<\/kbd> Sessionszabály<\/button>/)
+    expect(html).toMatch(/<kbd[^>]*>S<\/kbd> Session<\/button>/)
   })
 
   it('is disabled on a freshly mounted panel, like every allowing button', () => {
@@ -376,6 +388,7 @@ describe('the session rule button', () => {
     expect(keysInOrder(html)).toEqual(['A', 'D', 'S'])
     expect(html).toContain('Erre a sessionre automatikusan')
     expect(html).not.toContain('Sessionszabály')
+    expect(html).not.toContain('rule-group')
   })
 })
 

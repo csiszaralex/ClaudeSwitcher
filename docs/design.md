@@ -706,7 +706,9 @@ version (`localSettings` / `userSettings`). The app writes no settings file. The
 option asks for a separate confirmation, because it affects every session.
 
 **Session rule (added 2026-11-28, unmeasured until the owner's live test).** The third rule
-button, "Sessionszabály" (key S, the letter the edit kind already uses for its session option),
+button, "Sessionszabály" (key S, the letter the edit kind already uses for its session option;
+since 2026-11-30 the three rule buttons sit in one box titled "Szabály" and show only their scope,
+"Session", "Projekt", "Gép", so the tool row fits on one line),
 sends the same `addRules` entry with `destination: 'session'`. The hooks reference
 (https://code.claude.com/docs/en/hooks, "Permission update entries", "Destinations", read
 2026-11-28) lists `session` as "in-memory only, discarded when the session ends", next to
