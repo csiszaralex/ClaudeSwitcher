@@ -2,8 +2,8 @@ import { randomBytes } from 'node:crypto'
 
 /**
  * The daemon token's format, owned here because the token is the daemon's credential: 16 random
- * bytes as 32 lowercase hex digits. The hooks present it as `Bearer <token>`, the overlay as the
- * WebSocket query parameter; `matchesSecret` compares both.
+ * bytes as 32 lowercase hex digits. The hooks present it as `Bearer <token>`, which `matchesSecret`
+ * compares.
  */
 const TOKEN_BYTES = 16
 

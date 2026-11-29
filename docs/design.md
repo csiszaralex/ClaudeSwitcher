@@ -574,7 +574,7 @@ So the user's answers reach a session only through the hooks Claude Code asks: `
 claudeswitcher/                    pnpm workspace + Nx
 ├─ packages/core/          session discovery, transcript parsing, decision model, hook contract
 │                          with two entry points: `index` (Node) and `/browser` (Node-free)
-├─ packages/daemon/        hook HTTP endpoint, WS hub, poll, DecisionBroker
+├─ packages/daemon/        hook HTTP endpoint, poll, DecisionBroker, state subscription
 ├─ apps/desktop/           Electron: tray, global hotkey, overlay
 ```
 
@@ -603,7 +603,8 @@ cannot be an ES module), and the workspace packages are built into the main proc
 
 **The daemon runs in the Electron main process**, not as a separate process: the WS hub has one
 owner, and the lifecycle is simpler. The module boundary is there, though, in case it has to be
-moved out later.
+moved out later. (Since changed: there is no WS hub any more, the main process forwards the state
+to the overlay over IPC, issue #14, "The state over IPC" in §7.)
 
 **Form factor:** a tray icon + a global hotkey overlay. Normally invisible; the tray icon's colour
 shows what waits and its tooltip the number of waiting sessions (README, "The tray"), and the
@@ -789,9 +790,10 @@ Not IO-free; the Node-free part is available through the `/browser` entry point 
   time). After every successful scan a `tick` goes to the `subscribe` listeners (the overlay gets it
   while it shows, see "The state over IPC" below). An unchanged transcript is not
   searched for or read again (the transcript cache, see "Idle CPU" below).
-- **`Hub`**: WS towards the overlay (there is no extension). It checks the token before the
+- ~~**`Hub`**: WS towards the overlay (there is no extension). It checks the token before the
   handshake (`verifyClient`), and every message carries the `protocol` version
-  (`DAEMON_PROTOCOL`).
+  (`DAEMON_PROTOCOL`).~~ **Removed** (issue #14): the daemon hands its state to `subscribe`
+  listeners, and the main process forwards it over IPC (§7, "The state over IPC").
 
 ### `apps/desktop`
 
@@ -839,6 +841,11 @@ gets the token or the port, and the CSP lost `ws:`. The decisions:
 - *One interface for the source* (`StateSource`: `state` and `subscribe`). The `daemon:state`
   handler and the relay read the daemon only through it, so moving the daemon into a process of
   its own changes only what implements it.
+- *The hub is gone.* Nothing else read the daemon's WebSocket (the hooks talk HTTP, and there is no
+  extension), so the hub, its `?token=` URL and the `ws` dependency left the daemon. A token
+  holder now has no network read channel: the token opens only the hook routes, which feed the
+  daemon, and none of them answers with the state (the permission request gets only its own
+  decision).
 
 **An outdated install.** At start-up and after every install or uninstall the main process
 compares the hooks in `settings.json` with `HOOK_CONTRACT` (`claude-integration.ts`
@@ -1087,9 +1094,9 @@ collector's included.
 - Per periodic job `<name>=<runs>/<ms>ms`, the runs and their summed time (`performance.now()`):
   `scan`, the daemon's `refresh` that scanned, its wall time (asynchronous, so it includes waiting
   and other work in between); `broadcast`, the daemon's state broadcast (building the state,
-  `JSON.stringify`, the comparison with the last message and the send), counted also when the
-  message is the same as the last one and not sent, with the average message length in UTF-16 code
-  units (`/<chars>ch`); `tray`, the tray tick (`index.ts` `syncTray`) without its notifier part;
+  `JSON.stringify`, the comparison with the last state and the calls of its `subscribe` listeners;
+  until issue #14 the send over the hub), counted also when the state is the same as the last one
+  and not sent, with the average length of the serialised state in UTF-16 code units (`/<chars>ch`); `tray`, the tray tick (`index.ts` `syncTray`) without its notifier part;
   `notifier`, that part (`notifier.observe` and the toasts it shows); `seen`, the seen watch's poll
   (`watchSeen`). The daemon reports its two through `startDaemon`'s `onTimed` option.
 

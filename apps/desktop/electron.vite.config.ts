@@ -23,7 +23,7 @@ function workspaceDependencies(manifest: unknown): string[] {
 /**
  * The main process is an ES module (`"type": "module"` in `package.json`). Our workspace packages
  * are still built into the bundle, together with their transitive dependencies (hono,
- * @hono/node-server, ws): those are not in this app's `dependencies`, so they are not externalized.
+ * @hono/node-server): those are not in this app's `dependencies`, so they are not externalized.
  * So at runtime only `koffi`, `electron-updater` (with its own dependencies) and `electron` come from
  * `node_modules`.
  *

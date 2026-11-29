@@ -56,7 +56,7 @@ A pnpm workspace with Nx, all TypeScript:
 | Package | Owns |
 |---|---|
 | `packages/core` | Session discovery (registry and IDE lock parsing, process liveness), transcript reading, the decision model (classifying a permission request, building the hook response), the hook contract, the settings file writer. Two entry points: the main one (Node) and `@claudeswitcher/core/browser` (no `node:` imports, for the renderer). A third, `@claudeswitcher/core/testing`, holds the shared test helpers and is used by tests only. |
-| `packages/daemon` | The HTTP hook server, the WebSocket hub, the poll that re-reads sessions and transcripts, the session store and the `DecisionBroker`, which owns the held permission requests. |
+| `packages/daemon` | The HTTP hook server, the poll that re-reads sessions and transcripts, the session store, the `DecisionBroker`, which owns the held permission requests, and the state's `subscribe`, through which the main process forwards it to the overlay. |
 | `apps/desktop` | The Electron app: `main` (tray, global hotkey, windows, window focus, Claude Code integration, start-up and quit), `preload` (one per window), `renderer` (React: the overlay and the setup window), `shared` (code both main and renderer compile, such as the settings list and the IPC channels). |
 
 The daemon runs inside the Electron main process, not as a separate process; the package boundary is there so it could be moved out.

@@ -2,11 +2,11 @@ import type { Server as HttpServer, IncomingMessage, ServerResponse } from 'node
 import type { AddressInfo, Socket } from 'node:net'
 import { performance } from 'node:perf_hooks'
 import { serve, type ServerType } from '@hono/node-server'
-import { DAEMON_HOST, DAEMON_PROTOCOL, POLL_INTERVAL_MS, type ProcessProbe, type SessionView, type UserDecision } from '@claudeswitcher/core'
+import { DAEMON_HOST, POLL_INTERVAL_MS, type ProcessProbe, type SessionView, type UserDecision } from '@claudeswitcher/core'
 import { DecisionBroker, type AutoDecider, type DecideResult, type PendingDecisionView } from './decision-broker.js'
 import { createHookApp } from './hook-server.js'
-import { Hub } from './hub.js'
 import { scanSessions } from './scanner.js'
+import { logServerErrors } from './server-errors.js'
 import { SessionStore } from './session-store.js'
 import { createTranscriptCache } from './transcript-cache.js'
 import { createToken } from './token.js'
@@ -61,10 +61,10 @@ export interface DaemonOptions {
    * Called after every run of a periodic job with its time in ms (`performance.now()`), for the
    * desktop app's performance log. `scan`: one `refresh` that ran a scan (a call that joined the
    * running one is not counted), failed ones too, its wall time (the scan is asynchronous, so other
-   * work interleaves). `broadcast`: one state broadcast, the time of its
-   * synchronous body (building the state, `JSON.stringify`, the comparison with the last message and
-   * the send), and the serialised message's length in UTF-16 code units (`chars`), also when the
-   * message equals the last one and is not sent. Must not throw.
+   * work interleaves). `broadcast`: one state broadcast, the time of its synchronous body (building
+   * the state, `JSON.stringify`, the comparison with the last state and the calls of the `subscribe`
+   * listeners), and the serialised state's length in UTF-16 code units (`chars`), also when the state
+   * equals the last one and is not sent. Must not throw.
    */
   onTimed?: ((job: DaemonJob, ms: number, chars?: number) => void) | undefined
   /**
@@ -129,8 +129,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   })
   const port = (server.address() as AddressInfo).port
   // The @hono/node-server `serve()` returns a node:http Server with the default (not HTTP/2)
-  // configuration; the WS hub shares it.
-  const hub = new Hub(server as HttpServer, token)
+  // configuration.
+  logServerErrors(server as HttpServer)
   const connections = trackOpenRequests(server as HttpServer)
 
   function state(): DaemonState {
@@ -152,16 +152,16 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
 
   // The SessionStore signals on every `apply*` call, also when the state did not change, so every
   // poll (`POLL_INTERVAL_MS`) would send the same snapshot again. The filter is here on purpose, not
-  // in the store: the store only says "something happened", the hub decides what is worth sending.
-  // Comparing the serialised form is exact, unlike a field-by-field diff, which can be got wrong.
+  // in the store: the store only says "something happened", the broadcast decides what is worth
+  // sending. Comparing the serialised form is exact, unlike a field-by-field diff, which can be got
+  // wrong.
   let lastBroadcast = ''
   function broadcast(): void {
     const started = performance.now()
     const current = state()
-    const message = JSON.stringify({ type: 'state', protocol: DAEMON_PROTOCOL, payload: current })
+    const message = JSON.stringify(current)
     if (message !== lastBroadcast) {
       lastBroadcast = message
-      hub.broadcastRaw(message)
       emit({ kind: 'state', state: current })
     }
     onTimed?.('broadcast', performance.now() - started, message.length)
@@ -205,12 +205,10 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         // Only after a successful scan: a failed scan is not "every session vanished".
         decisions.pruneAbsent(new Set(snapshot.sessions.map((session) => session.record.sessionId)))
         // A heartbeat after EVERY successful scan, even when the snapshot did not change. Without it
-        // the client cannot tell "alive, just no change" from "the poll stopped", and for a
-        // monitoring tool the worst outcome is a stale list that looks live. A WebSocket ping would
-        // NOT cover this: the socket stays healthy even when the scanning died.
-        const at = Date.now()
-        hub.broadcastRaw(JSON.stringify({ type: 'tick', protocol: DAEMON_PROTOCOL, at }))
-        emit({ kind: 'tick', at })
+        // the reader cannot tell "alive, just no change" from "the poll stopped", and for a
+        // monitoring tool the worst outcome is a stale list that looks live. A sign that only the
+        // process lives would NOT cover this: it stays alive even when the scanning died.
+        emit({ kind: 'tick', at: Date.now() })
       } catch (error) {
         console.error('[daemon] refresh failed', error)
       } finally {
@@ -247,9 +245,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       // PermissionRequest arriving meanwhile or later gets an empty 200 at once.
       decisions.releaseAll()
       // Wait for a running scan: after shutdown no working promise may remain that keeps the
-      // process alive or writes into a closed hub.
+      // process alive.
       await refreshing?.catch(() => undefined)
-      await hub.close()
       await new Promise<void>((resolve) => {
         server.close(() => {
           resolve()
