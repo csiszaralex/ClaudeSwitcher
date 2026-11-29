@@ -581,8 +581,8 @@ claudeswitcher/                    pnpm workspace + Nx
 **The core is not IO-free.** `liveness.ts` (the PowerShell fallback probe), `transcript.ts`,
 `settings-writer.ts` and `paths.ts` use `node:` modules. So it has two entry points: the main
 `index` exports everything, `/browser` only the modules without a `node:` import (`browser.ts`:
-the decision model, the guards, the hook contract, the protocol, the rule text, subagent, tool
-details, tool names). The renderer may import only `/browser` as a value; an ESLint rule enforces
+the decision model, the guards, the hook contract, the rule text, subagent, tool
+details, tool names; until issue #14 also the protocol). The renderer may import only `/browser` as a value; an ESLint rule enforces
 this (`eslint.config.mjs`, `@typescript-eslint/no-restricted-imports`).
 
 (The originally planned `apps/vscode-ext` companion extension was not built, and it is not needed:
@@ -764,7 +764,8 @@ Not IO-free; the Node-free part is available through the `/browser` entry point 
 - **Shared modules, one fact in one place:** `hook-contract.ts` (the installed hooks, their routes
   and timeouts, and the release time: `PERMISSION_RELEASE_AFTER_MS`, computed from the 600 s
   timeout), `timings.ts` (`POLL_INTERVAL_MS`, `PROBE_TTL_MS`), `guards.ts` (input guards),
-  `tool-names.ts` (tool name sets), `protocol.ts` (`DAEMON_PROTOCOL`).
+  `tool-names.ts` (tool name sets), `protocol.ts` (`DAEMON_PROTOCOL`). (Since changed: `protocol.ts`
+  is gone with the hub, issue #14; the daemon's host, `DAEMON_HOST`, lives in `hook-contract.ts`.)
 
 ### `packages/daemon`
 
@@ -842,10 +843,12 @@ gets the token or the port, and the CSP lost `ws:`. The decisions:
   handler and the relay read the daemon only through it, so moving the daemon into a process of
   its own changes only what implements it.
 - *The hub is gone.* Nothing else read the daemon's WebSocket (the hooks talk HTTP, and there is no
-  extension), so the hub, its `?token=` URL and the `ws` dependency left the daemon. A token
-  holder now has no network read channel: the token opens only the hook routes, which feed the
-  daemon, and none of them answers with the state (the permission request gets only its own
-  decision).
+  extension), so the hub, its `?token=` URL and the `ws` dependency left the daemon, and core's
+  `protocol.ts` with them (`daemonWsUrl`, the WebSocket path and token parameter, and the protocol
+  version `DAEMON_PROTOCOL`, which only the socket's messages carried: main and renderer ship in
+  one build). A token holder now has no network read channel: the token opens only the hook
+  routes, which feed the daemon, and none of them answers with the state (the permission request
+  gets only its own decision).
 
 **An outdated install.** At start-up and after every install or uninstall the main process
 compares the hooks in `settings.json` with `HOOK_CONTRACT` (`claude-integration.ts`

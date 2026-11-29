@@ -144,9 +144,8 @@ The shared modules, each the one home of its facts. Core modules marked "/browse
 
 **Core (`packages/core/src/`):**
 
-- `hook-contract.ts` (/browser): the installed hooks (`HOOK_CONTRACT`), their routes and timeouts, the release time computed from the 600 s permission timeout (`PERMISSION_RELEASE_AFTER_MS`), the retired hooks (`LEGACY_HOOK_CONTRACT`), and the `lifecycle/*` kinds (`isLifecycleKind`, `lifecyclePath`).
+- `hook-contract.ts` (/browser): the daemon's host, loopback only (`DAEMON_HOST`; the port is the desktop's `main/daemon-port.ts`), the installed hooks (`HOOK_CONTRACT`), their routes and timeouts, the release time computed from the 600 s permission timeout (`PERMISSION_RELEASE_AFTER_MS`), the retired hooks (`LEGACY_HOOK_CONTRACT`), and the `lifecycle/*` kinds (`isLifecycleKind`, `lifecyclePath`).
 - `timings.ts`: the timings several modules use (`POLL_INTERVAL_MS`, `PROBE_TTL_MS`). It imports nothing from Node, but `/browser` does not export it.
-- `protocol.ts` (/browser): the contract between the daemon and the renderer: the protocol version (`DAEMON_PROTOCOL`) and the daemon's address (`DAEMON_HOST`, `DAEMON_WS_PATH`, `DAEMON_WS_TOKEN_PARAM`, `daemonWsUrl`).
 - `guards.ts` (/browser): input guards (`isRecord`, `nonEmptyString` and others), parsing a JSON line into a record without throwing (`parseRecordLine`, for the transcript lines), and flattening text to one line and truncating it (`flatText`, `truncate`).
 - `tool-names.ts` (/browser): the tool name sets (edit tools, command tools) and the Bash tool's name (`BASH_TOOL`). `decision.ts` picks each tool's required field from them (`requiredField`).
 - `decision.ts` (/browser): parsing and classifying a permission request (`parsePermissionRequest`) and the decision kinds (`DecisionKind`).
