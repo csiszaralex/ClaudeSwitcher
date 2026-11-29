@@ -70,6 +70,7 @@ import { SEEN_JUMP_HOLD_MS, SEEN_POLL_MS, createSeenWatch, showsSessionTab, watc
 import { createSettingsService } from './settings-service.js'
 import { parseSaveRequest, saveSetup, setupState, type SaveResult } from './setup-ipc.js'
 import { createSetupWindowController } from './setup-window.js'
+import { createStateRelay, type StateSource } from './state-relay.js'
 import {
   DAEMON_PORT,
   installIntegration,
@@ -501,14 +502,13 @@ async function startApp(): Promise<void> {
   })
   // Whether a jump is bringing up a window now (`OVERLAY_CHANNELS.focusSession`): one at a time.
   let jumpInFlight = false
+  // Where the overlay's daemon state comes from: its request below and its push (`stateRelay`).
+  const stateSource: StateSource = running
 
   // Every handler first checks the sender (`handleFrom`). Where the reply has a failure shape, a
   // foreign sender gets that; the other handlers throw, which is a rejected promise in the renderer.
-  handleFrom(RENDERER, OVERLAY_CHANNELS.connection, () => {
-    return { port: running.port, token: running.token }
-  })
   handleFrom(RENDERER, OVERLAY_CHANNELS.state, () => {
-    return running.state()
+    return stateSource.state()
   })
   handleFrom(RENDERER, OVERLAY_CHANNELS.finishesSeen, () => {
     return seenFinishesReply(finishesSeen)
@@ -685,6 +685,11 @@ async function startApp(): Promise<void> {
     isQuitting: quitSequence.isQuitting,
     focusReturn: createFocusReturn({ capture: captureForeground, restore: giveBackForeground }),
   })
+  // The daemon's state goes to the overlay as a push. Subscribed in the same synchronous run that
+  // created the overlay, so its page, which asks for the state once it has loaded, cannot ask
+  // before the subscription and miss a change in between.
+  const stateRelay = createStateRelay({ source: stateSource, send: overlay.send, isVisible: overlay.isVisible })
+  overlay.beforeShown(stateRelay.beforeShown)
   pushAutoAccept = () => {
     overlay.send(OVERLAY_CHANNELS.autoAcceptChanged, autoAccept.entries())
   }
@@ -1006,6 +1011,7 @@ async function startApp(): Promise<void> {
   quitSequence.setCleanup(() => {
     clearInterval(trayTimer)
     clearInterval(perfTimer)
+    stateRelay.stop()
     stopSeenWatch()
     // Before the tray too: a download finishing during the quit must not reach the destroyed icon.
     updates?.stop()

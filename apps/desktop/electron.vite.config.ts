@@ -5,7 +5,6 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
 import { injectCsp, rendererCsp } from './src/csp/renderer-csp.js'
-import { DAEMON_PORT } from './src/main/daemon-port.js'
 
 /**
  * The `workspace:` dependencies of the app's `package.json` (our own packages). They come from the
@@ -53,7 +52,7 @@ function rendererCspPlugin(): Plugin {
     transformIndexHtml: {
       order: 'pre',
       handler: (html, ctx) =>
-        injectCsp(html, rendererCsp({ daemonPort: DAEMON_PORT, dev: ctx.server !== undefined }), ctx.path),
+        injectCsp(html, rendererCsp({ dev: ctx.server !== undefined }), ctx.path),
     },
   }
 }
@@ -87,7 +86,7 @@ export default defineConfig({
   // `docs/tutorial/esm.md`). Because of `"type": "module"` electron-vite would emit ESM, so the format
   // is spelled out; the output is `out/preload/index.cjs` and `out/preload/setup.cjs`. Dependencies
   // are externalized by default (`build.externalizeDeps`).
-  // Two entries, one per window: the setup window's preload exposes only `SetupApi`, never the token.
+  // Two entries, one per window: the setup window's preload exposes only `SetupApi`.
   preload: {
     build: {
       rolldownOptions: {

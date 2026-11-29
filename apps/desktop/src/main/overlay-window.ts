@@ -33,6 +33,11 @@ export interface OverlayController {
   readonly isVisible: () => boolean
   /** Registers a listener for the overlay being hidden (its window's `hide` event, a re-created window included). */
   readonly onHidden: (listener: () => void) => void
+  /**
+   * Registers a listener called right before every `shown` signal goes to the page, so what it
+   * sends there arrives first (a re-created window included).
+   */
+  readonly beforeShown: (listener: () => void) => void
   /** Pushes a message to the overlay's page on `channel` (visible or not); nothing once its window is destroyed. */
   readonly send: (channel: string, payload: unknown) => void
 }
@@ -58,11 +63,14 @@ export function createOverlayController(options: {
   const allowRendererReload = createReloadLimiter()
   /** The `onHidden` listeners; every window `createOverlay` makes calls them. */
   const hiddenListeners: (() => void)[] = []
+  /** The `beforeShown` listeners; `sendShown` calls them. */
+  const beforeShownListeners: (() => void)[] = []
   /** The session to select on the next `shown` signal; `show` sets it, the window's `show` event sends and clears it. */
   let preferredSessionId: string | undefined
 
   /** The `shown` signal, with the preferred session when there is one (the renderer reads it with a check). */
   function sendShown(window: BrowserWindow): void {
+    for (const listener of beforeShownListeners) listener()
     const preferred = preferredSessionId
     preferredSessionId = undefined
     if (preferred === undefined) window.webContents.send(OVERLAY_CHANNELS.shown)
@@ -102,8 +110,8 @@ export function createOverlayController(options: {
 
     // Alt+F4 would close the frameless window too, and with it the only window for good. After that
     // the hotkey and the tray would reach a destroyed window ("Object has been destroyed") while the
-    // hooks live on. So a close only hides until the app quits: this way the renderer's state and
-    // its WS connection are kept too.
+    // hooks live on. So a close only hides until the app quits: this way the renderer's state is
+    // kept too.
     // On quit, `before-quit` starts the quit sequence before the windows' `close` events, so
     // `isQuitting()` is already true here and a real quit is not held back.
     window.on('close', (event) => {
@@ -185,6 +193,9 @@ export function createOverlayController(options: {
     isVisible: () => !overlay.isDestroyed() && overlay.isVisible(),
     onHidden: (listener) => {
       hiddenListeners.push(listener)
+    },
+    beforeShown: (listener) => {
+      beforeShownListeners.push(listener)
     },
     send: (channel, payload) => {
       if (!overlay.isDestroyed()) overlay.webContents.send(channel, payload)

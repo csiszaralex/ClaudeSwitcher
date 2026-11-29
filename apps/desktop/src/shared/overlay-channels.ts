@@ -2,14 +2,29 @@ import type { ConversationEntry } from '@claudeswitcher/core'
 import type { Daemon } from '@claudeswitcher/daemon'
 
 /**
- * The overlay's IPC channels: the main process handles the requests and sends `shown`, the overlay
- * preload (`preload/index.ts`) invokes and listens. Only a type import here: the preload bundles
- * this module, and the setup preload must never import it (a chunk shared by the two preloads
- * would not load in a sandboxed preload).
+ * The overlay's IPC channels: the main process handles the requests and sends `shown` and the
+ * pushes, the overlay preload (`preload/index.ts`) invokes and listens. Only a type import here: the
+ * preload bundles this module, and the setup preload must never import it (a chunk shared by the
+ * two preloads would not load in a sandboxed preload).
  */
 export const OVERLAY_CHANNELS = {
-  connection: 'daemon:connection',
+  /**
+   * The daemon's current state (main `state-relay.ts` `StateSource`), a `DaemonState`; the
+   * renderer reads it with a check (`sanitizeState`).
+   */
   state: 'daemon:state',
+  /**
+   * Pushed by the main process with every changed daemon state, whether the overlay shows or not
+   * (`state-relay.ts` `createStateRelay`), as `state` answers. The daemon never pushes an unchanged
+   * state again.
+   */
+  stateChanged: 'daemon:state-changed',
+  /**
+   * The daemon's heartbeat: the time (epoch ms) of its latest successful scan, pushed after every
+   * scan while the overlay shows and once right before every `shown` (`createStateRelay`). The
+   * renderer reads it with a check (`readTickAt`).
+   */
+  stateTick: 'daemon:state-tick',
   /**
    * The finishes the user has seen (main `index.ts` `finishesSeen`), as `seenFinishesReply` gives
    * them; the renderer reads them with a check (`readSeenFinishes`).

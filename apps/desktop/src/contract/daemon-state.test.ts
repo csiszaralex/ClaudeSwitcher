@@ -2,8 +2,6 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   DAEMON_HOST,
-  DAEMON_PROTOCOL,
-  daemonWsUrl,
   hookPath,
   ideDir,
   projectsDir,
@@ -20,16 +18,17 @@ import {
   type UsageLimit,
 } from '@claudeswitcher/core'
 import { fakeProbe, hookPayload, tempDir } from '@claudeswitcher/core/testing'
-import { startDaemon, type Daemon, type PendingDecisionView } from '@claudeswitcher/daemon'
+import { startDaemon, type Daemon, type DaemonState, type PendingDecisionView } from '@claudeswitcher/daemon'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { parseDaemonMessage, sanitizeState } from '../renderer/state-message.js'
+import { sanitizeState } from '../renderer/state-message.js'
 
 /**
- * The contract between the daemon's state message and the renderer's `sanitizeState`. The daemon
- * builds the state with its real code (`startDaemon`: the registry scan, the transcripts, the hooks,
- * the held requests) and sends it over its real WebSocket; the renderer reads that very message with
- * `parseDaemonMessage`, as `useDaemonState` does, and the same state through a structured clone, as
- * the IPC path (`daemon:state`) carries it. Both must keep every session and request with every
+ * The contract between the daemon's state and the renderer's `sanitizeState`. The daemon builds the
+ * state with its real code (`startDaemon`: the registry scan, the transcripts, the hooks, the held
+ * requests) and hands it to its `subscribe` listener, which the main process forwards to the overlay
+ * (`main/state-relay.ts`); its `state()` answers the overlay's request (`OVERLAY_CHANNELS.state`).
+ * The IPC carries both as a structured clone, so the renderer reads a clone of each with
+ * `sanitizeState`, as `useDaemonState` does. Both must keep every session and request with every
  * field unchanged.
  *
  * The field lists below are typed against the daemon's types: a field added to one of the types
@@ -111,9 +110,18 @@ const RULE_FIELDS = { toolName: true, ruleContent: true } satisfies FieldList<Pe
 /** The fields of a session the daemon always sends (`SessionView`'s required ones, and `pid`, which it always fills). */
 const BARE_SESSION_FIELDS = ['activity', 'cwd', 'name', 'pid', 'sessionId', 'status']
 
-/** The sorted union of the objects' own keys. */
+/**
+ * The object's own keys that carry a value. A key whose value is `undefined` carries nothing: the
+ * structured clone of the IPC keeps such a key (`SessionStore` `views` writes several optional
+ * fields whether set or not), and the renderer reads it as absent.
+ */
+function carried(object: object): string[] {
+  return Object.entries(object).flatMap(([key, value]) => (value === undefined ? [] : [key]))
+}
+
+/** The sorted union of the objects' keys that carry a value (`carried`). */
 function keysOf(objects: readonly object[]): string[] {
-  return [...new Set(objects.flatMap((object) => Object.keys(object)))].sort()
+  return [...new Set(objects.flatMap(carried))].sort()
 }
 
 function sorted(fields: object): string[] {
@@ -226,14 +234,10 @@ describe('the daemon state message and the renderer sanitizer', () => {
       ...extra,
     })
 
-    // The socket first: the daemon sends only changes, never the current state on connect.
-    const socket = new WebSocket(daemonWsUrl(daemon.port, daemon.token))
-    const messages: string[] = []
-    socket.addEventListener('message', (event) => {
-      messages.push(String(event.data))
-    })
-    await new Promise((resolve) => {
-      socket.addEventListener('open', resolve)
+    // Subscribed first: the daemon sends only changes, never the current state on subscribing.
+    const pushed: DaemonState[] = []
+    const unsubscribe = daemon.subscribe((update) => {
+      if (update.kind === 'state') pushed.push(update.state)
     })
 
     await daemon.refresh()
@@ -255,24 +259,19 @@ describe('the daemon state message and the renderer sanitizer', () => {
     })
     await daemon.refresh()
 
-    // The last state message is the daemon's current state.
-    const lastState = (): string | undefined => messages.filter((message) => message.includes('"type":"state"')).at(-1)
+    // The last pushed state is the daemon's current state.
     await vi.waitFor(() => {
-      const last = lastState()
-      expect(last === undefined ? undefined : (JSON.parse(last) as { payload: unknown }).payload).toEqual(
-        JSON.parse(JSON.stringify(daemon.state())),
-      )
+      expect(pushed.at(-1)).toEqual(daemon.state())
     })
-    socket.close()
+    unsubscribe()
 
-    const raw = lastState()!
-    const wire = JSON.parse(raw) as { protocol: unknown; payload: { sessions: SessionView[]; decisions: PendingDecisionView[] } }
-    expect(wire.protocol).toBe(DAEMON_PROTOCOL)
-    const { sessions, decisions } = wire.payload
+    // What the IPC hands the renderer: a structured clone of the push.
+    const wire = structuredClone(pushed.at(-1)!)
+    const { sessions, decisions } = wire
     expect(sessions.map((session) => session.sessionId)).toEqual([FINISHED, WAITING, BARE])
 
-    // What the renderer keeps, from the WebSocket and from the IPC path: everything, unchanged.
-    expect(parseDaemonMessage(raw)).toEqual({ kind: 'state', state: wire.payload })
+    // What the renderer keeps, from the push and from the request: everything, unchanged.
+    expect(sanitizeState(wire)).toEqual(wire)
     expect(sanitizeState(structuredClone(daemon.state()))).toEqual(daemon.state())
 
     // And the message carries every field, so the line above checked each of them.
@@ -290,10 +289,10 @@ describe('the daemon state message and the renderer sanitizer', () => {
 
     // The session with none of the optional fields, and its request.
     const bare = sessions.find((session) => session.sessionId === BARE)!
-    expect(Object.keys(bare).sort()).toEqual(BARE_SESSION_FIELDS)
+    expect(carried(bare).sort()).toEqual(BARE_SESSION_FIELDS)
     expect(bare.activity).toEqual({})
     const bareRequest = decisions.find((decision) => decision.summary === BARE_COMMAND)!
-    expect(Object.keys(bareRequest).sort()).toEqual(
+    expect(carried(bareRequest).sort()).toEqual(
       sorted(DECISION_FIELDS).filter((field) => !['agentId', 'agentType', 'description', 'permissionMode', 'plan'].includes(field)),
     )
   })
