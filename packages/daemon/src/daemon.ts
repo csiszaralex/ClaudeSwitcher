@@ -19,10 +19,23 @@ export interface DaemonState {
   decisions: PendingDecisionView[]
 }
 
+/**
+ * What the daemon tells a `subscribe` listener: a changed state (an identical snapshot is not sent
+ * again), or a heartbeat (`tick`) after every successful scan, with its time (`Date.now()`). The
+ * heartbeat is how a reader tells "alive, no change" from "the scanning stopped".
+ */
+export type DaemonUpdate = { kind: 'state'; state: DaemonState } | { kind: 'tick'; at: number }
+
 export interface Daemon {
   readonly port: number
   readonly token: string
   state(): DaemonState
+  /**
+   * Calls `listener` with every update (`DaemonUpdate`) from now on, never with the current state:
+   * read that with `state()` after subscribing. Returns the function that unsubscribes. A listener
+   * must not change the state it gets; one that throws is logged, and the others still get the update.
+   */
+  subscribe(listener: (update: DaemonUpdate) => void): () => void
   refresh(): Promise<void>
   /** The user's decision on a pending request (from the overlay, over IPC). */
   decide(id: string, decision: UserDecision): DecideResult
@@ -124,6 +137,19 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     return { sessions: sessions.views(), decisions: decisions.views() }
   }
 
+  const listeners = new Set<(update: DaemonUpdate) => void>()
+  function emit(update: DaemonUpdate): void {
+    for (const listener of listeners) {
+      // A failing listener must not break the hook or the scan that caused the update, nor keep the
+      // other listeners from it.
+      try {
+        listener(update)
+      } catch (error) {
+        console.error('[daemon] a state listener failed', error)
+      }
+    }
+  }
+
   // The SessionStore signals on every `apply*` call, also when the state did not change, so every
   // poll (`POLL_INTERVAL_MS`) would send the same snapshot again. The filter is here on purpose, not
   // in the store: the store only says "something happened", the hub decides what is worth sending.
@@ -131,10 +157,12 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   let lastBroadcast = ''
   function broadcast(): void {
     const started = performance.now()
-    const message = JSON.stringify({ type: 'state', protocol: DAEMON_PROTOCOL, payload: state() })
+    const current = state()
+    const message = JSON.stringify({ type: 'state', protocol: DAEMON_PROTOCOL, payload: current })
     if (message !== lastBroadcast) {
       lastBroadcast = message
       hub.broadcastRaw(message)
+      emit({ kind: 'state', state: current })
     }
     onTimed?.('broadcast', performance.now() - started, message.length)
   }
@@ -180,7 +208,9 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         // the client cannot tell "alive, just no change" from "the poll stopped", and for a
         // monitoring tool the worst outcome is a stale list that looks live. A WebSocket ping would
         // NOT cover this: the socket stays healthy even when the scanning died.
-        hub.broadcastRaw(JSON.stringify({ type: 'tick', protocol: DAEMON_PROTOCOL, at: Date.now() }))
+        const at = Date.now()
+        hub.broadcastRaw(JSON.stringify({ type: 'tick', protocol: DAEMON_PROTOCOL, at }))
+        emit({ kind: 'tick', at })
       } catch (error) {
         console.error('[daemon] refresh failed', error)
       } finally {
@@ -198,6 +228,16 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     port,
     token,
     state,
+    subscribe: (listener) => {
+      // A wrapper of its own, so the same function subscribed twice is two subscriptions.
+      const entry = (update: DaemonUpdate): void => {
+        listener(update)
+      }
+      listeners.add(entry)
+      return () => {
+        listeners.delete(entry)
+      }
+    },
     refresh,
     decide: (id, decision) => decisions.decide(id, decision),
     async stop() {

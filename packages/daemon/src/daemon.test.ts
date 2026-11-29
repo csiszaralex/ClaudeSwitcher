@@ -3,15 +3,16 @@ import { connect } from 'node:net'
 import path from 'node:path'
 import { DAEMON_PROTOCOL } from '@claudeswitcher/core'
 import { fakeProbe, hookPayload, tempDir, writeSessionRecord } from '@claudeswitcher/core/testing'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
-import { isToken, startDaemon, type Daemon } from './daemon.js'
+import { isToken, startDaemon, type Daemon, type DaemonUpdate } from './daemon.js'
 import { waitFor } from './test-helpers.js'
 
 const aliveProbe = fakeProbe()
 let running: Daemon | undefined
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await running?.stop()
   running = undefined
 })
@@ -214,6 +215,82 @@ describe('startDaemon', () => {
     } finally {
       await first.stop()
     }
+  })
+})
+
+/** Subscribes to the daemon and collects every update it sends, in order. */
+function collect(daemon: Daemon): { updates: DaemonUpdate[]; unsubscribe: () => void } {
+  const updates: DaemonUpdate[] = []
+  const unsubscribe = daemon.subscribe((update) => {
+    updates.push(update)
+  })
+  return { updates, unsubscribe }
+}
+
+describe('startDaemon: subscribe', () => {
+  it('sends a changed state and a tick after every scan, but not an unchanged state again', async () => {
+    // Two contracts, and the point is the two together. An identical snapshot is not sent again: the
+    // poll runs every 3 seconds, which would be twenty identical states a minute. But a heartbeat
+    // goes out after EVERY scan, or the reader could not tell "alive, no change" from "stopped".
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
+    const { updates } = collect(running)
+
+    const before = Date.now()
+    await running.refresh()
+    await running.refresh()
+
+    expect(updates.map((update) => update.kind)).toEqual(['state', 'tick', 'tick'])
+    const [first, tick] = updates
+    expect(first).toEqual({ kind: 'state', state: running.state() })
+    expect(tick?.kind === 'tick' ? tick.at : undefined).toBeGreaterThanOrEqual(before)
+  })
+
+  it('sends no tick for a failed scan', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const failing = fakeProbe({ refresh: () => Promise.reject(new Error('snapshot failed')) })
+    running = await startDaemon({ claudeDir: await fixture(), probe: failing, pollMs: 0 })
+    const { updates } = collect(running)
+    await running.refresh()
+    expect(updates).toEqual([])
+    expect(logged).toHaveBeenCalledWith('[daemon] refresh failed', expect.any(Error))
+  })
+
+  it('sends the state a hook changed, without a scan', async () => {
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
+    const daemon = running
+    await daemon.refresh()
+    const { updates } = collect(daemon)
+
+    void postHook(daemon, '/hooks/permission-request', { ...hookPayload('permissionRequest_bash'), session_id: 'sid-100' })
+    await waitFor(() => daemon.state().decisions)
+
+    const last = updates.at(-1)
+    expect(last?.kind).toBe('state')
+    expect(last?.kind === 'state' ? last.state : undefined).toEqual(daemon.state())
+    expect(daemon.state().decisions).toHaveLength(1)
+  })
+
+  it('stops sending to a listener that unsubscribed, and keeps sending to the others', async () => {
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
+    const gone = collect(running)
+    const kept = collect(running)
+    gone.unsubscribe()
+    await running.refresh()
+    expect(gone.updates).toEqual([])
+    expect(kept.updates.map((update) => update.kind)).toEqual(['state', 'tick'])
+  })
+
+  it('logs a listener that throws, and still sends the update to the others', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
+    const failure = new Error('listener failed')
+    running.subscribe(() => {
+      throw failure
+    })
+    const kept = collect(running)
+    await running.refresh()
+    expect(kept.updates.map((update) => update.kind)).toEqual(['state', 'tick'])
+    expect(logged).toHaveBeenCalledWith('[daemon] a state listener failed', failure)
   })
 })
 
