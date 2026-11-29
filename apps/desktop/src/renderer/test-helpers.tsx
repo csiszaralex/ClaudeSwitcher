@@ -1,14 +1,13 @@
 /**
  * The shared kit of the overlay's component tests (`*.test.tsx` in this folder, which run in
  * happy-dom): a fake `window.claudeswitcher` that implements the whole preload API and records
- * every call, a fake WebSocket that stands in for the daemon's hub, the builders of the invented
+ * every call and pushes the daemon's state as the main process does, the builders of the invented
  * sessions and requests, and `renderOverlay`, which renders the real `App` the way `main.tsx`
  * `Root` does, so a test states only its data. Only tests import it: the renderer's own type check
  * (`tsconfig.web.json`) excludes it, the tests' one (`tsconfig.web.test.json`) checks it, and no
  * entry point of the bundle imports it.
  */
 import type { AskQuestion, SessionView } from '@claudeswitcher/core'
-import { DAEMON_PROTOCOL } from '@claudeswitcher/core/browser'
 import type { DaemonState, PendingDecisionView } from '@claudeswitcher/daemon'
 import { act, cleanup, render } from '@testing-library/react'
 import { userEvent, type UserEvent } from '@testing-library/user-event'
@@ -53,30 +52,6 @@ export interface OverlaySetup {
 
 /** The fixed start of the overlay's clock: only `Date` is faked, so the key letters arm when a test says so. */
 export const START = Date.parse('2026-11-21T10:00:00.000Z')
-
-/**
- * A stand-in for the daemon's WebSocket. `useDaemonState` opens it with `new WebSocket(url)`, so the
- * fake is installed as the global; it opens on the next macrotask, as a real socket would, and a
- * test pushes a live state through it with `sendState`.
- */
-class FakeSocket {
-  static latest: FakeSocket | undefined
-  onopen: (() => void) | null = null
-  onmessage: ((event: { data: unknown }) => void) | null = null
-  onclose: (() => void) | null = null
-  onerror: (() => void) | null = null
-
-  constructor(readonly url: string) {
-    FakeSocket.latest = this
-    setTimeout(() => {
-      this.onopen?.()
-    }, 0)
-  }
-
-  close(): void {
-    // The hook closes the socket only on unmount; nothing to tell it then.
-  }
-}
 
 /** The fake main process's excluded sessions, and the overlay's listeners of their push. */
 interface FakeExclusion {
@@ -135,6 +110,7 @@ function fakeApi(
   setup: OverlaySetup,
   state: DaemonState,
   shown: Set<(preferred: string | undefined) => void>,
+  statePush: Set<(raw: unknown) => void>,
   autoAcceptPush: Set<(raw: unknown) => void>,
   exclusion: FakeExclusion,
 ): FakeApi {
@@ -144,8 +120,15 @@ function fakeApi(
   const autoAcceptReply = (): AutoAcceptEntry[] => [...autoAccept].map(([sessionId, allowed]) => ({ sessionId, allowed }))
   const listed = (sessionId: string): SessionView | undefined => state.sessions.find((s) => s.sessionId === sessionId)
   return {
-    connection: vi.fn(() => Promise.resolve({ port: 47_999, token: 'a'.repeat(64) })),
     state: vi.fn(() => Promise.resolve(structuredClone(state))),
+    onStateChanged: vi.fn((callback: (raw: unknown) => void) => {
+      statePush.add(callback)
+      return () => {
+        statePush.delete(callback)
+      }
+    }),
+    // No test needs the heartbeat: it changes only the status bar's time (`useDaemonState.test.ts`).
+    onStateTick: vi.fn(() => () => undefined),
     finishesSeen: vi.fn(() => Promise.resolve(seenFinishesReply(seen))),
     clearFinish: vi.fn((sessionId: string) => {
       const view = listed(sessionId)
@@ -248,7 +231,10 @@ export interface RenderedOverlay {
   user: UserEvent
   /** The overlay appears again (`OVERLAY_CHANNELS.shown`), without a session to select. */
   show: () => Promise<void>
-  /** A live state message from the daemon, as the hub sends it; the fake main process sees the new state too. */
+  /**
+   * A changed state from the daemon, as the main process pushes it (`OVERLAY_CHANNELS.stateChanged`);
+   * the fake main process sees the new state too.
+   */
   sendState: (next: DaemonState) => void
   /** The main process's push of the auto-accept sessions (`OVERLAY_CHANNELS.autoAcceptChanged`). */
   pushAutoAccept: (entries: readonly AutoAcceptEntry[]) => void
@@ -265,25 +251,23 @@ export interface RenderedOverlay {
 
 /**
  * Renders the overlay with `setup` as the daemon's state and the main process's data, waits until
- * the state has arrived the way `useDaemonState` gets it (the socket opens, then the state over
- * IPC), and cleans everything up when the test finishes.
+ * the state has arrived the way `useDaemonState` gets it (the request over IPC), and cleans
+ * everything up when the test finishes.
  */
 export async function renderOverlay(setup: OverlaySetup = {}): Promise<RenderedOverlay> {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(START)
   const shown = new Set<(preferred: string | undefined) => void>()
+  const statePush = new Set<(raw: unknown) => void>()
   const autoAcceptPush = new Set<(raw: unknown) => void>()
   const exclusion = fakeExclusion(setup)
-  // The daemon's state, which the fake main process reads too; a live message replaces it.
+  // The daemon's state, which the fake main process reads too; a push replaces it.
   const state: DaemonState = { sessions: setup.sessions ?? [], decisions: setup.decisions ?? [] }
-  const api = fakeApi(setup, state, shown, autoAcceptPush, exclusion)
+  const api = fakeApi(setup, state, shown, statePush, autoAcceptPush, exclusion)
   window.claudeswitcher = api
-  vi.stubGlobal('WebSocket', FakeSocket)
   onTestFinished(() => {
     cleanup()
-    vi.unstubAllGlobals()
     vi.useRealTimers()
-    FakeSocket.latest = undefined
   })
 
   render(<Overlay />)
@@ -300,12 +284,11 @@ export async function renderOverlay(setup: OverlaySetup = {}): Promise<RenderedO
       await settle()
     },
     sendState: (next) => {
-      const socket = FakeSocket.latest
-      if (socket === undefined) throw new Error('no socket is open')
+      if (statePush.size === 0) throw new Error('the overlay does not listen to the state push')
       state.sessions = next.sessions
       state.decisions = next.decisions
       act(() => {
-        socket.onmessage?.({ data: JSON.stringify({ type: 'state', protocol: DAEMON_PROTOCOL, payload: next }) })
+        for (const callback of statePush) callback(structuredClone(next))
       })
     },
     pushAutoAccept: (entries) => {

@@ -1,34 +1,42 @@
-import { daemonWsUrl } from '@claudeswitcher/core/browser'
 import type { DaemonState } from '@claudeswitcher/daemon'
 import { useEffect, useState } from 'react'
-import { parseDaemonMessage, sanitizeState } from './state-message.js'
+import { readTickAt, sanitizeState } from './state-message.js'
 
 export interface OverlayState extends DaemonState {
-  /** False while there is no live connection to the daemon: the list may be stale then. */
+  /**
+   * False until the daemon's state has arrived from the main process (while the first request is
+   * retried, too): the list is not the daemon's then.
+   */
   connected: boolean
   /**
-   * When the daemon last signalled that it scanned the sessions (`Date.now()`). `undefined` until a
-   * signal came. Not the time of the last CHANGE: the daemon does not resend an identical snapshot,
-   * so "no change" and "stopped" can be told apart only through this signal.
+   * When the daemon last signalled that it is alive (`Date.now()`): the time of its latest scan
+   * (the heartbeat, `OVERLAY_CHANNELS.stateTick`), or the arrival of a pushed state. `undefined`
+   * until a signal came. Not the time of the last CHANGE: the daemon does not resend an identical
+   * snapshot, so "no change" and "stopped" can be told apart only through this signal.
    */
   checkedAt: number | undefined
   /**
-   * The count of applied state messages (a live `state` message or the initial IPC request). From it
-   * the top ErrorBoundary knows a new state came and can retry rendering. The heartbeat (`tick`)
-   * does not increase it: the same state would fail the same way.
+   * The count of applied states (a push or the reply to the initial request). From it the top
+   * ErrorBoundary knows a new state came and can retry rendering. The heartbeat does not increase
+   * it: the same state would fail the same way.
    */
   stateVersion: number
 }
 
 /**
- * The wait before the given reconnect attempt. It starts at a quarter second and stops at ten
- * seconds: a machine woken from sleep reconnects fast, but a daemon that stays dead is not hammered.
+ * The wait before the given retry of the initial state request. It starts at a quarter second and
+ * stops at ten seconds: a failure that passes is retried fast, one that stays is not hammered.
  */
 export function retryDelayMs(attempt: number): number {
   return Math.min(10_000, 250 * 2 ** Math.max(0, attempt - 1))
 }
 
-/** Live state from the daemon's WebSocket hub, with reconnecting. */
+/**
+ * The daemon's state from the main process: requested once when the page loads
+ * (`OVERLAY_CHANNELS.state`), then every change as the main process pushes it (`stateChanged`),
+ * and the heartbeat (`stateTick`). Every state goes through `sanitizeState`, every heartbeat
+ * through `readTickAt`: anything can come over the IPC.
+ */
 export function useDaemonState(): OverlayState {
   const [state, setState] = useState<DaemonState>({ sessions: [], decisions: [] })
   const [connected, setConnected] = useState(false)
@@ -36,113 +44,72 @@ export function useDaemonState(): OverlayState {
   const [stateVersion, setStateVersion] = useState(0)
 
   useEffect(() => {
-    let socket: WebSocket | undefined
+    const api = window.claudeswitcher
     let closed = false
-    const isClosed = (): boolean => closed
     let attempt = 0
     let retry: ReturnType<typeof setTimeout> | undefined
-    // Once a live message has arrived, an IPC request that lands later must not overwrite it: the
-    // two channels travel separately, with no ordering guarantee between them.
-    let receivedLive = false
-    // The connection generation. It grows on reconnect, and every handler checks against ITS OWN
-    // generation. Without it, a state request started during an earlier, already closed connection
-    // could land later than a newer connection's data and overwrite the fresher data. `receivedLive`
-    // alone does not protect against this: `onclose` resets it.
-    let generation = 0
+    // Once a push has arrived, the reply to the request must not overwrite it: the main process may
+    // have read that reply before the change the push carries.
+    let receivedPush = false
 
-    const scheduleRetry = (): void => {
+    const apply = (next: DaemonState): void => {
+      setState(next)
+      setStateVersion((version) => version + 1)
+      setConnected(true)
+    }
+    // The latest signal wins: the heartbeat sent before a `shown` may be older than a state pushed
+    // while the overlay was hidden.
+    const alive = (at: number): void => {
+      setCheckedAt((current) => (current === undefined || at > current ? at : current))
+    }
+
+    // The pushes are subscribed BEFORE the request. The main process pushes only changes, so a
+    // change between a request made first and the subscription would be lost, and the overlay would
+    // stay stale until something changes AGAIN.
+    const stopState = api.onStateChanged((raw) => {
       if (closed) return
-      attempt += 1
-      retry = setTimeout(attemptConnect, retryDelayMs(attempt))
-    }
-
-    const connect = async (): Promise<void> => {
+      const clean = sanitizeState(raw)
+      if (clean === undefined) return
+      receivedPush = true
+      // A pushed state proves that the daemon is alive, as a heartbeat does.
+      alive(Date.now())
+      apply(clean)
+    })
+    const stopTick = api.onStateTick((raw) => {
       if (closed) return
-      const myGeneration = ++generation
+      const at = readTickAt(raw)
+      if (at !== undefined) alive(at)
+    })
 
-      const { port, token } = await window.claudeswitcher.connection()
-      // `closed` can change during the `await`; the function call keeps the compiler from taking it
-      // as false for good after the earlier `if (closed)`.
-      if (isClosed() || myGeneration !== generation) return
-
-      const next = new WebSocket(daemonWsUrl(port, token))
-      socket = next
-
-      next.onopen = () => {
-        if (closed || myGeneration !== generation) return
-        attempt = 0
-        setConnected(true)
-        // The state is deliberately requested ONLY after the connection opened. A change arriving
-        // between a request made before the open and the socket going live would be lost, and since
-        // the daemon does not resend identical snapshots, the overlay would stay stale until
-        // something changes AGAIN.
-        // sanitizeState cannot be left out here either: the IPC path does not go through
-        // parseDaemonMessage, so without it only the WebSocket would be protected from a bad shape.
-        // The `.catch` is there because an uncaught rejection in the renderer would be silent.
-        void window.claudeswitcher
-          .state()
-          .then((fresh) => {
-            const clean = sanitizeState(fresh)
-            if (clean === undefined) return
-            if (!closed && myGeneration === generation && !receivedLive) {
-              setState(clean)
-              setStateVersion((version) => version + 1)
-            }
-          })
-          .catch((error: unknown) => {
-            console.error('[overlay] could not read the initial state', error)
-          })
-        // A time-limited test launch looks for this line: the hidden overlay loads its page too, so the
-        // line proves that React ran, the IPC answered, and the WebSocket connected with the token.
-        // It does not print the token.
-        console.info('[overlay] live updates connected')
-      }
-
-      next.onmessage = (event) => {
-        if (closed || myGeneration !== generation) return
-        const parsed = parseDaemonMessage(event.data)
-        if (parsed === undefined) return
-        // Any message that parses proves the daemon has just scanned.
-        setCheckedAt(Date.now())
-        if (parsed.kind !== 'state') return
-        receivedLive = true
-        setState(parsed.state)
-        setStateVersion((version) => version + 1)
-      }
-
-      next.onclose = () => {
-        if (closed || myGeneration !== generation) return
-        // After a lost connection the overlay would silently stay stale, and in a monitoring tool
-        // that is as bad as wrong data. It reconnects, and meanwhile the user sees that there is no
-        // live connection.
-        setConnected(false)
-        receivedLive = false
-        scheduleRetry()
-      }
-
-      next.onerror = () => {
-        // `close` always follows; the reconnect is scheduled there.
-        next.close()
-      }
+    // A failed request (or a reply of the wrong shape) is retried, or the overlay would show no
+    // list until the next change, which on an idle machine may be long. The `.catch` is there
+    // because an uncaught rejection in the renderer would be silent.
+    const request = (): void => {
+      api
+        .state()
+        .then((raw) => {
+          if (closed) return
+          const clean = sanitizeState(raw)
+          if (clean === undefined) throw new Error('the state has an unexpected shape')
+          if (!receivedPush) apply(clean)
+          // A sign for a test launch in the renderer's console: the hidden overlay loads its page
+          // too, so the line proves that React ran and the IPC answered.
+          console.info('[overlay] live updates connected')
+        })
+        .catch((error: unknown) => {
+          if (closed) return
+          console.error('[overlay] could not read the initial state', error)
+          attempt += 1
+          retry = setTimeout(request, retryDelayMs(attempt))
+        })
     }
-
-    // EVERY attempt goes through this, the rescheduled ones too. If only the first got a `catch`,
-    // the rejection of a later attempt (for example when the IPC does not answer) would stay
-    // uncaught, AND the loop would stop silently: no more retries would be scheduled, and the
-    // overlay would stay "no connection" forever.
-    function attemptConnect(): void {
-      connect().catch((error: unknown) => {
-        console.error('[overlay] could not reach the daemon', error)
-        scheduleRetry()
-      })
-    }
-
-    attemptConnect()
+    request()
 
     return () => {
       closed = true
       if (retry !== undefined) clearTimeout(retry)
-      socket?.close()
+      stopState()
+      stopTick()
     }
   }, [])
 

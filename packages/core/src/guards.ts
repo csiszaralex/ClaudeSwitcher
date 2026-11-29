@@ -1,5 +1,5 @@
 /**
- * Small guards for untrusted input (hook body, registry file, IPC, WebSocket message), used
+ * Small guards for untrusted input (hook body, registry file, IPC message), used
  * everywhere. IO-free, also exported by the `/browser` entry point.
  */
 

@@ -2,10 +2,8 @@
  * The daemon's fixed port. Not ephemeral, because the installed hooks get this URL in
  * settings.json: a port that changed on every restart would make them dead after each restart.
  *
- * In a separate module without imports, because the build config (electron.vite.config.ts) takes it
- * from here too, for the renderer CSP. `claude-integration.ts` imports the core. electron-vite
- * compiles the config to CommonJS and leaves the dependencies external, so it would load the core's
- * ESM-only package with `require` (see `BUNDLED_WORKSPACE_PACKAGES`, the same problem in the main
- * process).
+ * Its one home: the daemon binds it (`main/index.ts` `startDaemon`), and the installed hooks point
+ * at it (`claude-integration.ts`, which re-exports it). The renderer never gets it: the overlay
+ * reads the daemon's state over IPC.
  */
 export const DAEMON_PORT = 47821

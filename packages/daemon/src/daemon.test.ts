@@ -1,17 +1,16 @@
 import { mkdir, utimes, writeFile } from 'node:fs/promises'
 import { connect } from 'node:net'
 import path from 'node:path'
-import { DAEMON_PROTOCOL } from '@claudeswitcher/core'
 import { fakeProbe, hookPayload, tempDir, writeSessionRecord } from '@claudeswitcher/core/testing'
-import { afterEach, describe, expect, it } from 'vitest'
-import { WebSocket } from 'ws'
-import { isToken, startDaemon, type Daemon } from './daemon.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isToken, startDaemon, type Daemon, type DaemonState, type DaemonUpdate } from './daemon.js'
 import { waitFor } from './test-helpers.js'
 
 const aliveProbe = fakeProbe()
 let running: Daemon | undefined
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await running?.stop()
   running = undefined
 })
@@ -20,18 +19,6 @@ async function fixture(): Promise<string> {
   const dir = await tempDir('cs-daemon-')
   await writeSessionRecord(dir)
   return dir
-}
-
-/**
- * Waits until every message the server has sent so far has arrived. The ws server answers a ping with
- * a pong (`autoPong`, on by default), and the frames on one socket arrive in order, so every earlier
- * message has arrived before the pong. The ping itself triggers no state message and does not skew
- * the count.
- */
-async function drained(socket: WebSocket): Promise<void> {
-  const pong = new Promise((resolve) => socket.once('pong', resolve))
-  socket.ping()
-  await pong
 }
 
 describe('startDaemon', () => {
@@ -73,85 +60,6 @@ describe('startDaemon', () => {
     expect(res.status).toBe(401)
   })
 
-  it('accepts a websocket connection carrying the right token', async () => {
-    // The positive control. Without it the two rejection tests would also pass if the connection
-    // failed for some reason unrelated to us.
-    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
-    const socket = new WebSocket(`ws://127.0.0.1:${running.port}/ws?token=${running.token}`)
-
-    await new Promise((resolve) => socket.on('open', resolve))
-    expect(socket.readyState).toBe(WebSocket.OPEN)
-    socket.close()
-  })
-
-  /**
-   * From the client's side: to an unauthenticated request the server sends an HTTP response instead
-   * of the 101, which the `ws` client reports as `unexpected-response`. There is no `open` then.
-   */
-  async function upgradeRejection(url: string): Promise<{ status: number | undefined; opened: boolean }> {
-    const socket = new WebSocket(url)
-    let opened = false
-    socket.on('open', () => {
-      opened = true
-    })
-    const status = await new Promise<number | undefined>((resolve) => {
-      socket.on('unexpected-response', (_request, response) => {
-        resolve(response.statusCode)
-        response.resume()
-      })
-      // A close after a 101 also ends up here, so a rejection after the handshake (the old way) fails the test.
-      socket.on('close', () => {
-        resolve(undefined)
-      })
-      socket.on('error', () => undefined)
-    })
-    socket.terminate()
-    return { status, opened }
-  }
-
-  it('answers 401 to a websocket upgrade presenting the wrong token, before any handshake', async () => {
-    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
-    expect(await upgradeRejection(`ws://127.0.0.1:${running.port}/ws?token=wrong`)).toEqual({
-      status: 401,
-      opened: false,
-    })
-  })
-
-  it('answers 401 to a websocket upgrade presenting no token, or a token of the right length', async () => {
-    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
-    expect(await upgradeRejection(`ws://127.0.0.1:${running.port}/ws`)).toEqual({ status: 401, opened: false })
-    const sameLength = running.token.replace(/^./, (c) => (c === '0' ? '1' : '0'))
-    expect(await upgradeRejection(`ws://127.0.0.1:${running.port}/ws?token=${sameLength}`)).toEqual({
-      status: 401,
-      opened: false,
-    })
-  })
-
-  it('does not re-broadcast an unchanged state, but does report every scan', async () => {
-    // Two separate contracts, and the point is the two together. An identical SNAPSHOT is not sent
-    // again: the poll runs every 3 seconds, which would be twenty identical messages a minute. But a
-    // heartbeat goes out after EVERY scan, or the client could not tell "alive, no change" from "the
-    // poll stopped".
-    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
-    await running.refresh()
-
-    const socket = new WebSocket(`ws://127.0.0.1:${running.port}/ws?token=${running.token}`)
-    const messages: string[] = []
-    socket.on('message', (data) => {
-      messages.push(data instanceof Buffer ? data.toString('utf8') : '')
-    })
-    await new Promise((resolve) => socket.on('open', resolve))
-
-    await running.refresh()
-    await running.refresh()
-    await drained(socket)
-    socket.close()
-
-    const types = messages.map((m) => (JSON.parse(m) as { type: string }).type)
-    expect(types.filter((t) => t === 'state')).toHaveLength(0)
-    expect(types.filter((t) => t === 'tick')).toHaveLength(2)
-  })
-
   it('reports the time of every scan and every broadcast, the unsent ones too, to onTimed', async () => {
     const timed: { job: string; ms: number; chars: number | undefined }[] = []
     running = await startDaemon({
@@ -167,33 +75,8 @@ describe('startDaemon', () => {
     // The second scan's snapshot is identical: its broadcast is not sent, but it is still timed.
     const broadcasts = timed.filter(({ job }) => job === 'broadcast')
     expect(broadcasts.length).toBeGreaterThanOrEqual(2)
-    const message = JSON.stringify({ type: 'state', protocol: DAEMON_PROTOCOL, payload: running.state() })
-    expect(broadcasts.at(-1)?.chars).toBe(message.length)
+    expect(broadcasts.at(-1)?.chars).toBe(JSON.stringify(running.state()).length)
     expect(timed.every(({ ms }) => ms >= 0)).toBe(true)
-  })
-
-  it('stamps every state and tick message with the protocol version', async () => {
-    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
-    const socket = new WebSocket(`ws://127.0.0.1:${running.port}/ws?token=${running.token}`)
-    const messages: { type: string; protocol?: unknown }[] = []
-    const gotTick = new Promise<void>((resolve) => {
-      socket.on('message', (data) => {
-        const message = JSON.parse(data instanceof Buffer ? data.toString('utf8') : '') as { type: string }
-        messages.push(message)
-        if (message.type === 'tick') resolve()
-      })
-    })
-    await new Promise((resolve) => socket.on('open', resolve))
-
-    // The first scan changes the snapshot (state) and then sends a heartbeat (tick).
-    await running.refresh()
-    await gotTick
-    socket.close()
-
-    expect(messages.map((m) => m.type)).toEqual(['state', 'tick'])
-    // The constant must exist too: with a missing export the two `undefined` values would match.
-    expect(DAEMON_PROTOCOL).toEqual(expect.any(Number))
-    for (const message of messages) expect(message.protocol).toBe(DAEMON_PROTOCOL)
   })
 
   it('uses the token it is given instead of generating one', async () => {
@@ -214,6 +97,87 @@ describe('startDaemon', () => {
     } finally {
       await first.stop()
     }
+  })
+})
+
+/** The states among the updates, in order. */
+function statesOf(updates: readonly DaemonUpdate[]): DaemonState[] {
+  return updates.flatMap((update) => (update.kind === 'state' ? [update.state] : []))
+}
+
+/** Subscribes to the daemon and collects every update it sends, in order. */
+function collect(daemon: Daemon): { updates: DaemonUpdate[]; unsubscribe: () => void } {
+  const updates: DaemonUpdate[] = []
+  const unsubscribe = daemon.subscribe((update) => {
+    updates.push(update)
+  })
+  return { updates, unsubscribe }
+}
+
+describe('startDaemon: subscribe', () => {
+  it('sends a changed state and a tick after every scan, but not an unchanged state again', async () => {
+    // Two contracts, and the point is the two together. An identical snapshot is not sent again: the
+    // poll runs every 3 seconds, which would be twenty identical states a minute. But a heartbeat
+    // goes out after EVERY scan, or the reader could not tell "alive, no change" from "stopped".
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
+    const { updates } = collect(running)
+
+    const before = Date.now()
+    await running.refresh()
+    await running.refresh()
+
+    expect(updates.map((update) => update.kind)).toEqual(['state', 'tick', 'tick'])
+    const [first, tick] = updates
+    expect(first).toEqual({ kind: 'state', state: running.state() })
+    expect(tick?.kind === 'tick' ? tick.at : undefined).toBeGreaterThanOrEqual(before)
+  })
+
+  it('sends no tick for a failed scan', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const failing = fakeProbe({ refresh: () => Promise.reject(new Error('snapshot failed')) })
+    running = await startDaemon({ claudeDir: await fixture(), probe: failing, pollMs: 0 })
+    const { updates } = collect(running)
+    await running.refresh()
+    expect(updates).toEqual([])
+    expect(logged).toHaveBeenCalledWith('[daemon] refresh failed', expect.any(Error))
+  })
+
+  it('sends the state a hook changed, without a scan', async () => {
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
+    const daemon = running
+    await daemon.refresh()
+    const { updates } = collect(daemon)
+
+    void postHook(daemon, '/hooks/permission-request', { ...hookPayload('permissionRequest_bash'), session_id: 'sid-100' })
+    await waitFor(() => daemon.state().decisions)
+
+    const last = updates.at(-1)
+    expect(last?.kind).toBe('state')
+    expect(last?.kind === 'state' ? last.state : undefined).toEqual(daemon.state())
+    expect(daemon.state().decisions).toHaveLength(1)
+  })
+
+  it('stops sending to a listener that unsubscribed, and keeps sending to the others', async () => {
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
+    const gone = collect(running)
+    const kept = collect(running)
+    gone.unsubscribe()
+    await running.refresh()
+    expect(gone.updates).toEqual([])
+    expect(kept.updates.map((update) => update.kind)).toEqual(['state', 'tick'])
+  })
+
+  it('logs a listener that throws, and still sends the update to the others', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
+    const failure = new Error('listener failed')
+    running.subscribe(() => {
+      throw failure
+    })
+    const kept = collect(running)
+    await running.refresh()
+    expect(kept.updates.map((update) => update.kind)).toEqual(['state', 'tick'])
+    expect(logged).toHaveBeenCalledWith('[daemon] a state listener failed', failure)
   })
 })
 
@@ -287,7 +251,7 @@ describe('startDaemon: held decisions', () => {
     expect(daemon.state().sessions[0]?.status).toBe('idle')
   })
 
-  it('broadcasts the decided session as no longer waiting in a single state message', async () => {
+  it('sends the decided session as no longer waiting in a single state', async () => {
     // Between two separate updates the renderer would briefly see a session already decided but
     // still "waiting".
     running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
@@ -297,27 +261,17 @@ describe('startDaemon: held decisions', () => {
     const [pending] = await waitFor(() => daemon.state().decisions)
     await postHook(daemon, '/hooks/notification', { ...hookPayload('notification_permissionPrompt'), session_id: 'sid-100' })
 
-    const socket = new WebSocket(`ws://127.0.0.1:${daemon.port}/ws?token=${daemon.token}`)
-    const states: Array<{ sessions: Array<{ status: string }>; decisions: unknown[] }> = []
-    socket.on('message', (data) => {
-      const message = JSON.parse(data instanceof Buffer ? data.toString('utf8') : '{}') as {
-        type: string
-        payload: (typeof states)[number]
-      }
-      if (message.type === 'state') states.push(message.payload)
-    })
-    await new Promise((resolve) => socket.on('open', resolve))
+    const { updates } = collect(daemon)
 
     daemon.decide(pending!.id, { type: 'allow' })
-    await drained(socket)
-    socket.close()
 
+    const states = statesOf(updates)
     expect(states).toHaveLength(1)
     expect(states[0]?.decisions).toEqual([])
     expect(states[0]?.sessions[0]?.status).toBe('idle')
   })
 
-  it('answers a request its AutoDecider takes at once, and never broadcasts it as pending', async () => {
+  it('answers a request its AutoDecider takes at once, and never sends it as pending', async () => {
     const decided: string[] = []
     running = await startDaemon({
       claudeDir: await fixture(),
@@ -333,12 +287,7 @@ describe('startDaemon: held decisions', () => {
     const daemon = running
     await daemon.refresh()
 
-    const socket = new WebSocket(`ws://127.0.0.1:${daemon.port}/ws?token=${daemon.token}`)
-    const messages: string[] = []
-    socket.on('message', (data) => {
-      messages.push(data instanceof Buffer ? data.toString('utf8') : '')
-    })
-    await new Promise((resolve) => socket.on('open', resolve))
+    const { updates } = collect(daemon)
 
     const res = await postHook(daemon, '/hooks/permission-request', { ...hookPayload('permissionRequest_bash'), session_id: 'sid-100' })
     expect(await res.json()).toEqual({
@@ -346,13 +295,11 @@ describe('startDaemon: held decisions', () => {
     })
     // The late permission_prompt of a decided request is no wait (`LATE_PROMPT_WINDOW_MS`).
     await postHook(daemon, '/hooks/notification', { ...hookPayload('notification_permissionPrompt'), session_id: 'sid-100' })
-    await drained(socket)
-    socket.close()
 
     expect(decided).toEqual(['Bash'])
     expect(daemon.state().decisions).toEqual([])
     expect(daemon.state().sessions[0]?.status).toBe('idle')
-    for (const message of messages) expect(message).not.toContain('"decisions":[{')
+    for (const state of statesOf(updates)) expect(state.decisions).toEqual([])
   })
 
   it('holds a request its AutoDecider does not take, as without one', async () => {
@@ -514,7 +461,7 @@ describe('startDaemon: held decisions', () => {
     }
   }
 
-  it('clears the waiting row in a single state message when the native prompt is answered after the Notification', async () => {
+  it('clears the waiting row in a single state when the native prompt is answered after the Notification', async () => {
     // Measured (2026-10-25): after a native No or Esc no Stop, PostToolUse or Notification comes, only
     // the held connection closes. After about 6 s of waiting the permission_prompt has already set the
     // wait, and nothing else would clear it.
@@ -526,22 +473,12 @@ describe('startDaemon: held decisions', () => {
     await postHook(daemon, '/hooks/notification', { ...hookPayload('notification_permissionPrompt'), session_id: 'sid-100' })
     expect(daemon.state().sessions[0]?.notificationText).toBe('Claude needs your permission to use Write')
 
-    const socket = new WebSocket(`ws://127.0.0.1:${daemon.port}/ws?token=${daemon.token}`)
-    const states: Array<{ sessions: Array<{ status: string }>; decisions: unknown[] }> = []
-    socket.on('message', (data) => {
-      const message = JSON.parse(data instanceof Buffer ? data.toString('utf8') : '{}') as {
-        type: string
-        payload: (typeof states)[number]
-      }
-      if (message.type === 'state') states.push(message.payload)
-    })
-    await new Promise((resolve) => socket.on('open', resolve))
+    const { updates } = collect(daemon)
 
     await held.abort()
     await waitFor(() => (daemon.state().decisions.length === 0 ? [true] : []))
-    await drained(socket)
-    socket.close()
 
+    const states = statesOf(updates)
     expect(daemon.state().sessions[0]?.status).toBe('idle')
     expect(daemon.state().sessions[0]?.notificationText).toBeUndefined()
     expect(states).toHaveLength(1)

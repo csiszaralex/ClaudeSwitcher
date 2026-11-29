@@ -1,6 +1,6 @@
 import type { SessionView, SubagentView } from '@claudeswitcher/core'
 import type { DaemonState, PendingDecisionView } from '@claudeswitcher/daemon'
-import { DAEMON_PROTOCOL, isDecisionKind, isRecord } from '@claudeswitcher/core/browser'
+import { isDecisionKind, isRecord } from '@claudeswitcher/core/browser'
 
 function isQuestion(value: unknown): boolean {
   if (!isRecord(value)) return false
@@ -83,9 +83,8 @@ function hasValidSenders(activity: unknown): boolean {
 /**
  * Cleans a state payload, or returns `undefined`. Never throws.
  *
- * BOTH transport paths go through this: the WebSocket message and the initial state requested over
- * IPC. That is the point: the initial state does not come over the WebSocket, so if only
- * `parseDaemonMessage` filtered, the IPC path would still let a bad shape in.
+ * Every state the overlay gets goes through this: the reply to its request and every push
+ * (`OVERLAY_CHANNELS.state`, `stateChanged`, `useDaemonState`). Anything can come over the IPC.
  *
  * It filters the ELEMENTS too, not just the containers. A `sessions: [null]` would pass a bare
  * `Array.isArray` check, App would throw on `view.sessionId`, and the ErrorBoundary would show an
@@ -124,26 +123,10 @@ export function sanitizeState(payload: unknown): DaemonState | undefined {
   }
 }
 
-/** What the daemon can tell us: a new state, or a heartbeat. */
-export type DaemonMessage = { kind: 'state'; state: DaemonState } | { kind: 'tick' }
-
 /**
- * Parses a WebSocket message, or returns `undefined`. Never throws.
- *
- * The `tick` is needed because the daemon does not resend an identical snapshot: without it the
- * client could not tell "alive, but no change" from "stopped".
+ * The time (epoch ms) a heartbeat push carries (`OVERLAY_CHANNELS.stateTick`), or `undefined` when
+ * it is not a finite number. Never throws.
  */
-export function parseDaemonMessage(data: unknown): DaemonMessage | undefined {
-  let message: unknown
-  try {
-    message = JSON.parse(String(data))
-  } catch {
-    return undefined
-  }
-  // A message with another (or no) protocol version is not parsed: its shape may differ from what is read here.
-  if (!isRecord(message) || message['protocol'] !== DAEMON_PROTOCOL) return undefined
-  if (message['type'] === 'tick') return { kind: 'tick' }
-  if (message['type'] !== 'state') return undefined
-  const state = sanitizeState(message['payload'])
-  return state === undefined ? undefined : { kind: 'state', state }
+export function readTickAt(raw: unknown): number | undefined {
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined
 }

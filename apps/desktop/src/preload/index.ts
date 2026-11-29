@@ -3,40 +3,41 @@ import { OVERLAY_CHANNELS } from '../shared/overlay-channels.js'
 import type { ClaudeSwitcherApi } from './api.js'
 
 /**
+ * Listens to a push of the main process on `channel`, handing the callback only the payload (never
+ * the `IpcRendererEvent`, through which `ipcRenderer` would be reachable). Returns the function that
+ * stops listening.
+ */
+function onPush(channel: string, callback: (raw: unknown) => void): () => void {
+  const listener = (_event: unknown, raw: unknown): void => {
+    callback(raw)
+  }
+  ipcRenderer.on(channel, listener)
+  return () => {
+    ipcRenderer.removeListener(channel, listener)
+  }
+}
+
+/**
  * The implementation of `ClaudeSwitcherApi`. The request channels belong to the handlers the main
  * process registers on `ipcMain` (main `ipc-handle.ts` `createHandleFrom`), `overlay:shown` to the
  * main process's `webContents.send` call (main `overlay-window.ts` `createOverlay`), and the
- * excluded and the auto-accept pushes to its `send` (main `index.ts`).
+ * daemon state, the excluded and the auto-accept pushes to its `send` (main `index.ts`,
+ * `state-relay.ts`).
  */
 const api: ClaudeSwitcherApi = {
-  connection: () => ipcRenderer.invoke(OVERLAY_CHANNELS.connection),
   state: () => ipcRenderer.invoke(OVERLAY_CHANNELS.state),
+  onStateChanged: (callback) => onPush(OVERLAY_CHANNELS.stateChanged, callback),
+  onStateTick: (callback) => onPush(OVERLAY_CHANNELS.stateTick, callback),
   finishesSeen: () => ipcRenderer.invoke(OVERLAY_CHANNELS.finishesSeen),
   clearFinish: (sessionId) => ipcRenderer.invoke(OVERLAY_CHANNELS.clearFinish, sessionId),
   excludedSessions: () => ipcRenderer.invoke(OVERLAY_CHANNELS.excludedSessions),
   setExcluded: (sessionId, excluded) => ipcRenderer.invoke(OVERLAY_CHANNELS.setExcluded, sessionId, excluded),
   setExcludedUntil: (sessionId, until) => ipcRenderer.invoke(OVERLAY_CHANNELS.setExcludedUntil, sessionId, until),
   clearDue: (sessionId) => ipcRenderer.invoke(OVERLAY_CHANNELS.clearDue, sessionId),
-  onExcludedChanged: (callback) => {
-    const listener = (_event: unknown, raw: unknown): void => {
-      callback(raw)
-    }
-    ipcRenderer.on(OVERLAY_CHANNELS.excludedChanged, listener)
-    return () => {
-      ipcRenderer.removeListener(OVERLAY_CHANNELS.excludedChanged, listener)
-    }
-  },
+  onExcludedChanged: (callback) => onPush(OVERLAY_CHANNELS.excludedChanged, callback),
   autoAccept: () => ipcRenderer.invoke(OVERLAY_CHANNELS.autoAccept),
   setAutoAccept: (sessionId, on) => ipcRenderer.invoke(OVERLAY_CHANNELS.setAutoAccept, sessionId, on),
-  onAutoAcceptChanged: (callback) => {
-    const listener = (_event: unknown, raw: unknown): void => {
-      callback(raw)
-    }
-    ipcRenderer.on(OVERLAY_CHANNELS.autoAcceptChanged, listener)
-    return () => {
-      ipcRenderer.removeListener(OVERLAY_CHANNELS.autoAcceptChanged, listener)
-    }
-  },
+  onAutoAcceptChanged: (callback) => onPush(OVERLAY_CHANNELS.autoAcceptChanged, callback),
   focusSession: (sessionId) => ipcRenderer.invoke(OVERLAY_CHANNELS.focusSession, sessionId),
   conversation: (sessionId) => ipcRenderer.invoke(OVERLAY_CHANNELS.conversation, sessionId),
   hide: () => ipcRenderer.invoke(OVERLAY_CHANNELS.hide),

@@ -1,10 +1,5 @@
 import type { UserDecision } from '@claudeswitcher/core'
 
-interface DaemonConnection {
-  port: number
-  token: string
-}
-
 /**
  * The API exposed to the renderer, in a single declaration. The preload's `api` object implements
  * it, and it is the type of the renderer's `window.claudeswitcher` (see `renderer/window-api.ts`).
@@ -13,9 +8,18 @@ interface DaemonConnection {
  * reads with a check.
  */
 export interface ClaudeSwitcherApi {
-  connection: () => Promise<DaemonConnection>
   /** The daemon's state; the renderer reads it with `sanitizeState`. */
   state: () => Promise<unknown>
+  /**
+   * Subscribes to the main process's push of every changed daemon state (answered like `state`);
+   * the returned function unsubscribes. As with `onShown`, the callback gets only the payload.
+   */
+  onStateChanged: (callback: (raw: unknown) => void) => () => void
+  /**
+   * Subscribes to the daemon's heartbeat, the time of its latest successful scan; the renderer
+   * reads it with `readTickAt`. The returned function unsubscribes.
+   */
+  onStateTick: (callback: (raw: unknown) => void) => () => void
   /**
    * The finishes the user has seen (`seenFinishesReply`); the renderer reads them with
    * `readSeenFinishes`.

@@ -54,7 +54,7 @@ function bringToFront(window: BrowserWindow): void {
 /**
  * The one setup window. Unlike the overlay it is a normal framed window: not always on top, in
  * the taskbar, and closing it really closes it (which confirms nothing). It gets its own preload,
- * `setup.cjs`, which exposes only `SetupApi`, never the daemon token.
+ * `setup.cjs`, which exposes only `SetupApi`.
  */
 export function createSetupWindowController(options: {
   page: RendererLocation

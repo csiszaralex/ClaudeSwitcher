@@ -2,9 +2,15 @@
  * The contract between Claude Code's hooks and the daemon's endpoints, in one place.
  *
  * The desktop installer takes the settings.json entries and the "is this hook ours" test from here,
- * the daemon its route paths, and the renderer the release time for its tooltip. IO-free, also
- * exported by the `/browser` entry point.
+ * the daemon its host and route paths, and the renderer the release time for its tooltip. IO-free,
+ * also exported by the `/browser` entry point.
  */
+
+/**
+ * The host the daemon listens on: loopback only. The installed hooks post to it (desktop
+ * `claude-integration.ts`, with the desktop's `DAEMON_PORT`).
+ */
+export const DAEMON_HOST = '127.0.0.1'
 
 /** Every hook endpoint of ours lives under this prefix. */
 const HOOK_PATH_PREFIX = '/hooks/'

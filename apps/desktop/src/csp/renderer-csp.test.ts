@@ -1,7 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { DAEMON_HOST } from '@claudeswitcher/core'
 import { describe, expect, it } from 'vitest'
-import { DAEMON_PORT } from '../main/daemon-port.js'
 import { CSP_PLACEHOLDER, injectCsp, rendererCsp } from './renderer-csp.js'
 
 function directives(policy: string): Map<string, string> {
@@ -14,12 +12,17 @@ function directives(policy: string): Map<string, string> {
 }
 
 describe('rendererCsp', () => {
-  const built = directives(rendererCsp({ daemonPort: DAEMON_PORT, dev: false }))
+  const built = directives(rendererCsp({ dev: false }))
+  const devPolicy = directives(rendererCsp({ dev: true }))
 
-  it('pins the websocket to the exact daemon host and port', () => {
-    // The CSP keeps its own host literal: the vite config that builds it cannot load core
-    // (see `daemon-port.ts`). This test is what ties the literal to `DAEMON_HOST`.
-    expect(built.get('connect-src')).toBe(`'self' ws://${DAEMON_HOST}:${DAEMON_PORT}`)
+  it('allows no connection beyond the page itself: no websocket, no daemon port', () => {
+    // The overlay gets the daemon's state over IPC. Without a `connect-src` the `default-src 'self'`
+    // applies to connections too.
+    for (const policy of [built, devPolicy]) {
+      expect(policy.has('connect-src')).toBe(false)
+      expect(policy.get('default-src')).toBe("'self'")
+      expect([...policy.values()].join(' ')).not.toMatch(/ws:|wss:|127\.0\.0\.1|localhost/)
+    }
   })
 
   it('closes the directives that do not fall back to default-src, and plugins', () => {
@@ -41,10 +44,8 @@ describe('rendererCsp', () => {
   it('allows the inline sources the dev server injects only in dev', () => {
     // @vitejs/plugin-react injects the React Refresh preamble as an inline module script, and the
     // Vite dev server injects the CSS as a <style> element.
-    const devPolicy = directives(rendererCsp({ daemonPort: DAEMON_PORT, dev: true }))
     expect(devPolicy.get('script-src')).toBe("'self' 'unsafe-inline'")
     expect(devPolicy.get('style-src')).toBe("'self' 'unsafe-inline'")
-    expect(devPolicy.get('connect-src')).toBe(`'self' ws://${DAEMON_HOST}:${DAEMON_PORT}`)
     expect(devPolicy.get('object-src')).toBe("'none'")
   })
 })

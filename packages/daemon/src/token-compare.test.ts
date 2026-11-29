@@ -19,7 +19,6 @@ describe('matchesSecret', () => {
 
   it('refuses a missing or empty value', () => {
     expect(matchesSecret(undefined, 'secret')).toBe(false)
-    expect(matchesSecret(null, 'secret')).toBe(false)
     expect(matchesSecret('', 'secret')).toBe(false)
   })
 

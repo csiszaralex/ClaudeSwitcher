@@ -30,7 +30,7 @@ export function loadPage(window: Pick<BrowserWindow, 'loadURL' | 'loadFile'>, lo
 
 /**
  * Locks a window to the page we load into it. Both windows (the overlay and the setup window) call
- * it. A foreign page would get the same preload, and with the overlay's that means the token, the
+ * it. A foreign page would get the same preload, and with the overlay's that means the sessions, the
  * pending requests and the power to decide them. So navigation started from the renderer, new
  * windows and `<webview>` are refused.
  *

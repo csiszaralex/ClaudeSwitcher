@@ -574,15 +574,15 @@ So the user's answers reach a session only through the hooks Claude Code asks: `
 claudeswitcher/                    pnpm workspace + Nx
 ├─ packages/core/          session discovery, transcript parsing, decision model, hook contract
 │                          with two entry points: `index` (Node) and `/browser` (Node-free)
-├─ packages/daemon/        hook HTTP endpoint, WS hub, poll, DecisionBroker
+├─ packages/daemon/        hook HTTP endpoint, poll, DecisionBroker, state subscription
 ├─ apps/desktop/           Electron: tray, global hotkey, overlay
 ```
 
 **The core is not IO-free.** `liveness.ts` (the PowerShell fallback probe), `transcript.ts`,
 `settings-writer.ts` and `paths.ts` use `node:` modules. So it has two entry points: the main
 `index` exports everything, `/browser` only the modules without a `node:` import (`browser.ts`:
-the decision model, the guards, the hook contract, the protocol, the rule text, subagent, tool
-details, tool names). The renderer may import only `/browser` as a value; an ESLint rule enforces
+the decision model, the guards, the hook contract, the rule text, subagent, tool
+details, tool names; until issue #14 also the protocol). The renderer may import only `/browser` as a value; an ESLint rule enforces
 this (`eslint.config.mjs`, `@typescript-eslint/no-restricted-imports`).
 
 (The originally planned `apps/vscode-ext` companion extension was not built, and it is not needed:
@@ -603,7 +603,8 @@ cannot be an ES module), and the workspace packages are built into the main proc
 
 **The daemon runs in the Electron main process**, not as a separate process: the WS hub has one
 owner, and the lifecycle is simpler. The module boundary is there, though, in case it has to be
-moved out later.
+moved out later. (Since changed: there is no WS hub any more, the main process forwards the state
+to the overlay over IPC, issue #14, "The state over IPC" in §7.)
 
 **Form factor:** a tray icon + a global hotkey overlay. Normally invisible; the tray icon's colour
 shows what waits and its tooltip the number of waiting sessions (README, "The tray"), and the
@@ -763,7 +764,8 @@ Not IO-free; the Node-free part is available through the `/browser` entry point 
 - **Shared modules, one fact in one place:** `hook-contract.ts` (the installed hooks, their routes
   and timeouts, and the release time: `PERMISSION_RELEASE_AFTER_MS`, computed from the 600 s
   timeout), `timings.ts` (`POLL_INTERVAL_MS`, `PROBE_TTL_MS`), `guards.ts` (input guards),
-  `tool-names.ts` (tool name sets), `protocol.ts` (`DAEMON_PROTOCOL`).
+  `tool-names.ts` (tool name sets), `protocol.ts` (`DAEMON_PROTOCOL`). (Since changed: `protocol.ts`
+  is gone with the hub, issue #14; the daemon's host, `DAEMON_HOST`, lives in `hook-contract.ts`.)
 
 ### `packages/daemon`
 
@@ -786,11 +788,13 @@ Not IO-free; the Node-free part is available through the `/browser` entry point 
 - ~~**`Watchers`**: file watchers with a debounce.~~ There is no file watcher: the daemon re-reads
   the registry, the locks and the transcripts every `POLL_INTERVAL_MS` (3 s), and also right
   after every `Stop`/`StopFailure`/`SessionEnd` hook (`daemon.ts` `refresh`, only one runs at a
-  time). After every successful scan a `tick` goes to the overlay. An unchanged transcript is not
+  time). After every successful scan a `tick` goes to the `subscribe` listeners (the overlay gets it
+  while it shows, see "The state over IPC" below). An unchanged transcript is not
   searched for or read again (the transcript cache, see "Idle CPU" below).
-- **`Hub`**: WS towards the overlay (there is no extension). It checks the token before the
+- ~~**`Hub`**: WS towards the overlay (there is no extension). It checks the token before the
   handshake (`verifyClient`), and every message carries the `protocol` version
-  (`DAEMON_PROTOCOL`).
+  (`DAEMON_PROTOCOL`).~~ **Removed** (issue #14): the daemon hands its state to `subscribe`
+  listeners, and the main process forwards it over IPC (§7, "The state over IPC").
 
 ### `apps/desktop`
 
@@ -807,9 +811,44 @@ close automatically after a decision if something else is waiting too. ~~Limit b
 every permission request (`harden-window.ts` `hardenWindow`). Every IPC handler checks that the call
 came from its own page (`ipc-sender.ts` `isRendererSender`): in production the overlay's handlers
 reject the settings page too, and the other way round. The renderer CSP is built in one place
-(`csp/renderer-csp.ts`): the WebSocket is narrowed to the exact daemon port (`DAEMON_PORT`,
-47821), `object-src`, `base-uri` and `form-action` are `'none'`, and `'unsafe-inline'` is allowed
-only on the dev server.
+(`csp/renderer-csp.ts`): `object-src`, `base-uri` and `form-action` are `'none'`, and
+`'unsafe-inline'` is allowed only on the dev server. (Since changed: it allowed a WebSocket to the
+exact daemon port, `ws://127.0.0.1:47821`; since issue #14 there is no `connect-src` beyond the
+`default-src 'self'` fallback, see "The state over IPC".)
+
+**The state over IPC** (issue #14, 2026-11-28). The overlay used to read the daemon's state from
+its WebSocket: the renderer asked the main process for the port and the token (`daemon:connection`)
+and connected with the token in the URL (`?token=`), which Chromium prints to the renderer console
+when a handshake fails (as the issue reports). Now the main process, which runs the daemon, forwards the state over IPC
+(`main/state-relay.ts` `createStateRelay`, through the daemon's `subscribe`). So the renderer never
+gets the token or the port, and the CSP lost `ws:`. The decisions:
+
+- *Every changed state at once, the overlay shown or hidden* (`daemon:state-changed`). The daemon
+  sends only real changes (the identical-snapshot filter of `broadcast`), so a hidden overlay does
+  no more work than a change costs, the same as with the socket. A state sent only on `shown` would
+  arrive after the `shown` handler had already selected a row from the old list (`selectOnShow`).
+- *The heartbeat only while the overlay shows* (`daemon:state-tick`). The `tick` still comes from
+  the daemon after every successful scan, so "ellenőrizve" keeps its meaning (the daemon scanned,
+  not merely that the main process is alive), and the relay forwards it only while the overlay is
+  visible: a hidden page would re-render every `POLL_INTERVAL_MS` for a time it does not show. The
+  relay keeps the latest one and sends it right before every `shown` (`overlay-window.ts`
+  `beforeShown`), so the time is right from the first frame. The tick carries the scan's time
+  (`at`), which the renderer shows, not the time it arrived; a pushed state counts as a sign of
+  life too, as a state message did, and the later of the two wins.
+- *"Connected"* now means the daemon's state has arrived from the main process: false until the
+  first request answers (or a push comes), and the request is retried with the old back-off
+  (`retryDelayMs`) while it fails or answers in a wrong shape. With the daemon in the same process
+  there is no connection to lose after that.
+- *One interface for the source* (`StateSource`: `state` and `subscribe`). The `daemon:state`
+  handler and the relay read the daemon only through it, so moving the daemon into a process of
+  its own changes only what implements it.
+- *The hub is gone.* Nothing else read the daemon's WebSocket (the hooks talk HTTP, and there is no
+  extension), so the hub, its `?token=` URL and the `ws` dependency left the daemon, and core's
+  `protocol.ts` with them (`daemonWsUrl`, the WebSocket path and token parameter, and the protocol
+  version `DAEMON_PROTOCOL`, which only the socket's messages carried: main and renderer ship in
+  one build). A token holder now has no network read channel: the token opens only the hook
+  routes, which feed the daemon, and none of them answers with the state (the permission request
+  gets only its own decision).
 
 **An outdated install.** At start-up and after every install or uninstall the main process
 compares the hooks in `settings.json` with `HOOK_CONTRACT` (`claude-integration.ts`
@@ -1058,9 +1097,9 @@ collector's included.
 - Per periodic job `<name>=<runs>/<ms>ms`, the runs and their summed time (`performance.now()`):
   `scan`, the daemon's `refresh` that scanned, its wall time (asynchronous, so it includes waiting
   and other work in between); `broadcast`, the daemon's state broadcast (building the state,
-  `JSON.stringify`, the comparison with the last message and the send), counted also when the
-  message is the same as the last one and not sent, with the average message length in UTF-16 code
-  units (`/<chars>ch`); `tray`, the tray tick (`index.ts` `syncTray`) without its notifier part;
+  `JSON.stringify`, the comparison with the last state and the calls of its `subscribe` listeners;
+  until issue #14 the send over the hub), counted also when the state is the same as the last one
+  and not sent, with the average length of the serialised state in UTF-16 code units (`/<chars>ch`); `tray`, the tray tick (`index.ts` `syncTray`) without its notifier part;
   `notifier`, that part (`notifier.observe` and the toasts it shows); `seen`, the seen watch's poll
   (`watchSeen`). The daemon reports its two through `startDaemon`'s `onTimed` option.
 

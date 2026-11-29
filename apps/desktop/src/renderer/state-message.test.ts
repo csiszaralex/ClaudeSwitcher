@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseDaemonMessage, sanitizeState } from './state-message.js'
-import { DAEMON_PROTOCOL } from '@claudeswitcher/core/browser'
+import { readTickAt, sanitizeState } from './state-message.js'
 import { parsedPayload } from '@claudeswitcher/core/testing'
 
 /** A pending decision as the daemon sends it: the real payload parsed, with the broker's fields. */
@@ -8,90 +7,56 @@ function decisionFrom(name: string): Record<string, unknown> {
   return { ...parsedPayload(name), id: `id-${name}`, createdAt: 1, released: false }
 }
 
-/** The sessions of a state message, or `undefined` when it is not one. */
-function sessionsOf(data: unknown): unknown[] | undefined {
-  const parsed = parseDaemonMessage(data)
-  return parsed?.kind === 'state' ? parsed.state.sessions : undefined
+/** The sessions the sanitizer keeps of a state payload, or `undefined` when it rejects the payload. */
+function sessionsOf(payload: unknown): unknown[] | undefined {
+  return sanitizeState(payload)?.sessions
 }
 
-describe('parseDaemonMessage state messages', () => {
-  it('returns the state carried by a well-formed state message', () => {
-    const message = JSON.stringify({ type: 'state', protocol: DAEMON_PROTOCOL, payload: { sessions: [], decisions: [] } })
-    expect(parseDaemonMessage(message)).toEqual({ kind: 'state', state: { sessions: [], decisions: [] } })
-  })
-
-  it('ignores messages that are not state updates', () => {
-    expect(parseDaemonMessage(JSON.stringify({ type: 'other', payload: {} }))).toBeUndefined()
-    expect(parseDaemonMessage(JSON.stringify({ type: 'state', protocol: DAEMON_PROTOCOL, payload: { sessions: 'no' } }))).toBeUndefined()
-  })
-
-  it('never throws on garbage', () => {
-    for (const garbage of ['not json', '', 'null', '42', '[]', undefined]) {
-      expect(() => parseDaemonMessage(garbage)).not.toThrow()
-      expect(parseDaemonMessage(garbage)).toBeUndefined()
-    }
-  })
-
+describe('sanitizeState sessions', () => {
   it('drops a malformed session instead of handing it to the renderer', () => {
     // Without this App would throw on `view.sessionId`, and the ErrorBoundary would show an error
     // text instead of the list until a state without the bad element arrives.
-    const message = JSON.stringify({
-      type: 'state',
-      protocol: DAEMON_PROTOCOL,
-      payload: { sessions: [null, { sessionId: 'a' }, 'nope', {}] },
-    })
-    expect(sessionsOf(message)).toEqual([{ sessionId: 'a' }])
+    const payload = { sessions: [null, { sessionId: 'a' }, 'nope', {}] }
+    expect(sessionsOf(payload)).toEqual([{ sessionId: 'a' }])
   })
 
   it('keeps a session carrying stoppedAt, and drops one whose stoppedAt is not a number', () => {
     // The status marker shows "just finished" from it (session-marker.ts `statusMarker`); the field
     // must keep the number type `SessionView` declares.
-    const message = JSON.stringify({
-      type: 'state',
-      protocol: DAEMON_PROTOCOL,
-      payload: {
-        sessions: [{ sessionId: 'a', stoppedAt: 5_000 }, { sessionId: 'b', stoppedAt: 'tegnap' }, { sessionId: 'c' }],
-      },
-    })
-    expect(sessionsOf(message)).toEqual([{ sessionId: 'a', stoppedAt: 5_000 }, { sessionId: 'c' }])
+    const payload = {
+      sessions: [{ sessionId: 'a', stoppedAt: 5_000 }, { sessionId: 'b', stoppedAt: 'tegnap' }, { sessionId: 'c' }],
+    }
+    expect(sessionsOf(payload)).toEqual([{ sessionId: 'a', stoppedAt: 5_000 }, { sessionId: 'c' }])
   })
 
   it('keeps a session with a string pipe and well-formed senders, and drops one whose pipe or senders are malformed', () => {
     // An invented pipe in the measured shape (design doc "Cross-session messages").
     const pipe = String.raw`\\.\pipe\LOCAL\cc-msg-0a1b2c3d4e5f60718293a4b5c6d7e8f9`
     const good = { sessionId: 'a', messagingSocketPath: pipe, activity: { promptedBy: [{ pipe, name: 'Orchestrator' }, { pipe }] } }
-    const message = JSON.stringify({
-      type: 'state',
-      protocol: DAEMON_PROTOCOL,
-      payload: {
-        sessions: [
-          good,
-          { sessionId: 'b', messagingSocketPath: 42 },
-          { sessionId: 'c', activity: { promptedBy: 'Orchestrator' } },
-          { sessionId: 'd', activity: { promptedBy: [{ name: 'no pipe' }] } },
-          { sessionId: 'e', activity: { promptedBy: [{ pipe, name: 7 }] } },
-          { sessionId: 'f', activity: {} },
-        ],
-      },
-    })
-    expect(sessionsOf(message)).toEqual([good, { sessionId: 'f', activity: {} }])
+    const payload = {
+      sessions: [
+        good,
+        { sessionId: 'b', messagingSocketPath: 42 },
+        { sessionId: 'c', activity: { promptedBy: 'Orchestrator' } },
+        { sessionId: 'd', activity: { promptedBy: [{ name: 'no pipe' }] } },
+        { sessionId: 'e', activity: { promptedBy: [{ pipe, name: 7 }] } },
+        { sessionId: 'f', activity: {} },
+      ],
+    }
+    expect(sessionsOf(payload)).toEqual([good, { sessionId: 'f', activity: {} }])
   })
 
   it('keeps a session carrying an entrypoint string, and drops one whose entrypoint is not a string', () => {
     // Optional in `SessionView` (it comes from the registry record when there is one). If present it must be a string.
-    const message = JSON.stringify({
-      type: 'state',
-      protocol: DAEMON_PROTOCOL,
-      payload: {
-        sessions: [
-          { sessionId: 'a', entrypoint: 'claude-vscode' },
-          { sessionId: 'b', entrypoint: 42 },
-          { sessionId: 'c', entrypoint: null },
-          { sessionId: 'd' },
-        ],
-      },
-    })
-    expect(sessionsOf(message)).toEqual([
+    const payload = {
+      sessions: [
+        { sessionId: 'a', entrypoint: 'claude-vscode' },
+        { sessionId: 'b', entrypoint: 42 },
+        { sessionId: 'c', entrypoint: null },
+        { sessionId: 'd' },
+      ],
+    }
+    expect(sessionsOf(payload)).toEqual([
       { sessionId: 'a', entrypoint: 'claude-vscode' },
       { sessionId: 'd' },
     ])
@@ -102,26 +67,22 @@ describe('parseDaemonMessage state messages', () => {
     // must have the shape the row reads.
     const good = { agentId: 'a1', agentType: 'general-purpose', description: 'd', runningTool: 'Grep', toolDetail: 'x', updatedAt: 5 }
     const bare = { agentId: 'a2', updatedAt: 6 }
-    const message = JSON.stringify({
-      type: 'state',
-      protocol: DAEMON_PROTOCOL,
-      payload: {
-        sessions: [
-          { sessionId: 'a', subagents: [good, bare] },
-          { sessionId: 'b', subagents: 'sok' },
-          { sessionId: 'c', subagents: [null] },
-          { sessionId: 'd', subagents: [{ ...good, agentId: 7 }] },
-          { sessionId: 'e', subagents: [{ ...good, updatedAt: 'most' }] },
-          { sessionId: 'f', subagents: [{ ...good, runningTool: 3 }] },
-          { sessionId: 'g', subagents: [{ ...good, toolDetail: {} }] },
-          { sessionId: 'h', subagents: [{ ...good, description: null }] },
-          { sessionId: 'i', subagents: [{ ...good, agentType: false }] },
-          { sessionId: 'j', subagents: [] },
-          { sessionId: 'k' },
-        ],
-      },
-    })
-    expect(sessionsOf(message)).toEqual([
+    const payload = {
+      sessions: [
+        { sessionId: 'a', subagents: [good, bare] },
+        { sessionId: 'b', subagents: 'sok' },
+        { sessionId: 'c', subagents: [null] },
+        { sessionId: 'd', subagents: [{ ...good, agentId: 7 }] },
+        { sessionId: 'e', subagents: [{ ...good, updatedAt: 'most' }] },
+        { sessionId: 'f', subagents: [{ ...good, runningTool: 3 }] },
+        { sessionId: 'g', subagents: [{ ...good, toolDetail: {} }] },
+        { sessionId: 'h', subagents: [{ ...good, description: null }] },
+        { sessionId: 'i', subagents: [{ ...good, agentType: false }] },
+        { sessionId: 'j', subagents: [] },
+        { sessionId: 'k' },
+      ],
+    }
+    expect(sessionsOf(payload)).toEqual([
       { sessionId: 'a', subagents: [good, bare] },
       { sessionId: 'j', subagents: [] },
       { sessionId: 'k' },
@@ -219,18 +180,14 @@ describe('sanitizeState', () => {
   })
 })
 
-describe('parseDaemonMessage protocol', () => {
-  it('accepts state and tick messages of the current protocol', () => {
-    const state = JSON.stringify({ type: 'state', protocol: DAEMON_PROTOCOL, payload: { sessions: [] } })
-    expect(parseDaemonMessage(state)).toEqual({ kind: 'state', state: { sessions: [], decisions: [] } })
-    expect(parseDaemonMessage(JSON.stringify({ type: 'tick', protocol: DAEMON_PROTOCOL, at: 1 }))).toEqual({ kind: 'tick' })
+describe('readTickAt', () => {
+  it('reads the time of a heartbeat', () => {
+    expect(readTickAt(1_700_000_000_000)).toBe(1_700_000_000_000)
   })
 
-  it('rejects a message without the protocol field or with another version', () => {
-    for (const protocol of [undefined, 0, DAEMON_PROTOCOL + 1, String(DAEMON_PROTOCOL), null]) {
-      const state = JSON.stringify({ type: 'state', protocol, payload: { sessions: [], decisions: [] } })
-      expect(parseDaemonMessage(state)).toBeUndefined()
-      expect(parseDaemonMessage(JSON.stringify({ type: 'tick', protocol, at: 1 }))).toBeUndefined()
+  it('gives undefined for anything that is not a finite number', () => {
+    for (const raw of [undefined, null, '1700000000000', Number.NaN, Number.POSITIVE_INFINITY, {}, [1]]) {
+      expect(readTickAt(raw)).toBeUndefined()
     }
   })
 })
