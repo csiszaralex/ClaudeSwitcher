@@ -11,6 +11,8 @@ import {
   isUnreadableQuestion,
   readDecideResult,
   ruleDecision,
+  RULE_GROUP_TITLE,
+  RULE_SCOPE_LABEL,
   ruleScopeText,
   shortcutFor,
   type ActionButton,
@@ -165,9 +167,9 @@ export function DecisionPanel({
 
   /**
    * One button of the table (decision-actions.ts `ACTION_BUTTONS`). `title` and `kbdClass` are for
-   * the rule buttons' suggestion mark.
+   * the rule buttons' suggestion mark, `label` for their short label in the rule box.
    */
-  function actionButton(button: ActionButton, title?: string, kbdClass?: string): JSX.Element {
+  function actionButton(button: ActionButton, title?: string, kbdClass?: string, label = button.label): JSX.Element {
     return (
       <button
         key={button.action}
@@ -179,7 +181,7 @@ export function DecisionPanel({
         }}
       >
         <kbd className={kbdClass}>{button.key.toUpperCase()}</kbd>
-        {` ${button.label}`}
+        {` ${label}`}
       </button>
     )
   }
@@ -261,21 +263,24 @@ export function DecisionPanel({
     switch (decision.kind) {
       case 'tool': {
         // Claude Code's suggestion fills the editor of every rule button, so each gets a mark: the key
-        // letter is inverted (orange background), so the button row stays on one line. The rule is
-        // in the tooltip. The session rule's tooltip also says its scope first: its label alone does
-        // not say that it ends with the session and goes into no file.
+        // letter is inverted (orange background). The rule buttons sit in one titled box and show
+        // only their scope, so the row stays on one line; each tooltip says the full scope first,
+        // then the suggested rule.
         const suggestion = suggestionTooltip(decision.suggestedRules)
         const ruleKey = suggestion === undefined ? undefined : 'suggested'
+        const buttons = ACTION_BUTTONS.tool
         return (
           <div className="decision-row">
-            {ACTION_BUTTONS.tool.map((button) => {
-              if (!isRuleAction(button.action)) return actionButton(button)
-              const title =
-                button.action === 'rule-session'
-                  ? [ruleScopeText(button.action), suggestion].filter((line) => line !== undefined).join('\n')
-                  : suggestion
-              return actionButton(button, title, ruleKey)
-            })}
+            {buttons.filter((button) => !isRuleAction(button.action)).map((button) => actionButton(button))}
+            <div className="rule-group" role="group" aria-label={RULE_GROUP_TITLE}>
+              <span className="rule-group-title">{RULE_GROUP_TITLE}</span>
+              {buttons.map((button) => {
+                const action = button.action
+                if (!isRuleAction(action)) return null
+                const title = [ruleScopeText(action), suggestion].filter((line) => line !== undefined).join('\n')
+                return actionButton(button, title, ruleKey, RULE_SCOPE_LABEL[action])
+              })}
+            </div>
           </div>
         )
       }

@@ -47,6 +47,20 @@ const MACHINE_RULE_BUTTON: ActionButton = {
   needsArming: true,
 }
 
+/**
+ * The rule buttons sit in one box with this title, so each button shows only its scope
+ * (`RULE_SCOPE_LABEL`) and the tool row fits on one line. Its full name (`label`) stays for the rule
+ * editor and the tooltip (`ruleScopeText`).
+ */
+export const RULE_GROUP_TITLE = 'Szabály'
+
+/** A rule button's label inside the rule box. */
+export const RULE_SCOPE_LABEL: Readonly<Record<RuleAction, string>> = {
+  'rule-session': 'Session',
+  'rule-project': 'Projekt',
+  'rule-machine': 'Gép',
+}
+
 /** Where each rule button's rule goes (core `decision.ts` `RuleDestination`). */
 const RULE_DESTINATION: Readonly<Record<RuleAction, RuleDestination>> = {
   'rule-session': 'session',
@@ -64,8 +78,8 @@ export function ruleDecision(action: RuleAction, rules: PermissionRule[]): UserD
 }
 
 /**
- * What a rule applies to and where it is kept, after the button's label: the rule editor's first
- * line, and the session rule button's tooltip (the scope the other two labels already say).
+ * What a rule applies to and where it is kept, after the button's full name: the rule editor's
+ * first line, and the first line of every rule button's tooltip (the box shows only the scope).
  */
 export function ruleScopeText(action: RuleAction): string {
   switch (action) {
