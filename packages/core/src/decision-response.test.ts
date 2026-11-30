@@ -4,8 +4,6 @@ import {
   buildHookResponse,
   joinAnswerLabels,
   parseUserDecision,
-  PLAN_APPROVAL_UNSUPPORTED,
-  UNREADABLE_REQUEST,
   type DecisionResult,
   type UserDecision,
 } from './decision-response.js'
@@ -36,11 +34,33 @@ describe('buildHookResponse', () => {
   })
 
   it('refuses to approve a plan, which Claude Code ignores from a hook', () => {
-    expect(buildHookResponse(plan, { type: 'allow' })).toEqual({ ok: false, reason: PLAN_APPROVAL_UNSUPPORTED })
+    expect(buildHookResponse(plan, { type: 'allow' })).toEqual({
+      ok: false,
+      code: 'plan-approval-unsupported',
+      reason: 'A plan cannot be approved from the hook (a Claude Code limit).',
+    })
   })
 
-  it("names no host in the refusal texts: the app names it, by the session's source", () => {
-    for (const text of [PLAN_APPROVAL_UNSUPPORTED, UNREADABLE_REQUEST]) expect(text).not.toMatch(/VS ?Code|terminál|session/)
+  it('names each refusal by its code, with an English reason and no host: the app words it, by the code', () => {
+    const refusals = [
+      buildHookResponse(askMulti, { type: 'allow' }),
+      buildHookResponse(plan, { type: 'deny' }),
+      buildHookResponse(bash, { type: 'allow-with-rules', rules: [], destination: 'localSettings' }),
+      buildHookResponse(bash, { type: 'allow-session-edits' }),
+      buildHookResponse(bash, { type: 'answer', answers: {} }),
+    ]
+    expect(refusals.map((result) => (result.ok ? 'ok' : result.code))).toEqual([
+      'question-needs-answer',
+      'plan-deny-needs-feedback',
+      'rules-empty',
+      'session-edits-need-edit',
+      'answer-needs-question',
+    ])
+    for (const result of refusals) {
+      if (result.ok) continue
+      expect(result.reason).toMatch(/^[A-Z][\x20-\x7e]+\.$/)
+      expect(result.reason).not.toMatch(/VS ?Code|terminal/)
+    }
   })
 
   it('denies with the trimmed message the model will read, or without one', () => {
@@ -151,7 +171,8 @@ describe('buildHookResponse', () => {
 
     expect(buildHookResponse(unknownShape, { type: 'answer', answers: {} })).toEqual({
       ok: false,
-      reason: 'A kérdéseket nem sikerült kiolvasni.',
+      code: 'questions-unreadable',
+      reason: 'The questions could not be read.',
     })
     expect(
       buildHookResponse(unknownShape, { type: 'answer', answers: { 'Milyen gyümölcsöket szeretsz?': 'Alma' } }).ok,
@@ -169,7 +190,17 @@ describe('buildHookResponse', () => {
       'Mi a kedvenc színed?': 'kék',
       'Ilyen kérdés nincs': 'mégis',
     }
-    expect(buildHookResponse(askMulti, { type: 'answer', answers }).ok).toBe(false)
+    expect(buildHookResponse(askMulti, { type: 'answer', answers })).toEqual({
+      ok: false,
+      code: 'unknown-question',
+      reason: 'There is no such question. "Ilyen kérdés nincs"',
+      subject: 'Ilyen kérdés nincs',
+    })
+  })
+
+  it('names the question left without an answer', () => {
+    const missing = buildHookResponse(askMulti, { type: 'answer', answers: { 'Milyen gyümölcsöket szeretsz?': 'Alma' } })
+    expect(missing).toMatchObject({ ok: false, code: 'missing-answer', subject: 'Mi a kedvenc színed?' })
   })
 })
 
@@ -233,7 +264,7 @@ describe('buildHookResponse: unreadable request', () => {
       buildHookResponse(blindEdit, { type: 'allow' }),
       buildHookResponse(blindEdit, { type: 'allow-session-edits' }),
     ]) {
-      expect(result).toEqual({ ok: false, reason: UNREADABLE_REQUEST })
+      expect(result).toMatchObject({ ok: false, code: 'unreadable-request' })
     }
   })
 

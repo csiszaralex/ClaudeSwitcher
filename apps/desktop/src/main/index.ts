@@ -37,6 +37,8 @@ import {
   type FocusOutcome,
 } from './focus-window.js'
 import { errorMessage } from '../shared/error-message.js'
+import { refusalText } from '../shared/decision-refusal.js'
+import { t, type Language } from '../shared/i18n.js'
 import { acknowledgeFinish, clearFinish, seenFinishesReply, type SeenFinish } from '../shared/session-finished.js'
 import { OVERLAY_CHANNELS, type ConversationReply } from '../shared/overlay-channels.js'
 import { SETUP_CHANNELS, type InstallReply } from '../shared/setup-channels.js'
@@ -59,6 +61,7 @@ import {
 import { forkDaemonHost } from './host-process.js'
 import { readInstanceRecord, removeInstanceRecord, writeInstanceRecord } from './instance-file.js'
 import { createHandleFrom } from './ipc-handle.js'
+import { createLanguageService } from './languages.js'
 import { rendererLocation } from './ipc-sender.js'
 import { ensureLogFile, installFileLog } from './log-file.js'
 import { createNotifier } from './notifier.js'
@@ -116,6 +119,28 @@ process.on('uncaughtExceptionMonitor', (error, origin) => {
 process.on('unhandledRejection', (reason) => {
   console.error('[claudeswitcher] unhandled rejection', reason)
 })
+
+/**
+ * The GUI's languages (`languages.ts`): the built-in fallback is active from here on, the setting's
+ * language once the config is read (`startLanguage`).
+ */
+const languages = createLanguageService({
+  userData: app.getPath('userData'),
+  preferred: () => app.getPreferredSystemLanguages(),
+  log: (line) => {
+    console.log(line)
+  },
+})
+
+/**
+ * Makes the configured language the active one: the user's files read, then the setting applied.
+ * Only after `app.whenReady`: the system's preferred languages are asked then.
+ */
+async function startLanguage(setting: string): Promise<void> {
+  await languages.rescan()
+  const language = languages.apply(setting)
+  console.log(`[claudeswitcher] language: ${language.code} (setting ${setting})`)
+}
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 /** Loads electron-updater (externalized, like koffi) only where it is used: in the installed app. */
@@ -324,11 +349,13 @@ async function handOverOrQuit(): Promise<void> {
     return
   }
   await app.whenReady()
+  // The question is this build's first text: in the language of the shared config.
+  await startLanguage((await loadConfig(app.getPath('userData'))).values.language)
   const { response } = await dialog.showMessageBox({
     type: 'question',
     title: 'ClaudeSwitcher',
-    message: `Már fut egy ClaudeSwitcher (${describeBuild(record.build)}). Bezárjam, és ez induljon?`,
-    buttons: ['Bezárás és indítás', 'Mégse'],
+    message: t('instance.handOver', { build: describeBuild(record.build) }),
+    buttons: [t('instance.handOverConfirm'), t('instance.handOverCancel')],
     defaultId: 0,
     cancelId: 1,
     noLink: true,
@@ -351,7 +378,7 @@ async function handOverOrQuit(): Promise<void> {
     await launchPrimary()
     return
   }
-  dialog.showErrorBox('ClaudeSwitcher', 'A futó ClaudeSwitcher nem zárult be. Zárd be a tálcáról, és indítsd újra.')
+  dialog.showErrorBox('ClaudeSwitcher', t('instance.notClosed'))
   app.quit()
 }
 
@@ -429,6 +456,9 @@ async function startApp(): Promise<void> {
   // Every handler reads the settings from the service at the time of use, so a change from the
   // tray (or the setup window) takes effect at once.
   const stored = await loadConfig(userData)
+  // `example.yml` is written again at every start, so it always has every message of this version.
+  await languages.writeExample()
+  await startLanguage(stored.values.language)
   const settings = createSettingsService({
     stored,
     autostart: createAutostart(app.isPackaged, LOGIN_ITEMS),
@@ -573,10 +603,11 @@ async function startApp(): Promise<void> {
     (id: unknown, raw: unknown) => {
       // IPC input: the renderer may send anything. Only a strictly valid decision reaches the
       // daemon, and the broker checks separately that it is valid for that request.
-      if (typeof id !== 'string') return { ok: false, reason: 'Érvénytelen azonosító.' }
+      if (typeof id !== 'string') return { ok: false, reason: t('decision.invalidId') }
       const decision = parseUserDecision(raw)
-      if (decision === undefined) return { ok: false, reason: 'Érvénytelen döntés.' }
-      return running.decide(id, decision)
+      if (decision === undefined) return { ok: false, reason: t('decision.invalid') }
+      // The panel shows a refusal in the active language, by its code; the log keeps the English reason.
+      return running.decide(id, decision).then((result) => (result.ok ? result : { ok: false, reason: refusalText(result) }))
     },
     (reason) => ({ ok: false, reason }),
   )
@@ -676,6 +707,8 @@ async function startApp(): Promise<void> {
 
   // The status bar's version: the installed app's release, a repo build its `package.json` version.
   handleFrom(RENDERER, OVERLAY_CHANNELS.appVersion, () => app.getVersion())
+
+  handleFrom(RENDERER, OVERLAY_CHANNELS.language, () => languages.current())
 
   // A startup summary on the main process's stdout. It makes the startup check automatable: no
   // typing into the DevTools console is needed to see that the daemon started and really found the
@@ -829,24 +862,18 @@ async function startApp(): Promise<void> {
   function installFromUi(): Promise<InstallReply> {
     return installIntegration(resolveClaudeDir(), { port: DAEMON_PORT, token })
       .then((conflicts) => {
-        const message =
-          conflicts.length === 0
-            ? 'A Claude Code-integráció telepítve.'
-            : 'A Claude Code-integráció csak részben települt.'
+        const message = conflicts.length === 0 ? t('integration.installed') : t('integration.partlyInstalled')
         void dialog.showMessageBox({
           type: conflicts.length === 0 ? 'info' : 'warning',
           title: 'ClaudeSwitcher',
           message,
-          detail: [
-            ...conflicts,
-            'Az újonnan indított Claude Code-sessionök már jelentenek az appnak. A már futó sessionöket lehet, hogy újra kell indítani.',
-          ].join('\n\n'),
+          detail: [...conflicts, t('integration.installedDetail')].join('\n\n'),
         })
         return { ok: conflicts.length === 0, message }
       })
       .catch((error: unknown) => {
-        dialog.showErrorBox('A telepítés nem sikerült', errorMessage(error))
-        return { ok: false, message: `A telepítés nem sikerült: ${errorMessage(error)}` }
+        dialog.showErrorBox(t('integration.installFailedTitle'), errorMessage(error))
+        return { ok: false, message: t('integration.installFailed', { error: errorMessage(error) }) }
       })
       .finally(syncIntegrationNotice)
   }
@@ -855,21 +882,42 @@ async function startApp(): Promise<void> {
   function uninstallFromUi(): Promise<InstallReply> {
     return uninstallIntegration(resolveClaudeDir())
       .then(() => {
-        const message = 'A Claude Code-integráció eltávolítva.'
+        const message = t('integration.uninstalled')
         void dialog.showMessageBox({ type: 'info', title: 'ClaudeSwitcher', message })
         return { ok: true, message }
       })
       .catch((error: unknown) => {
-        dialog.showErrorBox('Az eltávolítás nem sikerült', errorMessage(error))
-        return { ok: false, message: `Az eltávolítás nem sikerült: ${errorMessage(error)}` }
+        dialog.showErrorBox(t('integration.uninstallFailedTitle'), errorMessage(error))
+        return { ok: false, message: t('integration.uninstallFailed', { error: errorMessage(error) }) }
       })
       .finally(syncIntegrationNotice)
+  }
+
+  /**
+   * Makes the language the setting means the active one again (`languages.apply`) and, when it
+   * differs from the one shown, shows it at once: pushed to the overlay and the setup window, the
+   * tray menu rebuilt (its tooltip follows on the next tick, `syncTray`), the tray notice written
+   * again. Later texts, the toasts and the dialogs, use it by themselves. Runs after a settings
+   * change and after a rescan of the user's files (the setup window's load), so an edited file
+   * shows too.
+   */
+  let shownLanguage: Language = languages.current()
+  function applyLanguage(): void {
+    const next = languages.apply(settings.snapshot().values.language)
+    if (JSON.stringify(next) === JSON.stringify(shownLanguage)) return
+    shownLanguage = next
+    console.log(`[claudeswitcher] language: ${next.code}`)
+    overlay.send(OVERLAY_CHANNELS.languageChanged, next)
+    setupWindow.sendLanguage(next)
+    tray.refresh()
+    syncIntegrationNotice()
   }
 
   // Changes only reach the tray and the window here; the hotkey has already been switched by then.
   settings.onChange((snapshot) => {
     tray.setSettings(snapshot)
     setupWindow.notifyChanged()
+    applyLanguage()
     // Live, without a restart: off stops the checks, on checks now.
     updates?.setEnabled(snapshot.values.checkForUpdates)
   })
@@ -877,15 +925,42 @@ async function startApp(): Promise<void> {
   // Every setup handler first checks that the setup page sent it (`handleFrom`).
   handleFrom(SETUP_PAGE, SETUP_CHANNELS.load, async () => {
     const integration = await readHookInstallState(resolveClaudeDir(), token)
-    return setupState(settings.snapshot(), { hotkey: hotkeyController.registration(), integration, showAll: setupWindow.showAll() })
+    // A language file copied or edited since shows in the select, and in the window if it is the active one.
+    await languages.rescan()
+    applyLanguage()
+    return setupState(settings.snapshot(), {
+      hotkey: hotkeyController.registration(),
+      integration,
+      showAll: setupWindow.showAll(),
+      languages: languages.choices(),
+    })
   })
+  handleFrom(SETUP_PAGE, SETUP_CHANNELS.language, () => languages.current())
+  handleFrom(
+    SETUP_PAGE,
+    SETUP_CHANNELS.openLanguages,
+    async (): Promise<string> => {
+      try {
+        await languages.ensureFolder()
+        // `openPath` resolves with an error message, an empty string on success.
+        const failure = await shell.openPath(languages.folder())
+        if (failure === '') return ''
+        console.error('[claudeswitcher] could not open the languages folder', failure)
+        return t('setup.language.folderFailed', { error: failure })
+      } catch (error) {
+        console.error('[claudeswitcher] could not create the languages folder', error)
+        return t('setup.language.folderFailed', { error: errorMessage(error) })
+      }
+    },
+    (reason) => reason,
+  )
   handleFrom(
     SETUP_PAGE,
     SETUP_CHANNELS.save,
     (raw: unknown): Promise<SaveResult> | SaveResult => {
       // IPC input: the renderer may send anything.
       const request = parseSaveRequest(raw)
-      if (request === undefined) return { ok: false, reason: 'Érvénytelen kérés.' }
+      if (request === undefined) return { ok: false, reason: t('setup.invalidRequest') }
       return saveSetup(request, {
         settings,
         currentHotkey: hotkeyController.registration,
@@ -1043,10 +1118,7 @@ function startupFailed(error: unknown): void {
   // showErrorBox is synchronous and works without a window, so this is the one place where the
   // error surely reaches the user.
   console.error('[claudeswitcher] startup failed', error)
-  dialog.showErrorBox(
-    'A ClaudeSwitcher nem tudott elindulni',
-    errorMessage(error),
-  )
+  dialog.showErrorBox(t('startup.failed'), errorMessage(error))
   app.quit()
 }
 

@@ -1,4 +1,5 @@
 import { useState, type JSX } from 'react'
+import { t } from '../shared/i18n.js'
 import { isSubmitChord, SUBMIT_CHORD_LABEL } from './decision-actions.js'
 import { useJumpButton } from './JumpButton.js'
 import type { SessionHost } from '../shared/request-source.js'
@@ -26,7 +27,7 @@ export function PlanPanel({ plan, busy, host, onReject, onJump }: Props): JSX.El
 
   return (
     <div className="plan-panel">
-      <pre className="plan">{plan ?? '(a terv szövege nem érkezett meg)'}</pre>
+      <pre className="plan">{plan ?? t('plan.missing')}</pre>
       <form
         onSubmit={(event) => {
           event.preventDefault()
@@ -36,7 +37,7 @@ export function PlanPanel({ plan, busy, host, onReject, onJump }: Props): JSX.El
         <textarea
           rows={2}
           value={feedback}
-          placeholder="Mit változtasson a terven? (elutasításhoz kötelező)"
+          placeholder={t('plan.feedback')}
           onChange={(event) => {
             setFeedback(event.target.value)
           }}
@@ -50,10 +51,10 @@ export function PlanPanel({ plan, busy, host, onReject, onJump }: Props): JSX.El
         />
         <div className="decision-row">
           <button type="submit" disabled={!canReject}>
-            <kbd>{SUBMIT_CHORD_LABEL}</kbd> Elutasítás visszajelzéssel
+            <kbd>{SUBMIT_CHORD_LABEL}</kbd> {t('plan.reject')}
           </button>
           <button type="button" {...jumpHandlers}>
-            Jóváhagyás {host.inside} →
+            {t('plan.approveAt', { where: host.inside })}
           </button>
         </div>
       </form>

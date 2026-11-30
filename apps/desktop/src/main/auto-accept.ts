@@ -1,7 +1,7 @@
 import { POLL_INTERVAL_MS, type UserDecision } from '@claudeswitcher/core'
 import type { AutoDecidedOutcome } from '../daemon-host/host.js'
 import { ALLOW_DECISION, autoAcceptTakes, type AutoAcceptEntry, type AutoAcceptRequest } from '../shared/auto-accept.js'
-import type { DecideOutcome } from '../shared/overlay-channels.js'
+import type { HostDecideResult } from '../shared/decision-refusal.js'
 
 /**
  * How long a session in the mode must be missing from the daemon's state, without a break, before
@@ -34,7 +34,7 @@ export interface ModeState {
 /** The part of the daemon the controller uses at switch-on; `main/daemon-client.ts` `DaemonClient` fits it. */
 export interface ModeDaemon {
   state(): ModeState
-  decide(id: string, decision: UserDecision): Promise<DecideOutcome>
+  decide(id: string, decision: UserDecision): Promise<HostDecideResult>
 }
 
 export interface AutoAcceptOptions {

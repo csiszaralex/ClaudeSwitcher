@@ -1,5 +1,6 @@
 import type { SessionStatus } from '@claudeswitcher/core'
 import type { WeeklyReset } from '../shared/excluded-sessions.js'
+import { t } from '../shared/i18n.js'
 import type { MarkerTone } from './session-marker.js'
 import { filterRows, type SearchableRow } from './session-search.js'
 import { untilClock } from './until-time.js'
@@ -85,32 +86,47 @@ export function groupArrow(event: KeyLike, place: 'header' | 'group-row' | 'othe
   return undefined
 }
 
-/** The excluded group's texts. */
+/** The excluded group's texts, each read in the active language when it is used. */
 export const EXCLUDED_TEXT = {
   /** The group's header, with the number of its rows. */
-  group: (count: number): string => `Kizárt (${String(count)})`,
-  groupTitle: 'Enter: kinyitás vagy becsukás. Egy kizárt soron a Delete visszahozza a sessiont, a Shift+Delete új időpontot ad neki.',
+  group: (count: number): string => t('excluded.group', { count }),
+  get groupTitle(): string {
+    return t('excluded.groupTitle')
+  },
   /** The tag of an excluded session's row outside the group: one that waits, or one the search found. */
-  tag: 'kizárt',
-  tagTitle: 'Kizártad a listából, de amíg vár rád, itt marad. Delete: visszahozás.',
+  get tag(): string {
+    return t('excluded.tag')
+  },
+  get tagTitle(): string {
+    return t('excluded.tagTitle')
+  },
   /** The title of the tag on a row the search found in the group (`ListView.excludedMatches`). */
-  matchTitle: 'Kizártad a listából, de a keresés megtalálja. Delete: visszahozás.',
+  get matchTitle(): string {
+    return t('excluded.matchTitle')
+  },
   /** The tag of a session that came back because it started running, until the first jump to it. */
-  returnedTag: 'kizárt, de fut',
-  returnedTitle: 'Kizártad, de elkezdett futni, ezért visszakerült a listába. Az első Enter után eltűnik ez a jelölés.',
+  get returnedTag(): string {
+    return t('excluded.returnedTag')
+  },
+  get returnedTitle(): string {
+    return t('excluded.returnedTitle')
+  },
   /** The tag of a session excluded while running, wherever its row shows. */
-  whileRunningTag: 'futáskor se jön vissza',
-  whileRunningTitle:
-    'Futás közben zártad ki, ezért akkor sem jön vissza, ha újra elindul: csak a Delete hozza vissza, vagy a megadott időpont, ha adtál meg.',
+  get whileRunningTag(): string {
+    return t('excluded.whileRunningTag')
+  },
+  get whileRunningTitle(): string {
+    return t('excluded.whileRunningTitle')
+  },
   /** The tag of a session excluded until a time, wherever its row shows: until when (`untilClock`). */
-  untilTag: (until: number, now: number): string => `${untilClock(until, now)}-ig`,
-  untilTitle: (until: number, now: number): string =>
-    `Eddig zártad ki: ${untilClock(until, now)}. Akkor visszakerül a listába, teendő jelöléssel. Shift+Delete: új időpont. Delete: visszahozás most.`,
+  untilTag: (until: number, now: number): string => t('until.until', { when: untilClock(until, now) }),
+  untilTitle: (until: number, now: number): string => t('excluded.untilTitle', { when: untilClock(until, now) }),
   /** The tag of a session whose exclusion time has passed, until the first jump to it or a Backspace on its row. */
-  dueTag: 'teendő',
-  dueTitle: (until: number, now: number): string =>
-    `Eddig zártad ki: ${untilClock(until, now)}. Az első Enter vagy a Backspace után eltűnik ez a jelölés.`,
-} as const
+  get dueTag(): string {
+    return t('excluded.dueTag')
+  },
+  dueTitle: (until: number, now: number): string => t('excluded.dueTitle', { when: untilClock(until, now) }),
+}
 
 /** The excluded sessions as the list reads them (`renderer/useExcludedSessions.ts` `readExcludedSessions`). */
 export interface ExclusionState {

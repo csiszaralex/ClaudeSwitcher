@@ -1,5 +1,6 @@
 import type { DecisionKind, PromptSender, SessionStatus } from '@claudeswitcher/core'
 import { lastPathSegment } from '@claudeswitcher/core/browser'
+import { t } from '../shared/i18n.js'
 import { promptersOf } from '../shared/prompt-links.js'
 import { sessionName } from '../shared/session-name.js'
 import { waitsOn, type SeenFinishes } from '../shared/session-finished.js'
@@ -107,7 +108,7 @@ export function rowFolder(row: { session?: { cwd: string } | undefined; decision
  */
 export function pendingBadge(decisions: readonly { released: boolean }[]): string | undefined {
   const count = decisions.filter((decision) => !decision.released).length
-  return count > 1 ? `${String(count)} vár` : undefined
+  return count > 1 ? t('row.pendingBadge', { count }) : undefined
 }
 
 /**

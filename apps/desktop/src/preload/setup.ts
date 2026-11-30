@@ -22,6 +22,17 @@ const api: SetupApi = {
       ipcRenderer.removeListener(SETUP_CHANNELS.captured, listener)
     }
   },
+  language: () => ipcRenderer.invoke(SETUP_CHANNELS.language),
+  onLanguageChanged: (callback) => {
+    const listener = (_event: unknown, raw: unknown): void => {
+      callback(raw)
+    }
+    ipcRenderer.on(SETUP_CHANNELS.languageChanged, listener)
+    return () => {
+      ipcRenderer.removeListener(SETUP_CHANNELS.languageChanged, listener)
+    }
+  },
+  openLanguagesFolder: () => ipcRenderer.invoke(SETUP_CHANNELS.openLanguages),
   onChanged: (callback) => {
     const listener = (): void => {
       callback()

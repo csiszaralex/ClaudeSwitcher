@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { useBuiltInLanguage } from '../main/language-testing.js'
 import { explainGitCommand, gitExplanation, type GitLevel } from './git-explain.js'
 
 /** The call and level of each line, the shape most tests compare. */
@@ -14,6 +15,15 @@ function only(command: string): [string, GitLevel] | undefined {
 }
 
 const READ_ONLY = 'Csak olvas, nem változtat semmit.'
+
+describe('explainGitCommand: the language', () => {
+  it('builds every line in the language active when it is asked', () => {
+    useBuiltInLanguage('en')
+    expect(explainGitCommand('git status').map((line) => line.text)).toEqual(['Shows the state of the working tree. Only reads, changes nothing.'])
+    expect(explainGitCommand('git clean -fd').map((line) => line.text)).toEqual(['Deletes the untracked files and folders for good.'])
+    expect(explainGitCommand('git restore --staged a.ts').map((line) => line.text)).toEqual(['Unstages the given files. The changes in the files stay.'])
+  })
+})
 
 describe('explainGitCommand: the read-only calls', () => {
   it.each([

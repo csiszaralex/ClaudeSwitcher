@@ -1,4 +1,5 @@
 import type { UserDecision } from '@claudeswitcher/core'
+import { t } from '../shared/i18n.js'
 import type { PendingDecisionView } from '@claudeswitcher/daemon'
 import { useEffect, useMemo, useState, type JSX, type RefObject } from 'react'
 import { ALLOW_DECISION } from '../shared/auto-accept.js'
@@ -11,8 +12,8 @@ import {
   isUnreadableQuestion,
   readDecideResult,
   ruleDecision,
-  RULE_GROUP_TITLE,
-  RULE_SCOPE_LABEL,
+  ruleGroupTitle,
+  ruleScopeLabel,
   ruleScopeText,
   shortcutFor,
   type ActionButton,
@@ -30,13 +31,6 @@ import { ruleEditorSeed, suggestionTooltip } from './rule-editor.js'
 import { requestFacts, type RequestSource } from '../shared/request-source.js'
 import { releasedMessage, unreadableMessage } from './session-marker.js'
 import { showsSummary, summaryView } from './summary-view.js'
-
-const KIND_LABEL = {
-  tool: 'Engedélyt kér',
-  edit: 'Fájlt írna',
-  question: 'Kérdez',
-  plan: 'Tervet hagyatna jóvá',
-} as const
 
 type Mode = 'buttons' | 'deny' | RuleAction
 
@@ -187,7 +181,7 @@ export function DecisionPanel({
   }
 
   function body(): JSX.Element {
-    if (decision.released) return jumpRow(`Az app elengedte. ${releasedMessage(remoteControl, source.host)}`)
+    if (decision.released) return jumpRow(t('decision.released', { where: releasedMessage(remoteControl, source.host) }))
 
     if (mode === 'deny') {
       return (
@@ -202,7 +196,7 @@ export function DecisionPanel({
             autoFocus
             className="grow"
             value={denyText}
-            placeholder="Indoklás a sessionnek (nem kötelező)"
+            placeholder={t('decision.denyReason')}
             onChange={(event) => {
               setDenyText(event.target.value)
             }}
@@ -222,7 +216,7 @@ export function DecisionPanel({
               setMode('buttons')
             }}
           >
-            Mégse
+            {t('decision.cancel')}
           </button>
         </form>
       )
@@ -272,13 +266,13 @@ export function DecisionPanel({
         return (
           <div className="decision-row">
             {buttons.filter((button) => !isRuleAction(button.action)).map((button) => actionButton(button))}
-            <div className="rule-group" role="group" aria-label={RULE_GROUP_TITLE}>
-              <span className="rule-group-title">{RULE_GROUP_TITLE}</span>
+            <div className="rule-group" role="group" aria-label={ruleGroupTitle()}>
+              <span className="rule-group-title">{ruleGroupTitle()}</span>
               {buttons.map((button) => {
                 const action = button.action
                 if (!isRuleAction(action)) return null
                 const title = [ruleScopeText(action), suggestion].filter((line) => line !== undefined).join('\n')
-                return actionButton(button, title, ruleKey, RULE_SCOPE_LABEL[action])
+                return actionButton(button, title, ruleKey, ruleScopeLabel(action))
               })}
             </div>
           </div>
@@ -293,7 +287,7 @@ export function DecisionPanel({
         if (isUnreadableQuestion(decision)) {
           return (
             <div className="decision-row">
-              <span className="muted">A kérdés formátuma ismeretlen, itt nem válaszolható meg.</span>
+              <span className="muted">{t('decision.questionUnreadable')}</span>
               {/* No key letter: a question has no shortcuts (`ACTION_BUTTONS.question`). */}
               <button type="button" disabled={busy} onClick={() => { setMode('deny') }}>
                 {DENY_BUTTON.label}
@@ -343,7 +337,7 @@ export function DecisionPanel({
   return (
     <section className="decision">
       <header className="decision-head">
-        <span className="decision-kind">{KIND_LABEL[decision.kind]}</span>
+        <span className="decision-kind">{t(`decision.kind.${decision.kind}`)}</span>
         <span className="decision-tool">{decision.toolName}</span>
         {summary !== undefined && summary.lines > 1 && <span className="decision-lines">{summary.lines.toLocaleString('hu-HU')} sor</span>}
         {agentLabel !== undefined && (

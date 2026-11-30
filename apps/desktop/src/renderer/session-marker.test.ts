@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionStatus as Status } from '@claudeswitcher/core'
-import { PERMISSION_RELEASE_AFTER_MS, UNREADABLE_REQUEST } from '@claudeswitcher/core/browser'
+import { PERMISSION_RELEASE_AFTER_MS } from '@claudeswitcher/core/browser'
+import { useBuiltInLanguage } from '../main/language-testing.js'
 import { sessionHost } from '../shared/request-source.js'
 import type { SeenFinish } from '../shared/session-finished.js'
 import { hasRemoteControl, outsideAppMessage, releasedMessage, statusMarker, unreadableMessage } from './session-marker.js'
@@ -176,6 +177,12 @@ describe('releasedMessage', () => {
     expect(releasedMessage(true, sessionHost('sdk-future'))).toBe('A sessionben vagy a telefonon még dönthetsz.')
   })
 
+  it('reads in English, the host word started in upper case', () => {
+    useBuiltInLanguage('en')
+    expect(releasedMessage(true, sessionHost('claude-vscode'))).toBe('In VS Code or on the phone you can still decide.')
+    expect(outsideAppMessage(sessionHost('cli'))).toMatch(/^In the terminal it waits for approval\. /)
+  })
+
   it('has no dash inside the sentence', () => {
     for (const entrypoint of ENTRYPOINTS) {
       for (const remote of [false, true]) expect(releasedMessage(remote, sessionHost(entrypoint))).not.toMatch(/[–—]/)
@@ -200,11 +207,12 @@ describe('outsideAppMessage', () => {
 describe('unreadableMessage', () => {
   it("follows the core's text with the way out at the session's own host, named once", () => {
     const at = (entrypoint: string | undefined): string => unreadableMessage(sessionHost(entrypoint))
-    expect(at('claude-vscode')).toBe(`${UNREADABLE_REQUEST} Tilthatod, vagy dönts a VS Code-ban.`)
-    expect(at('cli')).toBe(`${UNREADABLE_REQUEST} Tilthatod, vagy dönts a terminálban.`)
-    expect(at('sdk-cli')).toBe(`${UNREADABLE_REQUEST} Tilthatod, vagy dönts a terminálban.`)
-    expect(at(undefined)).toBe(`${UNREADABLE_REQUEST} Tilthatod, vagy dönts a sessionben.`)
-    expect(at('sdk-future')).toBe(`${UNREADABLE_REQUEST} Tilthatod, vagy dönts a sessionben.`)
+    const unreadable = 'A kérés tartalma nem olvasható (ismeretlen formátum), ezért itt nem engedélyezhető.'
+    expect(at('claude-vscode')).toBe(`${unreadable} Tilthatod, vagy dönts a VS Code-ban.`)
+    expect(at('cli')).toBe(`${unreadable} Tilthatod, vagy dönts a terminálban.`)
+    expect(at('sdk-cli')).toBe(`${unreadable} Tilthatod, vagy dönts a terminálban.`)
+    expect(at(undefined)).toBe(`${unreadable} Tilthatod, vagy dönts a sessionben.`)
+    expect(at('sdk-future')).toBe(`${unreadable} Tilthatod, vagy dönts a sessionben.`)
     expect(at('cli')).not.toContain('VS Code')
   })
 

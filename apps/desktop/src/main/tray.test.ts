@@ -1,5 +1,6 @@
 import type { MenuItemConstructorOptions } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
+import { activeLanguage, setLanguage } from '../shared/i18n.js'
 import { DEFAULT_SETTINGS } from '../shared/settings.js'
 import { decodePng } from './png-testing.js'
 
@@ -96,6 +97,46 @@ describe('createTray menu', () => {
     expect(onOpenLog).toHaveBeenCalledOnce()
   })
 
+  it('builds the menu again in the active language on refresh, the toggles and the hotkey line included', () => {
+    const before = activeLanguage()
+    try {
+      const tray = newTray()
+      expect(labels(built.templates.at(-1) ?? [])).toContain('Ugrás a pontos Claude-tabra')
+      setLanguage({
+        code: 'en',
+        name: 'English',
+        messages: { ...before.messages, 'setting.jumpToTab': 'Jump to the exact Claude tab', 'hotkey.registered': 'Hotkey: {hotkey}' },
+      })
+      const count = built.templates.length
+      tray.refresh()
+      expect(built.templates).toHaveLength(count + 1)
+      const names = labels(built.templates.at(-1) ?? [])
+      expect(names).toContain('Jump to the exact Claude tab')
+      expect(names).toContain('Hotkey: Control+Shift+F9')
+    } finally {
+      setLanguage(before)
+    }
+  })
+
+  it('names why an installed-only toggle is read-only in a repo build', () => {
+    createTray({
+      settings: { values: DEFAULT_SETTINGS, confirmed: new Set(), installed: false },
+      hotkey: { requested: 'Control+Shift+F9', status: 'registered' },
+      onToggle: noop,
+      onOpen: noop,
+      onSettings: noop,
+      onOpenLog: noop,
+      onQuit: noop,
+      onNotice: noop,
+      onInstallUpdate: noop,
+      onCheckUpdate: noop,
+    })
+    const template = built.templates.at(-1) ?? []
+    const autostart = template.find((item) => item.label?.startsWith('Induljon el') === true)
+    expect(autostart?.label).toBe('Induljon el bejelentkezéskor (csak a telepített appban)')
+    expect(autostart?.enabled).toBe(false)
+  })
+
   it('has no update item until one is set (a repo build has none)', () => {
     newTray()
     // No update item in any state: none of its labels starts like this (the `checkForUpdates`
@@ -128,17 +169,17 @@ describe('createTray menu', () => {
     tray.setUpdateItem({ kind: 'install', version: '0.2.0' })
     template = built.templates.at(-1) ?? []
     const installItem = template[at]
-    expect(installItem?.label).toBe('Frissítés a 0.2.0 verzióra')
+    expect(installItem?.label).toBe('Frissítés erre a verzióra: 0.2.0')
     expect(installItem?.enabled).toBe(true)
     click(installItem)
     expect(onInstallUpdate).toHaveBeenCalledOnce()
     expect(onCheckUpdate).toHaveBeenCalledOnce()
     // One item: no line at the top of the menu, and no separate check item.
     expect(template[0]?.label).toBe('Megnyitás')
-    expect(labels(template).filter((label) => label?.startsWith('Frissítés ') === true)).toEqual(['Frissítés a 0.2.0 verzióra'])
+    expect(labels(template).filter((label) => label?.startsWith('Frissítés ') === true)).toEqual(['Frissítés erre a verzióra: 0.2.0'])
 
     tray.setUpdateItem(undefined)
-    expect(labels(built.templates.at(-1) ?? [])).not.toContain('Frissítés a 0.2.0 verzióra')
+    expect(labels(built.templates.at(-1) ?? [])).not.toContain('Frissítés erre a verzióra: 0.2.0')
   })
 })
 

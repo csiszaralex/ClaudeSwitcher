@@ -26,7 +26,7 @@ It never starts, stops or prompts a session, and it writes no permission rules i
 
 - **Windows.** Window focusing uses Win32 calls; no other platform is supported.
 - **Claude Code in the VS Code extension.** That is what the app is built for and tested with. Sessions started another way (for example `claude` in a terminal) are not filtered out, and their hooks do reach the app, but the app is mostly tested with the extension. For a terminal session the jump brings up the terminal's window, not the exact tab (see [The list](#the-list)).
-- **The GUI is in Hungarian.** The labels below are quoted as the app shows them, with an English gloss.
+- **The GUI is in Hungarian or English**, by default the system's language (see [Languages](#languages)). The labels below are quoted as the Hungarian GUI shows them, with an English gloss.
 
 ## Install
 
@@ -41,12 +41,12 @@ The installer installs for the current user only, without administrator rights, 
 The installed app looks for a new release at start-up and every 6 hours, and downloads it in the background. When it is ready, a **"Frissítés elérhető"** (update available) popup asks what to do, once the list is closed:
 
 - **"Frissítés most"** (update now): installs the update silently and starts the new version; the settings and the Claude Code integration stay. Requests still waiting are left to the prompts in VS Code.
-- **"Most ne"** (not now, also Enter and closing the popup): nothing happens. The update stays on offer in the tray menu, where **"Frissítés keresése most"** (below) now reads **"Frissítés a/az <version> verzióra"** (update to version <version>; the article, "a" or "az", fits the number): a click installs it the same way, without the popup. After a restart, the start-up check offers it again, in the item and in the popup (while the checks are on). A skipped version that **"Frissítés keresése most"** offered is the exception: the automatic checks leave it, so only another manual check offers it again.
+- **"Most ne"** (not now, also Enter and closing the popup): nothing happens. The update stays on offer in the tray menu, where **"Frissítés keresése most"** (below) now reads **"Frissítés erre a verzióra: <version>"** (update to version <version>): a click installs it the same way, without the popup. After a restart, the start-up check offers it again, in the item and in the popup (while the checks are on). A skipped version that **"Frissítés keresése most"** offered is the exception: the automatic checks leave it, so only another manual check offers it again.
 - **"Verzió kihagyása"** (skip this version): the tray item reads **"Frissítés keresése most"** again, and the automatic checks never offer or download this version again, not even after a restart. The next newer release is offered as usual. Only **"Frissítés keresése most"** still offers it.
 
 Nothing is installed without one of those two clicks. Turn the checks off with **"Frissítések keresése"** (check for updates) in the tray or the settings window.
 
-**"Frissítés keresése most"** (check for an update now) in the tray menu checks on request, even with the checks off. While it runs, the item reads **"Frissítés keresése…"** and cannot be clicked. While a downloaded update is on offer, the item is **"Frissítés a/az <version> verzióra"** instead, which installs it. The check ends in one of these, once the list is closed:
+**"Frissítés keresése most"** (check for an update now) in the tray menu checks on request, even with the checks off. While it runs, the item reads **"Frissítés keresése…"** and cannot be clicked. While a downloaded update is on offer, the item is **"Frissítés erre a verzióra: <version>"** instead, which installs it. The check ends in one of these, once the list is closed:
 
 - a newer release, even a skipped one: it is downloaded, and the popup above asks what to do. Skipping it again keeps it skipped;
 - nothing newer: a box says **"A legfrissebb verzió fut (<version>)."** (the latest version is running);
@@ -79,7 +79,7 @@ The tray icon is a grey dot while nothing waits and nothing works. It turns oran
 - **"Gyorsbillentyű: Shift+Alt+Space"** (hotkey): the hotkey in effect, or what is wrong with it if it could not be registered.
 - **"Beállítások…"** (settings): the settings window, with the integration section.
 - **"Napló megnyitása"** (open the log): opens the log file in your default text editor. The app writes its diagnostic lines, and any uncaught error, to `%APPDATA%\@claudeswitcher\desktop\logs\claudeswitcher.log`. At 1 MiB the file moves to `claudeswitcher.old.log` (replacing the previous one) and a new one starts. The first line of a run names the version. Send the file in when reporting a problem.
-- **"Frissítés keresése most"** (check for an update now): the installed app only; looks for a new release now, and reads **"Frissítés keresése…"** while it does. Once a new release is downloaded and not skipped, or once this check downloaded a skipped one and you did not skip it again, the item reads **"Frissítés a/az <version> verzióra"** (update to version <version>) instead, and a click installs it. See [Updating](#updating).
+- **"Frissítés keresése most"** (check for an update now): the installed app only; looks for a new release now, and reads **"Frissítés keresése…"** while it does. Once a new release is downloaded and not skipped, or once this check downloaded a skipped one and you did not skip it again, the item reads **"Frissítés erre a verzióra: <version>"** (update to version <version>) instead, and a click installs it. See [Updating](#updating).
 - The quick toggles: **"Induljon el bejelentkezéskor"** (start at login), **"Elrejtés az utolsó döntés után"** (hide the list after the last decision), **"Ugrás a pontos Claude-tabra"** (jump to the exact Claude tab), **"Értesítés engedélykérésnél"** (notify on a permission request), **"Értesítés, ha egy session végzett"** (notify when a session finished), **"Frissítések keresése"** (check for updates, see [Updating](#updating)). All are on by default except the notification for a finished session; see [Notifications](#notifications).
 - **"Kilépés"** (quit).
 
@@ -215,6 +215,14 @@ Hold **Shift+A** on a selected row for 3 seconds to put its session into the aut
 In the mode the app allows the session's requests by itself, the moment they arrive, also while the list is closed. It allows exactly what the **"Engedélyezés"** button would allow, with the same plain allow: a command, a tool call or a file edit. It never allows a question, a plan, an unreadable request, a request the app has already let go of (◆), or a command that turns off the sandbox (`dangerouslyDisableSandbox: true`): those wait in the list as usual, notify, and colour the tray. It never denies anything, and it never adds a rule. Turning the mode on also allows the requests of these kinds that the session already has waiting.
 
 A request the mode allows never shows in the list, raises no toast and does not colour the tray. A row in the mode is green and carries an **"auto N"** tag: N is how many requests the mode has allowed since your last own prompt to the session (or since it was turned on, if that was later). It starts again at 0 whenever you send the session a new prompt, also while the list is closed. A message another session sent it, a tool result and a slash command do not count as your prompt. The app reads your prompts from the session's transcript, so the reset shows within a few seconds (the app scans the transcripts every 3 seconds). The log (**"Napló megnyitása"** in the tray) gets a line for each, with the session and the tool's name, never the command or the file. The mode is kept in memory only: it ends when the app quits, and for a session that has been gone (not listed, with nothing waiting) for 30 seconds while the app sees other sessions.
+
+### Languages
+
+The settings window's **"Nyelv"** (language) row chooses the language of the GUI. **"A rendszer nyelve"** (the system language, the default) takes the first of Windows' preferred display languages that the app has (`hu-HU` gives Hungarian, `en-GB` English), and English when it has none of them. A change takes effect at once, without a restart: the list, the settings window, the tray menu and its tooltip, and every later notification and dialog. The built-in languages are Hungarian (**"Magyar"**) and English (**"English"**).
+
+You can add a language of your own. **"Nyelvi mappa megnyitása"** (open the languages folder), beside the select, opens `%APPDATA%\@claudeswitcher\desktop\languages`. The app writes `example.yml` there at every start: every text of the app in English, with a header that says how to use it. Copy it in the same folder to a file named after the language code, for example `fr.yml`, set its `name:` (the name the select shows, such as `Français`), and translate the texts, keeping every `{placeholder}`. The next time the settings window opens, the language is in the select. A text your file leaves out is shown in English, and a key the app does not know is ignored and logged once. A file that cannot be read (not valid YAML, a malformed entry) is left out of the select, and the log (**"Napló megnyitása"**) says why. Do not edit `example.yml` itself: the app writes it again at the next start.
+
+What you type stays as you type it: a reason sent to a session is not translated, nor the time phrases of [Excluding a session until a time](#excluding-a-session-until-a-time). The log is always in English.
 
 ## Uninstall
 

@@ -181,10 +181,19 @@ describe('DecisionBroker', () => {
     // The native prompt stayed, so the row does too, but from now on only the session's own prompt
     // can decide. The refusal names no host: the app does, by the session's source.
     expect(broker.views()[0]?.released).toBe(true)
-    expect(broker.decide(view!.id, { type: 'allow' })).toEqual({ ok: false, reason: 'Az app már elengedte ezt a kérést.' })
+    expect(broker.decide(view!.id, { type: 'allow' })).toEqual({
+      ok: false,
+      code: 'request-released',
+      reason: 'The app has already released this request.',
+    })
 
     broker.sessionStopped(view!.sessionId)
     expect(broker.views()).toEqual([])
+    expect(broker.decide(view!.id, { type: 'allow' })).toEqual({
+      ok: false,
+      code: 'request-closed',
+      reason: 'This request is already closed.',
+    })
   })
 
   it('closes only the session that stopped', async () => {

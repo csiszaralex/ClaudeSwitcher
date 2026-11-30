@@ -1,6 +1,8 @@
 {
   "extends": "./tsconfig.web.json",
   "compilerOptions": { "types": ["node"] },
-  "files": ["src/contract/daemon-state.test.ts"],
+  // The contract test runs the daemon's code; the renderer's tests that read a built-in language
+  // (`main/language-testing.ts`) load it with the main process's loader (`main/language-file.ts`), bundled as text (`main/raw-text.d.ts`).
+  "files": ["src/contract/daemon-state.test.ts", "src/main/language-testing.ts", "src/main/language-file.ts", "src/main/raw-text.d.ts"],
   "exclude": []
 }

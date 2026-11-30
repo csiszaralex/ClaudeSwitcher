@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState, type JSX } from 'react'
 import type { SetupApi } from '../preload/setup-api.js'
 import { errorMessage } from '../shared/error-message.js'
 import { hotkeyLabel } from '../shared/hotkey-status.js'
+import { t } from '../shared/i18n.js'
 import {
-  INSTALLED_ONLY_NOTE,
   SETTINGS,
+  SYSTEM_LANGUAGE,
   isInstalledOnly,
+  settingLabel,
   type SettingDefinition,
   type SettingKey,
   type SettingValues,
@@ -15,6 +17,7 @@ import {
   integrationLabel,
   readCaptured,
   mergeExternal,
+  readFolderReply,
   readInstallReply,
   readSaveReply,
   readSetupState,
@@ -33,9 +36,9 @@ function definitionOf(key: SettingKey): SettingDefinition | undefined {
 }
 
 /**
- * The first-run setup window ("Első beállítás") and, from the tray, the settings window
- * ("Beállítások"). "Mentés" confirms every setting the window shows; closing it with X confirms
- * nothing.
+ * The first-run setup window (`setup.title.first`) and, from the tray, the settings window
+ * (`setup.title.all`). Its save button confirms every setting the window shows; closing it with X
+ * confirms nothing.
  */
 export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
   const [state, setState] = useState<SetupState | undefined>()
@@ -48,17 +51,18 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
   const [busy, setBusy] = useState<'saving' | 'integration' | undefined>()
   const [error, setError] = useState<string | undefined>()
   const [installMessage, setInstallMessage] = useState<string | undefined>()
+  const [folderError, setFolderError] = useState<string | undefined>()
 
   const reload = useCallback(async (): Promise<void> => {
     let next: SetupState | undefined
     try {
       next = readSetupState(await api.load())
     } catch (loadError) {
-      setError(`A beállítások nem tölthetők be: ${errorMessage(loadError)}`)
+      setError(t('setup.loadFailed', { error: errorMessage(loadError) }))
       return
     }
     if (next === undefined) {
-      setError('A beállítások nem tölthetők be: érvénytelen válasz.')
+      setError(t('setup.loadMalformed'))
       return
     }
     const loaded = next
@@ -97,7 +101,7 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
   )
 
   if (state === undefined || form === undefined || firstAsk === undefined) {
-    return <main className="setup">{error === undefined ? <p className="muted">Betöltés…</p> : <p className="setup-error">{error}</p>}</main>
+    return <main className="setup">{error === undefined ? <p className="muted">{t('setup.loading')}</p> : <p className="setup-error">{error}</p>}</main>
   }
 
   const showAll = state.showAll || expanded
@@ -116,7 +120,7 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
     setCapturing(active)
     api.setCapture(active).catch((captureError: unknown) => {
       setCapturing(false)
-      setError(`A gyorsbillentyű felvétele nem indult el: ${errorMessage(captureError)}`)
+      setError(t('setup.captureFailed', { error: errorMessage(captureError) }))
     })
   }
 
@@ -131,7 +135,7 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
       }
       setError(reply.reason)
     } catch (saveError) {
-      setError(`A mentés nem sikerült: ${errorMessage(saveError)}`)
+      setError(t('setup.saveFailed', { error: errorMessage(saveError) }))
     } finally {
       setBusy(undefined)
     }
@@ -144,22 +148,67 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
       const raw = action === 'install' ? await api.installIntegration() : await api.uninstallIntegration()
       setInstallMessage(readInstallReply(raw).message)
     } catch (actionError) {
-      const what = action === 'install' ? 'A telepítés' : 'Az eltávolítás'
-      setInstallMessage(`${what} nem sikerült: ${errorMessage(actionError)}`)
+      const values = { error: errorMessage(actionError) }
+      setInstallMessage(action === 'install' ? t('integration.installFailed', values) : t('integration.uninstallFailed', values))
     } finally {
       setBusy(undefined)
     }
     await reload()
   }
 
+  const openFolder = async (): Promise<void> => {
+    setFolderError(undefined)
+    try {
+      const failure = readFolderReply(await api.openLanguagesFolder())
+      if (failure !== undefined) setFolderError(failure)
+    } catch (openError) {
+      setFolderError(t('setup.language.folderFailed', { error: errorMessage(openError) }))
+    }
+  }
+
   const row = (key: SettingKey): JSX.Element | undefined => {
     const setting = definitionOf(key)
     if (setting === undefined) return undefined
-    if (key === 'hotkey') {
+    if (setting.kind === 'language') {
+      return (
+        <div className="setup-row" key={key}>
+          <label className="setup-label" htmlFor="setup-language">
+            {settingLabel(key)}
+          </label>
+          <select
+            id="setup-language"
+            value={form.values.language}
+            onChange={(event) => {
+              change('language', event.target.value)
+            }}
+          >
+            <option value={SYSTEM_LANGUAGE}>{t('setup.language.system')}</option>
+            {state.languages.map((language) => (
+              <option key={language.code} value={language.code}>
+                {language.name}
+              </option>
+            ))}
+            {form.values.language === SYSTEM_LANGUAGE || state.languages.some((language) => language.code === form.values.language) ? undefined : (
+              <option value={form.values.language}>{t('setup.language.missing', { code: form.values.language })}</option>
+            )}
+          </select>
+          <button
+            type="button"
+            onClick={() => {
+              void openFolder()
+            }}
+          >
+            {t('setup.language.openFolder')}
+          </button>
+          {folderError === undefined ? undefined : <span className="setup-note warning">{folderError}</span>}
+        </div>
+      )
+    }
+    if (setting.kind === 'hotkey') {
       const holds = state.hotkey.status === 'registered'
       return (
         <div className="setup-row" key={key}>
-          <span className="setup-label">{setting.label}</span>
+          <span className="setup-label">{settingLabel(key)}</span>
           <button
             type="button"
             className={capturing ? 'hotkey-capture capturing' : 'hotkey-capture'}
@@ -170,12 +219,13 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
               if (capturing) setCapture(false)
             }}
           >
-            {capturing ? 'Nyomd le az új kombinációt' : form.values.hotkey}
+            {capturing ? t('setup.capturePrompt') : form.values.hotkey}
           </button>
           {holds ? undefined : <span className="setup-note warning">{hotkeyLabel(state.hotkey)}</span>}
         </div>
       )
     }
+    if (key === 'hotkey' || key === 'language') return undefined
     const unavailable = isInstalledOnly(key) && !state.installed
     return (
       <label className="setup-row" key={key}>
@@ -187,18 +237,16 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
             change(key, event.target.checked)
           }}
         />
-        <span className="setup-label">{setting.label}</span>
-        {unavailable ? <span className="setup-note">{INSTALLED_ONLY_NOTE}</span> : undefined}
+        <span className="setup-label">{settingLabel(key)}</span>
+        {unavailable ? <span className="setup-note">{t('setting.installedOnly')}</span> : undefined}
       </label>
     )
   }
 
   return (
     <main className="setup">
-      <h1>{state.showAll ? 'Beállítások' : 'Első beállítás'}</h1>
-      {state.showAll ? undefined : (
-        <p className="setup-intro muted">A Mentés elfogadja mindazt, amit itt látsz. Később a tálcamenüben a Beállítások alatt módosíthatod.</p>
-      )}
+      <h1>{state.showAll ? t('setup.title.all') : t('setup.title.first')}</h1>
+      {state.showAll ? undefined : <p className="setup-intro muted">{t('setup.intro')}</p>}
       <section className="setup-section">{visible.map(row)}</section>
       {hiddenCount > 0 ? (
         <button
@@ -208,11 +256,11 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
             setExpanded(true)
           }}
         >
-          Minden beállítás
+          {t('setup.showAll')}
         </button>
       ) : undefined}
       <section className="setup-section">
-        <h2>Claude Code-integráció</h2>
+        <h2>{t('setup.integration.heading')}</h2>
         <div className="setup-row">
           <span className="setup-label">{integrationLabel(state.integration, state.integrationAdvice)}</span>
           {integrationActions(state.integration).map((action) => (
@@ -224,7 +272,7 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
                 void runIntegration(action)
               }}
             >
-              {action === 'install' ? 'Telepítés' : 'Eltávolítás'}
+              {action === 'install' ? t('setup.integration.install') : t('setup.integration.uninstall')}
             </button>
           ))}
         </div>
@@ -240,7 +288,7 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
             void save()
           }}
         >
-          Mentés
+          {t('setup.save')}
         </button>
       </footer>
     </main>

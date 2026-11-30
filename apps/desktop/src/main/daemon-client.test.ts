@@ -1,6 +1,6 @@
 import type { DaemonState, DaemonUpdate } from '@claudeswitcher/daemon'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { HOST_REFUSAL, type MainToHost } from '../daemon-host/protocol.js'
+import type { MainToHost } from '../daemon-host/protocol.js'
 import {
   DECIDE_TIMEOUT_MS,
   HOST_RESTART_DELAY_MS,
@@ -218,10 +218,10 @@ describe('startDaemonClient: the requests', () => {
     expect(b).toMatchObject({ requestId: 'r2', decision: { type: 'deny' } })
     expect(a!.id).not.toBe(b!.id)
     // The replies in the other order.
-    h.hosts[0]!.send({ kind: 'decided', id: b!.id, result: { ok: false, reason: 'Ez a kérés már lezárult.' } })
+    h.hosts[0]!.send({ kind: 'decided', id: b!.id, result: { ok: false, code: 'request-closed', reason: 'This request is already closed.' } })
     h.hosts[0]!.send({ kind: 'decided', id: a!.id, result: { ok: true } })
     expect(await first).toEqual({ ok: true })
-    expect(await second).toEqual({ ok: false, reason: 'Ez a kérés már lezárult.' })
+    expect(await second).toEqual({ ok: false, code: 'request-closed', reason: 'This request is already closed.' })
   })
 
   it('refuses a decision whose reply does not come within DECIDE_TIMEOUT_MS, and drops the late reply', async () => {
@@ -234,10 +234,10 @@ describe('startDaemonClient: the requests', () => {
     await vi.advanceTimersByTimeAsync(DECIDE_TIMEOUT_MS - 1)
     expect(result).toBeUndefined()
     await vi.advanceTimersByTimeAsync(1)
-    expect(result).toEqual({ ok: false, reason: HOST_REFUSAL.noReply })
+    expect(result).toEqual({ ok: false, code: 'host-no-reply', reason: 'The daemon did not answer in time.' })
     expect(errors).toHaveBeenCalledWith(`[claudeswitcher] the daemon host did not answer a decision within ${String(DECIDE_TIMEOUT_MS)} ms`)
     h.hosts[0]!.send({ kind: 'decided', id: lastPosted(h.hosts[0]!, 'decide').id, result: { ok: true } })
-    expect(result).toEqual({ ok: false, reason: HOST_REFUSAL.noReply })
+    expect(result).toEqual({ ok: false, code: 'host-no-reply', reason: 'The daemon did not answer in time.' })
   })
 
   it('resolves a refresh on its reply', async () => {
@@ -301,8 +301,8 @@ describe('startDaemonClient: a lost host', () => {
     expect(connection).toEqual([false])
     expect(client.state()).toEqual({ sessions: HELD.sessions, decisions: [] })
     expect(updates).toEqual([{ kind: 'state', state: { sessions: HELD.sessions, decisions: [] } }])
-    expect(await waiting).toEqual({ ok: false, reason: HOST_REFUSAL.exited })
-    expect(await client.decide('r1', { type: 'allow' })).toEqual({ ok: false, reason: HOST_REFUSAL.notRunning })
+    expect(await waiting).toEqual({ ok: false, code: 'host-exited', reason: 'The daemon stopped before it answered.' })
+    expect(await client.decide('r1', { type: 'allow' })).toEqual({ ok: false, code: 'host-not-running', reason: 'The daemon is not running now.' })
     expect(errors).toHaveBeenCalledWith('[claudeswitcher] the daemon host ended unexpectedly with code 1; the daemon is down')
 
     await vi.advanceTimersByTimeAsync(HOST_RESTART_DELAY_MS - 1)

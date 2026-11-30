@@ -1,5 +1,6 @@
 import type { DecisionKind } from '@claudeswitcher/core'
 import { describe, expect, it } from 'vitest'
+import { useBuiltInLanguage } from '../main/language-testing.js'
 import { autoAcceptTakes } from '../shared/auto-accept.js'
 import {
   ACTION_BUTTONS,
@@ -57,6 +58,11 @@ describe('ACTION_BUTTONS labels', () => {
       'Projektszabály',
       'Gépszintű szabály',
     ])
+  })
+
+  it('reads its labels in the language active when they are shown', () => {
+    useBuiltInLanguage('en')
+    expect(ACTION_BUTTONS.tool.map((button) => button.label)).toEqual(['Allow', 'Deny', 'Session rule', 'Project rule', 'Machine rule'])
   })
 })
 

@@ -28,8 +28,8 @@ function fakeDaemon(sessions: string[], decisions: Request[]): ModeDaemon & { de
     decide: (id, decision) => {
       const index = state.decisions.findIndex((request) => request.id === id)
       const request = state.decisions[index]
-      if (request === undefined) return Promise.resolve({ ok: false, reason: 'closed' })
-      if (request.released) return Promise.resolve({ ok: false, reason: 'released' })
+      if (request === undefined) return Promise.resolve({ ok: false, code: 'request-closed', reason: 'closed' })
+      if (request.released) return Promise.resolve({ ok: false, code: 'request-released', reason: 'released' })
       state.decisions.splice(index, 1)
       decided.push([id, decision])
       return Promise.resolve({ ok: true })
@@ -124,7 +124,7 @@ describe('createAutoAccept: switching on and off', () => {
     const { mode } = setup()
     const refusing: ModeDaemon = {
       state: () => ({ sessions: [{ sessionId: ALPHA }], decisions: [command('r1', ALPHA)] }),
-      decide: () => Promise.resolve({ ok: false, reason: 'A daemon most nem fut.' }),
+      decide: () => Promise.resolve({ ok: false, code: 'host-not-running', reason: 'The daemon is not running now.' }),
     }
     await mode.set(ALPHA, true, refusing)
     expect(mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
@@ -203,7 +203,8 @@ describe('createAutoAccept with the host decider', () => {
   it('does not count a refused allow, and logs its reason', async () => {
     const t = setup()
     await t.mode.set(ALPHA, true, fakeDaemon([ALPHA], []))
-    t.host.decider.decided(command('r1', ALPHA) as unknown as PendingDecisionView, { ok: false, reason: 'closed' })
+    const closed = { ok: false, code: 'request-closed', reason: 'closed' } as const
+    t.host.decider.decided(command('r1', ALPHA) as unknown as PendingDecisionView, closed)
     expect(t.mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
     expect(t.changes()).toBe(1)
     expect(t.lines.at(-1)).toBe(`[claudeswitcher] auto-accept: the allow of Bash of session ${ALPHA} was refused: closed`)

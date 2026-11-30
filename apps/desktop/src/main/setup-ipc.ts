@@ -9,6 +9,7 @@ import {
   type SettingKey,
   type SettingValues,
 } from '../shared/settings.js'
+import type { LanguageChoice } from '../shared/i18n.js'
 import type { SetupState } from '../shared/setup-state.js'
 import type { HotkeySwitch } from './hotkey.js'
 import type { SettingsService, SettingsSnapshot } from './settings-service.js'
@@ -20,13 +21,13 @@ import { staleAdvice, type HookInstallState } from './claude-integration.js'
  * installing it is an action, not a setting.
  *
  * While autostart is unconfirmed and the app is installed, the window shows its default (ticked) instead of
- * the OS state, which is off on a fresh install: "Mentés" then applies and confirms the default.
+ * the OS state, which is off on a fresh install: saving then applies and confirms the default.
  * Once confirmed, the real OS value is shown. Only autostart needs this: `checkForUpdates` lives in
  * the config, so its snapshot value is already its default until the user answers.
  */
 export function setupState(
   snapshot: SettingsSnapshot,
-  extra: { hotkey: HotkeyRegistration; integration: HookInstallState; showAll: boolean },
+  extra: { hotkey: HotkeyRegistration; integration: HookInstallState; showAll: boolean; languages: LanguageChoice[] },
 ): SetupState {
   const { values, confirmed, installed } = snapshot
   const presentDefault = installed && !confirmed.has('autostart')
@@ -38,11 +39,12 @@ export function setupState(
     integration: extra.integration.kind,
     ...(extra.integration.kind === 'stale' ? { integrationAdvice: staleAdvice(extra.integration) } : {}),
     showAll: extra.showAll,
+    languages: extra.languages,
   }
 }
 
 /**
- * The setup window's "Mentés": the values it holds and the settings it showed. Only the shown ones
+ * The setup window's save: the values it holds and the settings it showed. Only the shown ones
  * are applied and confirmed; a setting the window did not show keeps its value and its confirmation.
  */
 export interface SaveRequest {

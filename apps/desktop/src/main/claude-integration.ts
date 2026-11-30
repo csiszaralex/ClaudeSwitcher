@@ -11,6 +11,7 @@ import {
   userSettingsPath,
   type HookContractEntry,
 } from '@claudeswitcher/core'
+import { t } from '../shared/i18n.js'
 import type { IntegrationKind } from '../shared/integration.js'
 import { DAEMON_PORT } from './daemon-port.js'
 
@@ -179,13 +180,13 @@ export function applyIntegration(
 
   const rawHooks = existing['hooks']
   if (rawHooks !== undefined && !isRecord(rawHooks)) {
-    conflicts.push('A „hooks” érték nem objektum, ezért a hookokat nem telepítettük.')
+    conflicts.push(t('integration.conflict.hooks'))
   } else {
     const hooks: Record<string, unknown> = isRecord(rawHooks) ? { ...rawHooks } : {}
     for (const hook of HOOK_CONTRACT) {
       const current = hooks[hook.event]
       if (current !== undefined && !Array.isArray(current)) {
-        conflicts.push(`A „hooks.${hook.event}” érték nem tömb, ezért ezt az eseményt kihagytuk.`)
+        conflicts.push(t('integration.conflict.event', { event: hook.event }))
         continue
       }
       const foreign = stripOurHooks(Array.isArray(current) ? current : [])
@@ -196,7 +197,7 @@ export function applyIntegration(
 
   const rawEnv = existing['env']
   if (rawEnv !== undefined && !isRecord(rawEnv)) {
-    conflicts.push('Az „env” érték nem objektum, ezért a tokent nem állítottuk be.')
+    conflicts.push(t('integration.conflict.env'))
   } else {
     settings['env'] = {
       ...without(isRecord(rawEnv) ? rawEnv : {}, [LEGACY_PORT_ENV]),
@@ -296,17 +297,17 @@ export function hookInstallState(
 export function staleAdvice(state: HookInstallState): string | undefined {
   if (state.kind !== 'stale') return undefined
   const reasons = [
-    ...(state.missing.length > 0 ? [`${String(state.missing.length)} hiányzó hook`] : []),
-    ...(state.envMalformed ? ['az „env” érték nem objektum'] : state.tokenMismatch ? ['rossz token'] : []),
+    ...(state.missing.length > 0 ? [t('integration.stale.missing', { count: state.missing.length })] : []),
+    ...(state.envMalformed ? [t('integration.stale.envMalformed')] : state.tokenMismatch ? [t('integration.stale.token')] : []),
   ]
-  const action = state.envMalformed ? 'javítsd kézzel a settings.json fájlt, majd telepítsd újra' : 'telepítsd újra'
-  return `${action} (${reasons.join(', ')})`
+  const action = state.envMalformed ? t('integration.stale.fixByHand') : t('integration.stale.reinstall')
+  return t('integration.stale.advice', { action, reasons: reasons.join(', ') })
 }
 
 /** The one line shown in the tray, or `undefined` if there is nothing to say. */
 export function integrationNotice(state: HookInstallState): string | undefined {
   const advice = staleAdvice(state)
-  return advice === undefined ? undefined : `Integráció elavult, ${advice}`
+  return advice === undefined ? undefined : t('integration.notice', { advice })
 }
 
 /**

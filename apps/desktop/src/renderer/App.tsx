@@ -1,4 +1,5 @@
 import type { PendingDecisionView } from '@claudeswitcher/daemon'
+import { t } from '../shared/i18n.js'
 import { Fragment, useEffect, useRef, useState, type JSX } from 'react'
 import {
   AUTO_ACCEPT_HOLD_MS,
@@ -46,7 +47,7 @@ import { activeDecision, buildRows, panelRequest, pendingBadge, rowFolder, waits
 import { pendingRowText } from '../shared/row-text.js'
 import { requestSource, type RequestSource, type SessionHost } from '../shared/request-source.js'
 import { moveSelection, nextAfterDecision, resolveSelectedIndex, selectOnShow, trackArrivals, type Pull } from './selection.js'
-import { isSearchChord, isSearchKey, SEARCH_KEYS_LABEL } from './session-search.js'
+import { isSearchChord, isSearchKey, searchKeysLabel } from './session-search.js'
 import { hasRemoteControl, outsideAppMessage } from './session-marker.js'
 import { SourceLabel } from './SourceLabel.js'
 import { UntilBar } from './UntilBar.js'
@@ -669,7 +670,7 @@ export function App({
               {row.name}
             </span>
             {row.session !== undefined && hasRemoteControl(row.session) && (
-              <span className="remote" title="Remote Control: telefonról is elérhető">
+              <span className="remote" title={t('row.remoteControl')}>
                 ●
               </span>
             )}
@@ -679,7 +680,7 @@ export function App({
               </span>
             )}
             {badge !== undefined && (
-              <span className="pending-count" title="Ennyi kérése vár az appban">
+              <span className="pending-count" title={t('row.pendingCountTitle')}>
                 {badge}
               </span>
             )}
@@ -701,7 +702,7 @@ export function App({
           >
             {/* The sessions this one works for, first, so the end of a long text is what CSS cuts. */}
             {note !== undefined && (
-              <span className="prompted-by" title={`Megkérte: ${row.promptedBy.join(', ')}`}>
+              <span className="prompted-by" title={t('row.promptedByTitle', { names: row.promptedBy.join(', ') })}>
                 {note}{' '}
               </span>
             )}
@@ -766,8 +767,8 @@ export function App({
                 className="search-field"
                 type="text"
                 value={query}
-                placeholder="Session keresése…"
-                aria-label="Session keresése név vagy mappa szerint"
+                placeholder={t('search.placeholder')}
+                aria-label={t('search.label')}
                 spellCheck={false}
                 autoFocus
                 onChange={(event) => {
@@ -781,7 +782,7 @@ export function App({
               // "No session", "the daemon cannot be reached" and "the search finds none" are not the
               // same: the user has to see which one it is.
               <li className="empty">
-                {allRows.length > 0 ? 'Nincs találat' : connected ? 'Nincs futó session' : 'Nincs kapcsolat a daemonnal…'}
+                {allRows.length > 0 ? t('list.noMatch') : connected ? t('list.noSession') : t('list.noDaemon')}
               </li>
             )}
             {rows.map((row) => renderRow(row, 'list'))}
@@ -814,7 +815,7 @@ export function App({
                 // The status bar leaves the source out while `panel` is defined, so the stand-in names
                 // it. The folder is the row's (`rowFolder`): the request that failed to render is not read.
                 <JumpNotice
-                  text="A kérés nem jeleníthető meg."
+                  text={t('decision.unrenderable')}
                   host={selectedSource.host}
                   sessionId={panel.row.sessionId}
                   origin={{ source: selectedSource, folder: selectedFolder }}
@@ -875,7 +876,7 @@ export function App({
         )}
         <span className="status-checks">
           {/*
-            The hint of the search's keys (`SEARCH_KEYS_LABEL`), or of the peek's while it shows
+            The hint of the search's keys (`searchKeysLabel`), or of the peek's while it shows
             (`PEEK_TEXT.keys`), the account's usage limit while
             one runs (`usageLimitStatusText`), the app's version, then the time of the heartbeat.
             The heartbeat is the only sign that
@@ -886,22 +887,22 @@ export function App({
           {peekRow !== undefined ? (
             <span className="muted">{PEEK_TEXT.keys}</span>
           ) : (
-            <span className="muted" title="Session keresése">
-              Keresés: {SEARCH_KEYS_LABEL}
+            <span className="muted" title={t('search.title')}>
+              {t('search.hint', { keys: searchKeysLabel() })}
             </span>
           )}
           {limitNote !== undefined && (
-            <span className="status-limit" title="Egy munkamenet elérte a használati limitet">
+            <span className="status-limit" title={t('limit.statusTitle')}>
               {limitNote}
             </span>
           )}
           <span className="muted">
             {withAppVersion(
               appVersion,
-              checkedAt === undefined ? 'ellenőrizve: még nem' : `ellenőrizve: ${formatDuration(now - checkedAt)}`,
+              checkedAt === undefined ? t('status.notChecked') : t('status.checked', { ago: formatDuration(now - checkedAt) }),
             )}
           </span>
-          {!connected && <span className="muted">kapcsolat megszakadt, újracsatlakozás…</span>}
+          {!connected && <span className="muted">{t('status.reconnecting')}</span>}
         </span>
       </div>
     </div>

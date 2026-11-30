@@ -1069,6 +1069,41 @@ mode in which the app allows the session's requests by itself. The decisions:
   for a request allowed between the prompt and the scan that shows it: the reset comes after it,
   so the tag leaves it out.
 
+**The GUI's languages** (issue #8, 2026-11-30). Every text the user sees is a message of a
+language file, and every language is one: the built-in `hu.yml` and `en.yml`
+(`apps/desktop/src/languages/`) and the user's own `<code>.yml` in `userData\languages` go
+through the same loader (`main/language-file.ts` `parseLanguageFile`). The decisions:
+
+- *YAML, flat keys, every value text.* `name:` and `messages:`; a key such as `setup.save` maps to
+  a text, or to plural forms picked by `{count}` with `Intl.PluralRules` (`other` required,
+  Hungarian uses only it). YAML's failsafe schema reads every value as text, so `yes` or `12` stay
+  words. Placeholders are `{name}`. Nothing more: no nesting, no formatting syntax.
+- *The built-ins are checked at build time.* The Vite plugin in `electron.vite.config.ts` fails
+  the build (and so `pnpm verify`) on a file that does not parse, a key set or a key's
+  placeholders or plural shape that differ from `en.yml`, a malformed plural, an en or em dash in
+  `hu.yml`, and a `message-keys.ts` that is not what `en.yml` gives. That file types `t`, so a key
+  that does not exist fails the type check.
+- *A custom file never breaks the app.* It is read at run time: an invalid one is skipped with a
+  log line, a missing message (or one with a placeholder the app does not fill in) is English, an
+  unknown key is ignored and logged once. `example.yml`, every message in English with a header
+  on how to use it, is written again at every start.
+- *The language follows the system by default.* `system` takes the first of
+  `app.getPreferredSystemLanguages()` (Electron: "The user's preferred system languages from most
+  preferred to least preferred", `GlobalizationPreferences` on Windows) whose tag, or primary
+  subtag, is an available code; else English, the reference language, which has every message. Not `app.getLocale()`, which Electron's
+  `electron.d.ts` calls the application locale and points to `getPreferredSystemLanguages` for the
+  user's language. The setting is never asked on the first run (`NEVER_ASKED`), so an update that
+  added it opens no window.
+- *One active language per process.* `t` (`shared/i18n.ts`) reads it. The main process sets it
+  (`main/languages.ts`), the renderer cannot read files, so each page gets it over IPC before its
+  first render and as a push on every change, and keys its content with it, so a switch draws every
+  text again without a restart. The tray menu is rebuilt, its tooltip follows on the next tick, and
+  later toasts and dialogs use the new language by themselves.
+- *The core and the daemon stay free of GUI text.* Their refusals of a decision carry a code and
+  an English reason for the log (core `decision-response.ts`, daemon `decision-broker.ts`); the
+  daemon host adds its own (`hostRefusal`), and the main process turns the code into the active
+  language's text (`shared/decision-refusal.ts` `refusalText`) before the panel shows it.
+
 ### Tab focus (tab focus milestone): without an extension of our own
 
 The Claude Code extension's URI handler (2.1.304, read from its code):

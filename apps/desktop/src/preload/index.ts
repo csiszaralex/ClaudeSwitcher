@@ -45,6 +45,8 @@ const api: ClaudeSwitcherApi = {
   decide: (id, decision) => ipcRenderer.invoke(OVERLAY_CHANNELS.decide, id, decision),
   settings: () => ipcRenderer.invoke(OVERLAY_CHANNELS.settings),
   appVersion: () => ipcRenderer.invoke(OVERLAY_CHANNELS.appVersion),
+  language: () => ipcRenderer.invoke(OVERLAY_CHANNELS.language),
+  onLanguageChanged: (callback) => onPush(OVERLAY_CHANNELS.languageChanged, callback),
   onShown: (callback) => {
     const listener = (_event: unknown, preferred: unknown): void => {
       callback(typeof preferred === 'string' ? preferred : undefined)

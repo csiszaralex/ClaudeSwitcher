@@ -4,6 +4,7 @@ import type { PendingDecisionView } from '@claudeswitcher/daemon'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { pendingRowText } from '../shared/row-text.js'
+import { useBuiltInLanguage } from '../main/language-testing.js'
 import { ACTION_BUTTONS } from './decision-actions.js'
 import { EXCLUDED_TEXT } from './list-cleanup.js'
 import { parseUntil, UNTIL_TEXT } from './until-time.js'
@@ -587,6 +588,18 @@ describe('the selection after a decision', () => {
       expect(selectedName()).toBe('alpha')
       expect(overlay.api.hide).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('the language', () => {
+  it('draws the list and the decision panel in English', async () => {
+    useBuiltInLanguage('en')
+    const { user } = await renderOverlay({ sessions: [session(1, 'alpha')], decisions: [bashRequest(1, 'pnpm test')] })
+    expect(document.querySelector('.decision-kind')?.textContent).toBe('Asks for permission')
+    expect(screen.getByRole('button', { name: /Allow/ })).not.toBeNull()
+    expect(document.body.textContent).toContain('Search: / or Ctrl+K')
+    await user.keyboard('/')
+    expect(searchField()?.getAttribute('placeholder')).toBe('Search sessions…')
   })
 })
 

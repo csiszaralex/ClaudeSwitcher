@@ -1,4 +1,5 @@
 import { PERMISSION_RELEASE_AFTER_MS, type DecisionKind, type SessionStatus } from '@claudeswitcher/core'
+import { t } from '../shared/i18n.js'
 import type { LinkedSession } from '../shared/prompt-links.js'
 import { finishState, waitsOn, type SeenFinishes } from '../shared/session-finished.js'
 import { sessionState, type SessionState } from '../shared/session-state.js'
@@ -153,10 +154,10 @@ const APP_NAME = 'ClaudeSwitcher'
  */
 export function trayTooltip(state: TrayState): string {
   const parts: string[] = []
-  if (state.waitingCount > 0) parts.push(`${String(state.waitingCount)} session vár rád`)
-  if (state.wait === 'choice') parts.push('választásra vár')
-  if (state.wait === 'released') parts.push('az app elengedte')
-  if (state.finishedCount > 0) parts.push(`${String(state.finishedCount)} végzett`)
-  if (state.workingCount > 0) parts.push(`${String(state.workingCount)} dolgozik`)
-  return parts.length === 0 ? APP_NAME : `${APP_NAME}: ${parts.join(', ')}`
+  if (state.waitingCount > 0) parts.push(t('tray.tooltip.waiting', { count: state.waitingCount }))
+  if (state.wait === 'choice') parts.push(t('tray.tooltip.choice'))
+  if (state.wait === 'released') parts.push(t('tray.tooltip.released'))
+  if (state.finishedCount > 0) parts.push(t('tray.tooltip.finished', { count: state.finishedCount }))
+  if (state.workingCount > 0) parts.push(t('tray.tooltip.working', { count: state.workingCount }))
+  return parts.length === 0 ? APP_NAME : t('tray.tooltip', { app: APP_NAME, parts: parts.join(', ') })
 }

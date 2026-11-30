@@ -1,5 +1,6 @@
 import type { ConversationEntry, PromptSender } from '@claudeswitcher/core'
 import { isRecord } from '@claudeswitcher/core/browser'
+import { t } from '../shared/i18n.js'
 import type { ConversationReply } from '../shared/overlay-channels.js'
 import { pendingRowText } from '../shared/row-text.js'
 import { activeDecision, pendingBadge } from './rows.js'
@@ -12,23 +13,41 @@ import { activeDecision, pendingBadge } from './rows.js'
 /** How often the open peek asks for the conversation again (main `conversation-reader.ts` answers an unchanged transcript from its cache). */
 export const PEEK_REFRESH_MS = 1000
 
-/** The peek's texts. */
+/** The peek's texts, each read in the active language when it is used. */
 export const PEEK_TEXT = {
-  loading: 'Betöltés…',
-  empty: 'Nincs megjeleníthető beszélgetés.',
-  unreadable: 'Nem sikerült beolvasni a beszélgetést.',
-  truncated: '… A szöveg itt le van vágva, túl hosszú.',
+  get loading(): string {
+    return t('peek.loading')
+  },
+  get empty(): string {
+    return t('peek.empty')
+  },
+  get unreadable(): string {
+    return t('peek.unreadable')
+  },
+  get truncated(): string {
+    return t('peek.truncated')
+  },
   /** The status bar's hint while the peek is open. */
-  keys: 'Vissza: Szóköz vagy Esc · Ugrás: Enter',
+  get keys(): string {
+    return t('peek.keys')
+  },
   /** The sender of an incoming message whose name nobody knows. */
-  unknownSender: 'Egy másik session',
+  get unknownSender(): string {
+    return t('peek.unknownSender')
+  },
   /** The label of the bar at the bottom while the peeked session waits on a decision (`peekRequest`). */
-  request: 'Döntésre vár:',
+  get request(): string {
+    return t('peek.request')
+  },
   /** How to decide it: Space goes back to the list, where its decision panel shows. */
-  decideHere: 'Döntés: Szóköz',
+  get decideHere(): string {
+    return t('peek.decideHere')
+  },
   /** A released request (`PERMISSION_RELEASE_AFTER_MS`): only VS Code can decide it now. */
-  decideInVSCode: 'Döntés: VS Code-ban',
-} as const
+  get decideInVSCode(): string {
+    return t('peek.decideInVSCode')
+  },
+}
 
 /** The bar at the bottom of the peek (`peekRequest`). */
 export interface PeekRequest {
@@ -138,7 +157,7 @@ export function senderLabel(name: string | undefined): string {
 
 /** The note after a prompt's text for its images: `(1 kép)`; `undefined` without images. */
 export function imagesNote(images: number): string | undefined {
-  return images > 0 ? `(${String(images)} kép)` : undefined
+  return images > 0 ? t('peek.images', { count: images }) : undefined
 }
 
 /** A piece of an entry's text: plain text, or the inside of a fenced code block. */

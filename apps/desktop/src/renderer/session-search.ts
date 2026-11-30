@@ -1,4 +1,5 @@
 import { lastPathSegment } from '@claudeswitcher/core/browser'
+import { t } from '../shared/i18n.js'
 
 /**
  * The search of the list (Ctrl+K): which rows a query finds. Pure; App owns the field and its state.
@@ -26,7 +27,9 @@ const SEARCH_KEY = 'k'
 const SEARCH_SLASH = '/'
 
 /** The keys that open the search (`isSearchChord`, `isSearchKey`), for the hint in the status bar. */
-export const SEARCH_KEYS_LABEL = '/ vagy Ctrl+K'
+export function searchKeysLabel(): string {
+  return t('search.keys')
+}
 
 /**
  * Whether a keydown is Ctrl+K, which opens the search. Not with Alt or Meta: AltGr on the Hungarian

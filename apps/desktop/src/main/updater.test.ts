@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { useBuiltInLanguage } from './language-testing.js'
 import {
   UPDATE_CHECK_INTERVAL_MS,
   createUpdateController,
@@ -173,8 +174,8 @@ describe('updateItemLabel', () => {
   it('labels the check, the running check, and the install that names the version', () => {
     expect(updateItemLabel(CHECK)).toBe('Frissítés keresése most')
     expect(updateItemLabel(BUSY)).toBe('Frissítés keresése…')
-    expect(updateItemLabel(install('0.2.0'))).toBe('Frissítés a 0.2.0 verzióra')
-    expect(updateItemLabel(install('1.0.0'))).toBe('Frissítés az 1.0.0 verzióra')
+    expect(updateItemLabel(install('0.2.0'))).toBe('Frissítés erre a verzióra: 0.2.0')
+    expect(updateItemLabel(install('1.0.0'))).toBe('Frissítés erre a verzióra: 1.0.0')
   })
 })
 
@@ -190,6 +191,17 @@ describe('updatePrompt', () => {
       cancelId: 1,
       noLink: true,
     })
+  })
+
+  it('reads in English, the buttons in the same order', () => {
+    useBuiltInLanguage('en')
+    expect(updatePrompt('0.2.0', '0.1.0')).toMatchObject({
+      title: 'Update available',
+      message: 'ClaudeSwitcher 0.2.0 is available (now: 0.1.0).',
+      buttons: ['Update now', 'Not now', 'Skip this version'],
+      defaultId: 1,
+    })
+    expect(updateItemLabel(install('1.0.0'))).toBe('Update to version 1.0.0')
   })
 
   it('maps each button to its choice, and any other response to "Most ne"', () => {

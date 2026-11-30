@@ -48,15 +48,15 @@ describe('handleFrom', () => {
     handleFrom(OWN, 'test:false', handler, () => false)
 
     // Without a foreign reply the handler throws, so the renderer's `invoke` rejects.
-    expect(() => ipc.invoke('test:throws', foreignEvent)).toThrow(new Error('Ismeretlen küldő.'))
-    expect(ipc.invoke('test:replies', foreignEvent)).toEqual({ ok: false, reason: 'Ismeretlen küldő.' })
+    expect(() => ipc.invoke('test:throws', foreignEvent)).toThrow(new Error('Unknown sender.'))
+    expect(ipc.invoke('test:replies', foreignEvent)).toEqual({ ok: false, reason: 'Unknown sender.' })
     expect(ipc.invoke('test:false', foreignEvent)).toBe(false)
     // Our other page is foreign too, and so is a sender whose frame is gone.
     expect(() => {
       handleFrom(OTHER, 'test:other', handler)
       return ipc.invoke('test:other', ownEvent)
-    }).toThrow('Ismeretlen küldő.')
-    expect(() => ipc.invoke('test:throws', { senderFrame: null })).toThrow('Ismeretlen küldő.')
+    }).toThrow('Unknown sender.')
+    expect(() => ipc.invoke('test:throws', { senderFrame: null })).toThrow('Unknown sender.')
 
     expect(handler).not.toHaveBeenCalled()
     expect(errors).toHaveBeenCalledWith('[claudeswitcher] refused test:throws from a foreign sender: https://example.com/')

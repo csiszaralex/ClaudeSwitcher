@@ -1,0 +1,355 @@
+// Written by `scripts/make-message-keys.mjs` from `src/languages/en.yml`: do not edit by hand.
+// After changing the messages of en.yml, run `node scripts/make-message-keys.mjs` in `apps/desktop`;
+// the build fails while this file differs (`main/language-file.ts` `messageKeysModule`).
+
+/** Every message key and the placeholder values it takes; `undefined` for a message without one. */
+export interface MessageParams {
+  'action.allow': undefined
+  'action.deny': undefined
+  'action.rule-machine': undefined
+  'action.rule-project': undefined
+  'action.rule-session': undefined
+  'action.ruleGroup': undefined
+  'action.scope.rule-machine': undefined
+  'action.scope.rule-project': undefined
+  'action.scope.rule-session': undefined
+  'action.scopeText.rule-machine': { label: string | number }
+  'action.scopeText.rule-project': { label: string | number }
+  'action.scopeText.rule-session': { label: string | number }
+  'action.session-edits': undefined
+  'autoAccept.hold': { seconds: string | number }
+  'autoAccept.tag': { count: number }
+  'autoAccept.tagTitle': { count: number }
+  'decision.cancel': undefined
+  'decision.danger': undefined
+  'decision.denyReason': undefined
+  'decision.details': undefined
+  'decision.invalid': undefined
+  'decision.invalidId': undefined
+  'decision.kind.edit': undefined
+  'decision.kind.plan': undefined
+  'decision.kind.question': undefined
+  'decision.kind.tool': undefined
+  'decision.malformedReply': undefined
+  'decision.moreLines': { count: number; shown: string | number }
+  'decision.preview': undefined
+  'decision.questionUnreadable': undefined
+  'decision.released': { where: string | number }
+  'decision.sandboxOff': undefined
+  'decision.truncated': { limit: string | number; where: string | number }
+  'decision.unreadable': { where: string | number }
+  'decision.unrenderable': undefined
+  'excluded.dueTag': undefined
+  'excluded.dueTitle': { when: string | number }
+  'excluded.group': { count: number }
+  'excluded.groupTitle': undefined
+  'excluded.matchTitle': undefined
+  'excluded.returnedTag': undefined
+  'excluded.returnedTitle': undefined
+  'excluded.tag': undefined
+  'excluded.tagTitle': undefined
+  'excluded.untilTitle': { when: string | number }
+  'excluded.whileRunningTag': undefined
+  'excluded.whileRunningTitle': undefined
+  'git.add': undefined
+  'git.add.dryRun': undefined
+  'git.branch.create': undefined
+  'git.branch.delete': undefined
+  'git.branch.forceDelete': undefined
+  'git.branch.list': undefined
+  'git.checkoutName': undefined
+  'git.cherryPick': undefined
+  'git.clean.dryRun': undefined
+  'git.clean.ignored': { what: string | number }
+  'git.clean.untracked': { what: string | number }
+  'git.clean.untrackedAndIgnored': { what: string | number }
+  'git.clean.what.files': undefined
+  'git.clean.what.filesAndFolders': undefined
+  'git.commit': undefined
+  'git.commit.amend': undefined
+  'git.commit.dryRun': undefined
+  'git.createAndSwitch': undefined
+  'git.detach': undefined
+  'git.diff': undefined
+  'git.discardAll': undefined
+  'git.fetch': undefined
+  'git.keepFiles': undefined
+  'git.log': undefined
+  'git.merge': undefined
+  'git.pull': undefined
+  'git.pull.merge': undefined
+  'git.pull.rebase': undefined
+  'git.push': undefined
+  'git.push.delete': undefined
+  'git.push.dryRun': undefined
+  'git.push.force': undefined
+  'git.push.forceWithLease': undefined
+  'git.push.mirror': undefined
+  'git.push.prune': undefined
+  'git.readOnly': undefined
+  'git.rebase': undefined
+  'git.rebase.abort': undefined
+  'git.rebase.skip': undefined
+  'git.remote.list': undefined
+  'git.reset.hard': undefined
+  'git.reset.mixed': undefined
+  'git.reset.soft': undefined
+  'git.reset.unstageAll': undefined
+  'git.restorePaths': undefined
+  'git.show': undefined
+  'git.stash.apply': undefined
+  'git.stash.clear': undefined
+  'git.stash.drop': undefined
+  'git.stash.list': undefined
+  'git.stash.pop': undefined
+  'git.stash.push': undefined
+  'git.stash.show': undefined
+  'git.status': undefined
+  'git.switch': undefined
+  'git.switchAndDiscard': undefined
+  'git.switchBack': undefined
+  'git.tag.create': undefined
+  'git.tag.delete': undefined
+  'git.tag.force': undefined
+  'git.tag.list': undefined
+  'git.unstagePaths': undefined
+  'host.session.inside': undefined
+  'host.session.to': undefined
+  'host.terminal.inside': undefined
+  'host.terminal.to': undefined
+  'host.vscode.inside': undefined
+  'host.vscode.to': undefined
+  'hotkey.invalidDefaultHolds': { fallback: string | number; hotkey: string | number }
+  'hotkey.invalidDefaultTaken': { fallback: string | number; hotkey: string | number }
+  'hotkey.invalidNone': { hotkey: string | number }
+  'hotkey.keptOld': { hotkey: string | number }
+  'hotkey.lostOld': { hotkey: string | number }
+  'hotkey.refusedInvalid': { hotkey: string | number }
+  'hotkey.refusedTaken': { hotkey: string | number }
+  'hotkey.registered': { hotkey: string | number }
+  'hotkey.taken': { hotkey: string | number }
+  'instance.handOver': { build: string | number }
+  'instance.handOverCancel': undefined
+  'instance.handOverConfirm': undefined
+  'instance.installed': { version: string | number }
+  'instance.notClosed': undefined
+  'instance.repoDev': undefined
+  'instance.repoStart': undefined
+  'integration.conflict.env': undefined
+  'integration.conflict.event': { event: string | number }
+  'integration.conflict.hooks': undefined
+  'integration.installFailed': { error: string | number }
+  'integration.installFailedTitle': undefined
+  'integration.installed': undefined
+  'integration.installedDetail': undefined
+  'integration.notice': { advice: string | number }
+  'integration.partlyInstalled': undefined
+  'integration.stale.advice': { action: string | number; reasons: string | number }
+  'integration.stale.envMalformed': undefined
+  'integration.stale.fixByHand': undefined
+  'integration.stale.missing': { count: number }
+  'integration.stale.reinstall': undefined
+  'integration.stale.token': undefined
+  'integration.uninstallFailed': { error: string | number }
+  'integration.uninstallFailedTitle': undefined
+  'integration.uninstalled': undefined
+  'jump.to': { where: string | number }
+  'limit.fiveHour': undefined
+  'limit.fiveHourUntil': { when: string | number }
+  'limit.other': undefined
+  'limit.otherUntil': { when: string | number }
+  'limit.over': undefined
+  'limit.sevenDay': undefined
+  'limit.sevenDayUntil': { when: string | number }
+  'limit.status.fiveHour': { when: string | number }
+  'limit.status.other': { when: string | number }
+  'limit.status.sevenDay': { when: string | number }
+  'limit.statusTitle': undefined
+  'list.noDaemon': undefined
+  'list.noMatch': undefined
+  'list.noSession': undefined
+  'marker.choice': undefined
+  'marker.done': undefined
+  'marker.idle': undefined
+  'marker.limit': undefined
+  'marker.outsideApp': { where: string | number }
+  'marker.released': { seconds: string | number; where: string | number }
+  'marker.releasedWhere': { where: string | number }
+  'marker.releasedWherePhone': { where: string | number }
+  'marker.seen': undefined
+  'marker.waiting': undefined
+  'marker.waits-on': undefined
+  'marker.working': undefined
+  'overlay.crashed': { error: string | number }
+  'overlay.crashedRetries': { error: string | number }
+  'peek.decideHere': undefined
+  'peek.decideInVSCode': undefined
+  'peek.empty': undefined
+  'peek.images': { count: number }
+  'peek.keys': undefined
+  'peek.loading': undefined
+  'peek.request': undefined
+  'peek.title': { name: string | number }
+  'peek.truncated': undefined
+  'peek.unknownSender': undefined
+  'peek.unreadable': undefined
+  'plan.approveAt': { where: string | number }
+  'plan.feedback': undefined
+  'plan.missing': undefined
+  'plan.reject': undefined
+  'preview.cell.code': undefined
+  'preview.cell.markdown': undefined
+  'preview.cell.other': { type: string | number }
+  'preview.cell.raw': undefined
+  'preview.cellId': { id: string | number }
+  'preview.change': undefined
+  'preview.deleteCell': undefined
+  'preview.empty': undefined
+  'preview.mode.delete': undefined
+  'preview.mode.insert': undefined
+  'preview.mode.replace': undefined
+  'preview.newCellContent': undefined
+  'preview.newContent': undefined
+  'preview.newNotebook': undefined
+  'preview.noCells': undefined
+  'preview.numbered': { number: string | number; title: string | number }
+  'preview.replaceAll': undefined
+  'question.other': undefined
+  'question.submit': undefined
+  'question.tab': { number: string | number }
+  'refusal.answer-needs-question': undefined
+  'refusal.host-exited': undefined
+  'refusal.host-no-reply': undefined
+  'refusal.host-not-running': undefined
+  'refusal.missing-answer': { subject: string | number }
+  'refusal.plan-approval-unsupported': undefined
+  'refusal.plan-deny-needs-feedback': undefined
+  'refusal.question-needs-answer': undefined
+  'refusal.questions-unreadable': undefined
+  'refusal.request-closed': undefined
+  'refusal.request-released': undefined
+  'refusal.rules-empty': undefined
+  'refusal.rules-need-tool': undefined
+  'refusal.session-edits-need-edit': undefined
+  'refusal.unknown-question': { subject: string | number }
+  'refusal.unreadable-request': undefined
+  'row.otherName': { name: string | number }
+  'row.pendingBadge': { count: number }
+  'row.pendingCountTitle': undefined
+  'row.promptedByTitle': { names: string | number }
+  'row.remoteControl': undefined
+  'row.toolDetail': { detail: string | number; tool: string | number }
+  'row.toolRuns': { tool: string | number }
+  'row.waitsOn': { names: string | number }
+  'rule.atLeastOne': undefined
+  'rule.broad': { rules: string | number }
+  'rule.confirmBroad': undefined
+  'rule.confirmMachine': undefined
+  'rule.count': { count: number; shown: string | number }
+  'rule.multilineInTooltip': { count: number }
+  'rule.multilineSkipped': { count: number; where: string | number }
+  'rule.submit': undefined
+  'rule.suggests': undefined
+  'rule.unparsable': { line: string | number; text: string | number }
+  'search.hint': { keys: string | number }
+  'search.keys': undefined
+  'search.label': undefined
+  'search.placeholder': undefined
+  'search.title': undefined
+  'setting.autostart': undefined
+  'setting.checkForUpdates': undefined
+  'setting.hideAfterLastDecision': undefined
+  'setting.hotkey': undefined
+  'setting.installedOnly': undefined
+  'setting.jumpToTab': undefined
+  'setting.language': undefined
+  'setting.notifyOnFinish': undefined
+  'setting.notifyOnRequest': undefined
+  'setup.captureFailed': { error: string | number }
+  'setup.capturePrompt': undefined
+  'setup.crashed': { error: string | number }
+  'setup.integration.current': undefined
+  'setup.integration.heading': undefined
+  'setup.integration.install': undefined
+  'setup.integration.notInstalled': undefined
+  'setup.integration.stale': undefined
+  'setup.integration.staleAdvice': { advice: string | number }
+  'setup.integration.uninstall': undefined
+  'setup.integration.unknown': undefined
+  'setup.intro': undefined
+  'setup.invalidRequest': undefined
+  'setup.language.folderFailed': { error: string | number }
+  'setup.language.missing': { code: string | number }
+  'setup.language.openFolder': undefined
+  'setup.language.system': undefined
+  'setup.loadFailed': { error: string | number }
+  'setup.loadMalformed': undefined
+  'setup.loading': undefined
+  'setup.malformedReply': undefined
+  'setup.save': undefined
+  'setup.saveFailed': { error: string | number }
+  'setup.showAll': undefined
+  'setup.title.all': undefined
+  'setup.title.first': undefined
+  'setup.windowTitle': undefined
+  'source.interactiveTitle': undefined
+  'source.mode': { mode: string | number }
+  'source.standsOutTitle': undefined
+  'source.unknown': undefined
+  'source.unknownTitle': undefined
+  'startup.failed': undefined
+  'status.checked': { ago: string | number }
+  'status.notChecked': undefined
+  'status.reconnecting': undefined
+  'time.date': { day: string | number; month: string | number; year: string | number }
+  'time.dayAndTime': { day: string | number; time: string | number }
+  'time.seconds': { seconds: string | number }
+  'time.today': undefined
+  'time.tomorrow': undefined
+  'time.weekday.friday': undefined
+  'time.weekday.monday': undefined
+  'time.weekday.saturday': undefined
+  'time.weekday.sunday': undefined
+  'time.weekday.thursday': undefined
+  'time.weekday.tuesday': undefined
+  'time.weekday.wednesday': undefined
+  'time.yesterday': undefined
+  'toast.finished': { name: string | number }
+  'toast.request': { name: string | number }
+  'toast.requestUnnamed': undefined
+  'tray.installedOnly': { label: string | number; note: string | number }
+  'tray.open': undefined
+  'tray.openLog': undefined
+  'tray.quit': undefined
+  'tray.settings': undefined
+  'tray.tooltip': { app: string | number; parts: string | number }
+  'tray.tooltip.choice': undefined
+  'tray.tooltip.finished': { count: number }
+  'tray.tooltip.released': undefined
+  'tray.tooltip.waiting': { count: number }
+  'tray.tooltip.working': { count: number }
+  'until.fieldLabel': undefined
+  'until.keys': undefined
+  'until.past': undefined
+  'until.placeholder': undefined
+  'until.preset.limitReset': undefined
+  'until.preset.mondayMorning': undefined
+  'until.preset.oneHour': undefined
+  'until.preset.tomorrowMorning': undefined
+  'until.preset.weeklyReset': undefined
+  'until.unknown': undefined
+  'until.until': { when: string | number }
+  'update.available': undefined
+  'update.availableDetail': undefined
+  'update.availableMessage': { current: string | number; version: string | number }
+  'update.checkNow': undefined
+  'update.checking': undefined
+  'update.choice.install': undefined
+  'update.choice.later': undefined
+  'update.choice.skip': undefined
+  'update.failed': undefined
+  'update.install': { version: string | number }
+  'update.latest': { version: string | number }
+}
+
+export type MessageKey = keyof MessageParams

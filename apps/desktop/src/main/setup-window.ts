@@ -1,4 +1,5 @@
 import { BrowserWindow } from 'electron'
+import type { Language } from '../shared/i18n.js'
 import { SETUP_CHANNELS } from '../shared/setup-channels.js'
 import { hardenWindow, loadPage, secureWebPreferences } from './harden-window.js'
 import { captureStep } from './hotkey-capture.js'
@@ -13,7 +14,7 @@ const SETUP_HEIGHT = 548
 
 export interface SetupWindowController {
   /**
-   * Opens the window, or brings the open one to the front. `showAll` (the tray's "Beállítások…")
+   * Opens the window, or brings the open one to the front. `showAll` (the tray's settings item)
    * also widens a window that was opened for the first run.
    */
   open(options: { showAll: boolean }): void
@@ -23,6 +24,8 @@ export interface SetupWindowController {
   notifyChanged(): void
   /** Sends a capture's result to an open window (`setup:captured`). */
   sendCaptured(payload: CapturedPayload): void
+  /** Sends the new active language to an open window (`setup:language-changed`). */
+  sendLanguage(language: Language): void
 }
 
 /** The `setup:captured` payload; the renderer reads it with `readCaptured`. */
@@ -84,7 +87,7 @@ export function createSetupWindowController(options: {
       maximizable: false,
       fullscreenable: false,
       show: false,
-      // No `title` here: the page's `<title>` in `setup.html` names the window.
+      // No `title` here: the page names the window (`document.title`, `renderer/setup-main.tsx`), in its language.
       // Also in `styles.css` (`--bg`), and needed here too: this colour shows before the
       // page has painted, so the window does not flash white. Keep the two the same.
       backgroundColor: '#1c1b1a',
@@ -138,5 +141,8 @@ export function createSetupWindowController(options: {
     showAll: () => showAll,
     notifyChanged,
     sendCaptured,
+    sendLanguage(language) {
+      if (isOpen(window)) window.webContents.send(SETUP_CHANNELS.languageChanged, language)
+    },
   }
 }

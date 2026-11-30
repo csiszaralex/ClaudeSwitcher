@@ -2,18 +2,17 @@ import type { UserDecision } from '@claudeswitcher/core'
 import type { DaemonJob, DaemonState, DaemonUpdate } from '@claudeswitcher/daemon'
 import type { AutoDecidedOutcome } from '../daemon-host/host.js'
 import {
-  HOST_REFUSAL,
   describeMessage,
   readHostToMain,
   type HostToMain,
   type MainToHost,
   type ProbeKind,
 } from '../daemon-host/protocol.js'
-import type { DecideOutcome } from '../shared/overlay-channels.js'
+import { hostRefusal, type HostDecideResult } from '../shared/decision-refusal.js'
 import type { StateSource } from './state-relay.js'
 
 /**
- * How long a decision waits for the host's reply before it counts as refused (`HOST_REFUSAL.noReply`).
+ * How long a decision waits for the host's reply before it counts as refused (`host-no-reply`, `shared/decision-refusal.ts`).
  * The host decides synchronously, so a reply comes at once unless its event loop is stuck; then the
  * user gets an answer instead of a panel that hangs. A late reply is dropped, and the state that
  * follows shows what became of the request. A bound, not a measurement.
@@ -74,7 +73,7 @@ export interface DaemonClient extends StateSource {
   /** Runs one scan in the host; resolves once it ended, or the host did (never rejects). */
   readonly refresh: () => Promise<void>
   /** The user's decision on a pending request; refused without a running host or a reply in time. Never rejects. */
-  readonly decide: (id: string, decision: UserDecision) => Promise<DecideOutcome>
+  readonly decide: (id: string, decision: UserDecision) => Promise<HostDecideResult>
   /** The sessions in the auto-accept mode now; sent to the host when the set changed, and with every (re)start. */
   readonly setAutoAccept: (sessionIds: readonly string[]) => void
   /** Stops the daemon (its held requests get their empty 200s) and resolves once the host stopped or ended. No restart from then on. */
@@ -109,7 +108,7 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
   const listeners = new Set<(update: DaemonUpdate) => void>()
   const connectionListeners = new Set<(up: boolean) => void>()
   let nextId = 1
-  const pendingDecides = new Map<number, { resolve: (result: DecideOutcome) => void; timer: ReturnType<typeof setTimeout> }>()
+  const pendingDecides = new Map<number, { resolve: (result: HostDecideResult) => void; timer: ReturnType<typeof setTimeout> }>()
   const pendingRefreshes = new Map<number, () => void>()
   let autoAccept: string[] = []
   /** The set the current host has, as a key; `undefined` while there is no host. */
@@ -144,7 +143,7 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
   function failPending(): void {
     for (const [id, pending] of pendingDecides) {
       clearTimeout(pending.timer)
-      pending.resolve({ ok: false, reason: HOST_REFUSAL.exited })
+      pending.resolve(hostRefusal('host-exited'))
       pendingDecides.delete(id)
     }
     for (const [id, resolve] of pendingRefreshes) {
@@ -306,15 +305,15 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
     })
   }
 
-  function decide(requestId: string, decision: UserDecision): Promise<DecideOutcome> {
+  function decide(requestId: string, decision: UserDecision): Promise<HostDecideResult> {
     const host = child
-    if (phase !== 'up' || host === undefined) return Promise.resolve({ ok: false, reason: HOST_REFUSAL.notRunning })
+    if (phase !== 'up' || host === undefined) return Promise.resolve(hostRefusal('host-not-running'))
     const id = nextId++
-    return new Promise<DecideOutcome>((resolve) => {
+    return new Promise<HostDecideResult>((resolve) => {
       const timer = setTimeout(() => {
         pendingDecides.delete(id)
         console.error(`[claudeswitcher] the daemon host did not answer a decision within ${String(DECIDE_TIMEOUT_MS)} ms`)
-        resolve({ ok: false, reason: HOST_REFUSAL.noReply })
+        resolve(hostRefusal('host-no-reply'))
       }, DECIDE_TIMEOUT_MS)
       pendingDecides.set(id, { resolve, timer })
       host.post({ kind: 'decide', id, requestId, decision })

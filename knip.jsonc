@@ -23,8 +23,8 @@
       // The setup window is a second page with its own global declaration, the same way. Its script
       // and its preload are listed too: knip did not follow `setup.html` to `setup-main.tsx` or find the
       // second preload entry by itself (measured: both reported as unused files).
-      // `scripts/make-icon.mjs` writes the app icon from the logo and is run by hand
-      // (`node scripts/make-icon.mjs`).
+      // `scripts/make-icon.mjs` writes the app icon from the logo and `scripts/make-message-keys.mjs`
+      // the message keys from en.yml; both are run by hand (`node scripts/<name>.mjs`).
       // The daemon host is the main build's second input (`electron.vite.config.ts` `MAIN_INPUT`),
       // which knip did not find by itself (measured: reported as an unused file).
       "entry": [
@@ -35,7 +35,8 @@
         "src/renderer/setup-window-api.ts",
         "src/renderer/setup-main.tsx",
         "src/preload/setup.ts",
-        "scripts/make-icon.mjs"
+        "scripts/make-icon.mjs",
+        "scripts/make-message-keys.mjs"
       ]
     }
   }

@@ -1,10 +1,11 @@
-import { readFileSync, realpathSync } from 'node:fs'
+import { readFileSync, readdirSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
 import { injectCsp, rendererCsp } from './src/csp/renderer-csp.js'
+import { REFERENCE_LANGUAGE, builtInProblems, messageKeysModule, parseLanguageFile } from './src/main/language-file.js'
 
 /**
  * The `workspace:` dependencies of the app's `package.json` (our own packages). They come from the
@@ -57,6 +58,36 @@ function rendererCspPlugin(): Plugin {
   }
 }
 
+/** The built-in language files, `<code>.yml` each, and the key module typed from the reference one. */
+const LANGUAGES_DIR = fileURLToPath(new URL('./src/languages/', import.meta.url))
+const MESSAGE_KEYS_FILE = fileURLToPath(new URL('./src/shared/message-keys.ts', import.meta.url))
+
+/**
+ * Fails the build on a broken translation: everything `builtInProblems` finds in the built-in
+ * language files (a file that does not parse, a key set or a key's placeholders that differ from
+ * `en.yml`, a malformed plural, an en or em dash in `hu.yml`), and a `message-keys.ts` that is not
+ * what `en.yml` gives (`scripts/make-message-keys.mjs` writes it). Runs at the start of the main
+ * build, so `electron-vite build`, and with it `pnpm verify`, stops before bundling anything.
+ */
+function languageFilesPlugin(): Plugin {
+  return {
+    name: 'claudeswitcher-language-files',
+    buildStart() {
+      const sources = readdirSync(LANGUAGES_DIR)
+        .filter((name) => name.endsWith('.yml'))
+        .map((name) => ({ code: name.slice(0, -'.yml'.length), text: readFileSync(path.join(LANGUAGES_DIR, name), 'utf8') }))
+      const problems = builtInProblems(sources)
+      const reference = sources.find((source) => source.code === REFERENCE_LANGUAGE)
+      const parsed = reference === undefined ? undefined : parseLanguageFile(reference.text)
+      // A checkout with CRLF line ends still matches: only the text counts.
+      if (parsed?.ok === true && readFileSync(MESSAGE_KEYS_FILE, 'utf8').replace(/\r\n/g, '\n') !== messageKeysModule(parsed.file)) {
+        problems.push('src/shared/message-keys.ts is not what en.yml gives: run `node scripts/make-message-keys.mjs` in apps/desktop')
+      }
+      if (problems.length > 0) throw new Error(`The language files are broken:\n${problems.join('\n')}`)
+    },
+  }
+}
+
 /**
  * The renderer root on its real (resolved) path. On a drive mapped with `subst` and its real path,
  * Vite resolves the HTML entry to the real path but would keep the root on the mapped one: the
@@ -96,6 +127,7 @@ export default defineConfig({
       externalizeDeps: { exclude: BUNDLED_WORKSPACE_PACKAGES },
       rolldownOptions: { input: MAIN_INPUT },
     },
+    plugins: [languageFilesPlugin()],
   },
   // The preload stays CommonJS: a sandboxed preload cannot be an ES module (Electron
   // `docs/tutorial/esm.md`). Because of `"type": "module"` electron-vite would emit ESM, so the format

@@ -1,4 +1,5 @@
 import type { DecisionKind } from '@claudeswitcher/core'
+import { t } from '../shared/i18n.js'
 import { BASH_TOOL, isRecord } from '@claudeswitcher/core/browser'
 
 /**
@@ -653,7 +654,7 @@ interface Explained {
 
 type Explain = (tokens: readonly Token[]) => Explained | undefined
 
-const READ_ONLY = 'Csak olvas, nem változtat semmit.'
+const READ_ONLY = (): string => t('git.readOnly')
 
 const normal = (text: string, decider?: string): Explained => ({ level: 'normal', text, decider })
 const danger = (text: string, decider?: string): Explained => ({ level: 'danger', text, decider })
@@ -661,22 +662,22 @@ const danger = (text: string, decider?: string): Explained => ({ level: 'danger'
 const unchanged = (text: string, decider?: string): Explained => ({ level: 'normal', text, decider, readOnly: true })
 
 /** `checkout -- <path>`, `checkout .`, `restore <path>`: the files go back, their changes are lost. */
-const RESTORE_PATHS = 'Visszaállítja a megadott fájlokat, a munkakönyvtárban lévő változtatásaik elvesznek.'
+const RESTORE_PATHS = (): string => t('git.restorePaths')
 /** `checkout -f`, `reset --hard` without a commit. Untracked files stay, hence "követett". */
-const DISCARD_ALL = 'Eldobja a követett fájlok összes nem commitolt változtatását.'
-const SWITCH_AND_DISCARD = 'Átvált a megadott branchre, és eldobja a követett fájlok nem commitolt változtatásait.'
-const CREATE_AND_SWITCH = 'Létrehoz egy új branchet, és átvált rá.'
-const SWITCH = 'Átvált egy másik branchre.'
-const SWITCH_BACK = 'Visszavált az előző branchre.'
-const DETACH = 'Átvált a megadott commitra, branch nélkül.'
-const KEEP_FILES = 'A fájlokban lévő változtatások megmaradnak.'
-const UNSTAGE_PATHS = `Visszavonja a megadott fájlok előkészítését. ${KEEP_FILES}`
+const DISCARD_ALL = (): string => t('git.discardAll')
+const SWITCH_AND_DISCARD = (): string => t('git.switchAndDiscard')
+const CREATE_AND_SWITCH = (): string => t('git.createAndSwitch')
+const SWITCH = (): string => t('git.switch')
+const SWITCH_BACK = (): string => t('git.switchBack')
+const DETACH = (): string => t('git.detach')
+const KEEP_FILES = (): string => t('git.keepFiles')
+const UNSTAGE_PATHS = (): string => `${t('git.unstagePaths')} ${KEEP_FILES()}`
 
 /**
  * `git checkout <name>`: git decides by what exists. A file or a folder of that name is overwritten
  * (measured with a folder, `git checkout src`: its changes were lost), else it switches.
  */
-const CHECKOUT_NAME = 'Ha a megadott név fájl vagy mappa, eldobja a változtatásait. Ha branch, átvált rá.'
+const CHECKOUT_NAME = (): string => t('git.checkoutName')
 /** The level of `CHECKOUT_NAME`: the one place to change it. */
 const CHECKOUT_NAME_LEVEL: GitLevel = 'danger'
 
@@ -687,11 +688,11 @@ const CHECKOUT_NAME_LEVEL: GitLevel = 'danger'
 const LIST_MODE_OPTIONS = ['list', 'contains', 'no-contains', 'merged', 'no-merged', 'points-at']
 
 /** A read-only subcommand; `--output=<file>` would write a file, so it gets no line. */
-function readOnly(text: string, options: { output: boolean }): Explain {
+function readOnly(text: () => string, options: { output: boolean }): Explain {
   return (tokens) => {
     const args = parseArgs(tokens, { deciding: options.output ? ['output'] : [] })
     if (args === undefined || (options.output && args.longs.has('output'))) return undefined
-    return unchanged(`${text} ${READ_ONLY}`)
+    return unchanged(`${text()} ${READ_ONLY()}`)
   }
 }
 
@@ -729,21 +730,21 @@ function checkout(tokens: readonly Token[]): Explained | undefined {
   const force = flag(args, 'f', 'force')
   const hasPaths = args.dashDash && args.paths.length > 0
   if (force !== undefined) {
-    if (hasPaths) return danger(RESTORE_PATHS, '--')
-    return args.positionals.length > 0 ? danger(SWITCH_AND_DISCARD, force) : danger(DISCARD_ALL, force)
+    if (hasPaths) return danger(RESTORE_PATHS(), '--')
+    return args.positionals.length > 0 ? danger(SWITCH_AND_DISCARD(), force) : danger(DISCARD_ALL(), force)
   }
-  if (hasPaths || flag(args, undefined, 'ours', 'theirs') !== undefined) return danger(RESTORE_PATHS, hasPaths ? '--' : undefined)
+  if (hasPaths || flag(args, undefined, 'ours', 'theirs') !== undefined) return danger(RESTORE_PATHS(), hasPaths ? '--' : undefined)
   const create = args.shorts.get('b')
-  if (create !== undefined) return normal(CREATE_AND_SWITCH, create)
+  if (create !== undefined) return normal(CREATE_AND_SWITCH(), create)
   const [target, ...rest] = args.positionals
   if (target === undefined) return undefined
   // A revision before paths (`checkout main file.txt`) or several paths: files are overwritten.
-  if (rest.length > 0) return danger(RESTORE_PATHS)
-  if (target === '.') return danger(RESTORE_PATHS, '.')
-  if (target === '-') return normal(SWITCH_BACK, '-')
-  if (isRevision(target)) return normal(DETACH)
-  if (isClearlyPath(target)) return danger(RESTORE_PATHS)
-  return { level: CHECKOUT_NAME_LEVEL, text: CHECKOUT_NAME }
+  if (rest.length > 0) return danger(RESTORE_PATHS())
+  if (target === '.') return danger(RESTORE_PATHS(), '.')
+  if (target === '-') return normal(SWITCH_BACK(), '-')
+  if (isRevision(target)) return normal(DETACH())
+  if (isClearlyPath(target)) return danger(RESTORE_PATHS())
+  return { level: CHECKOUT_NAME_LEVEL, text: CHECKOUT_NAME() }
 }
 
 function switchBranch(tokens: readonly Token[]): Explained | undefined {
@@ -756,13 +757,13 @@ function switchBranch(tokens: readonly Token[]): Explained | undefined {
   if (args === undefined) return undefined
   if (flag(args, 'C', 'force-create', 'orphan') !== undefined) return undefined
   const force = flag(args, 'f', 'force', 'discard-changes')
-  if (force !== undefined) return danger(SWITCH_AND_DISCARD, force)
+  if (force !== undefined) return danger(SWITCH_AND_DISCARD(), force)
   const create = flag(args, 'c', 'create')
-  if (create !== undefined) return normal(CREATE_AND_SWITCH, create)
+  if (create !== undefined) return normal(CREATE_AND_SWITCH(), create)
   if (args.positionals.length === 0) return undefined
   const detach = flag(args, 'd', 'detach')
-  if (detach !== undefined) return normal(DETACH, detach)
-  return normal(args.positionals[0] === '-' ? SWITCH_BACK : SWITCH)
+  if (detach !== undefined) return normal(DETACH(), detach)
+  return normal(args.positionals[0] === '-' ? SWITCH_BACK() : SWITCH())
 }
 
 /** The options of `git branch` that only list. */
@@ -785,28 +786,28 @@ function branch(tokens: readonly Token[]): Explained | undefined {
     // `-dr` deletes a remote-tracking branch, not a local one.
     if (remote !== undefined) return undefined
     return danger(
-      'Töröl egy helyi branchet akkor is, ha a commitjai nincsenek beolvasztva. Ezek a commitok elveszhetnek.',
+      t('git.branch.forceDelete'),
       forceDelete ?? both(del ?? '', force ?? ''),
     )
   }
   if (del !== undefined) {
     if (remote !== undefined) return undefined
-    return normal('Töröl egy helyi branchet, de csak akkor, ha már be van olvasztva.', del)
+    return normal(t('git.branch.delete'), del)
   }
   if (!onlyOptions(args, BRANCH_LIST_SHORTS, BRANCH_LIST_LONGS)) return undefined
   if (args.positionals.length === 0 || args.shorts.has('l') || LIST_MODE_OPTIONS.some((name) => args.longs.has(name))) {
-    return unchanged(`Kilistázza a brancheket. ${READ_ONLY}`)
+    return unchanged(`${t('git.branch.list')} ${READ_ONLY()}`)
   }
   // `git branch -v name` creates too, but `-a` or `-r` with a name is refused (measured, git 2.55).
   if (hasOptions(args)) return undefined
-  return normal('Létrehoz egy új branchet, de nem vált át rá.')
+  return normal(t('git.branch.create'))
 }
 
 function remote(tokens: readonly Token[]): Explained | undefined {
   const args = parseArgs(tokens, { deciding: ['verbose'] })
   // Only the listing form: no subcommand, at most `-v` (git remote takes no `-a`, `-r` or `--list`).
   if (args === undefined || args.positionals.length > 0 || args.dashDash || !onlyOptions(args, 'v', ['verbose'])) return undefined
-  return unchanged(`Kilistázza a távoli repókat. ${READ_ONLY}`)
+  return unchanged(`${t('git.remote.list')} ${READ_ONLY()}`)
 }
 
 function fetch(tokens: readonly Token[]): Explained | undefined {
@@ -821,15 +822,15 @@ function fetch(tokens: readonly Token[]): Explained | undefined {
     return undefined
   }
   if (args.positionals.some((word) => word.includes(':') || word.startsWith('+'))) return undefined
-  return normal('Letölti a távoli repó újdonságait, de a munkádhoz és a helyi branchekhez nem nyúl.')
+  return normal(t('git.fetch'))
 }
 
 function add(tokens: readonly Token[]): Explained | undefined {
   const args = parseArgs(tokens, { shortValues: 'U', longValues: ['pathspec-from-file', 'chmod', 'unified'], deciding: ['dry-run'] })
   if (args === undefined) return undefined
   const dry = flag(args, 'n', 'dry-run')
-  if (dry !== undefined) return unchanged('Csak megmutatja, mit készítene elő. Nem változtat semmit.', dry)
-  return normal('Előkészíti a megadott változtatásokat a következő commithoz.')
+  if (dry !== undefined) return unchanged(t('git.add.dryRun'), dry)
+  return normal(t('git.add'))
 }
 
 function commit(tokens: readonly Token[]): Explained | undefined {
@@ -842,10 +843,10 @@ function commit(tokens: readonly Token[]): Explained | undefined {
   if (args === undefined) return undefined
   // `--short`, `--porcelain` and `--long` imply `--dry-run` (measured: no commit made).
   const dry = flag(args, undefined, 'dry-run', 'short', 'porcelain', 'long')
-  if (dry !== undefined) return unchanged('Csak megmutatja, mi kerülne a commitba. Nem rögzít semmit.', dry)
+  if (dry !== undefined) return unchanged(t('git.commit.dryRun'), dry)
   const amend = args.longs.get('amend')
-  if (amend !== undefined) return danger('Átírja az utolsó commitot, vagyis a történetet.', amend)
-  return normal('Egy új commitban rögzíti a változtatásokat.')
+  if (amend !== undefined) return danger(t('git.commit.amend'), amend)
+  return normal(t('git.commit'))
 }
 
 function merge(tokens: readonly Token[]): Explained | undefined {
@@ -856,7 +857,7 @@ function merge(tokens: readonly Token[]): Explained | undefined {
     deciding: ['abort', 'quit', 'continue'],
   })
   if (args === undefined || flag(args, undefined, 'abort', 'quit', 'continue') !== undefined) return undefined
-  return normal('Beolvaszt egy másik branchet az aktuális branchbe.')
+  return normal(t('git.merge'))
 }
 
 /** The words git reads as a false boolean (`--rebase=no`; measured: then it merges). */
@@ -875,12 +876,12 @@ function pull(tokens: readonly Token[]): Explained | undefined {
   const rebase = flag(args, 'r', 'rebase')
   if (rebase === undefined) {
     // The config (`pull.rebase`) may choose a rebase; an `-c` that sets it gives no line (`CONFIG_SECTIONS`).
-    return normal('Letölti a távoli repó újdonságait, és beépíti őket az aktuális branchbe. A beállítástól függően ezt rebase-zel teszi.')
+    return normal(t('git.pull'))
   }
   if (FALSE_WORDS.has(args.longValues.get('rebase') ?? '')) {
-    return normal('Letölti a távoli repó újdonságait, és beolvasztja őket az aktuális branchbe.', rebase)
+    return normal(t('git.pull.merge'), rebase)
   }
-  return normal('Letölti a távoli repó újdonságait, és a tetejükre helyezi át a helyi commitjaidat.', rebase)
+  return normal(t('git.pull.rebase'), rebase)
 }
 
 function stash(tokens: readonly Token[]): Explained | undefined {
@@ -895,19 +896,19 @@ function stash(tokens: readonly Token[]): Explained | undefined {
   switch (sub) {
     case 'push':
     case 'save':
-      return normal('Félreteszi a nem commitolt változtatásokat. Később visszahozhatók.', decider)
+      return normal(t('git.stash.push'), decider)
     case 'pop':
-      return normal('Visszahozza a félretett változtatásokat, és ha sikerül, törli őket a félretettek közül.', decider)
+      return normal(t('git.stash.pop'), decider)
     case 'apply':
-      return normal('Visszahozza a félretett változtatásokat, és a félretettek között is megtartja őket.', decider)
+      return normal(t('git.stash.apply'), decider)
     case 'list':
-      return unchanged(`Kilistázza a félretett változtatásokat. ${READ_ONLY}`, decider)
+      return unchanged(`${t('git.stash.list')} ${READ_ONLY()}`, decider)
     case 'show':
-      return unchanged(`Megmutat egy félretett változtatást. ${READ_ONLY}`, decider)
+      return unchanged(`${t('git.stash.show')} ${READ_ONLY()}`, decider)
     case 'drop':
-      return danger('Töröl egy félretett változtatást. Utána csak nehezen hozható vissza.', decider)
+      return danger(t('git.stash.drop'), decider)
     case 'clear':
-      return danger('Törli az összes félretett változtatást. Utána csak nehezen hozhatók vissza.', decider)
+      return danger(t('git.stash.clear'), decider)
     default:
       return undefined
   }
@@ -922,14 +923,14 @@ function tag(tokens: readonly Token[]): Explained | undefined {
   })
   if (args === undefined || flag(args, 'v', 'verify') !== undefined) return undefined
   const del = flag(args, 'd', 'delete')
-  if (del !== undefined) return normal('Töröl egy helyi taget.', del)
+  if (del !== undefined) return normal(t('git.tag.delete'), del)
   // `-n<k>` lists too, with a name as a pattern (measured: `git tag -n name` made no tag).
   if (args.positionals.length === 0 || args.shorts.has('l') || args.shorts.has('n') || LIST_MODE_OPTIONS.some((name) => args.longs.has(name))) {
-    return unchanged(`Kilistázza a tageket. ${READ_ONLY}`)
+    return unchanged(`${t('git.tag.list')} ${READ_ONLY()}`)
   }
   const force = flag(args, 'f', 'force')
-  if (force !== undefined) return normal('Létrehoz egy taget, és felülírja, ha már van ilyen nevű.', force)
-  return normal('Létrehoz egy új taget.')
+  if (force !== undefined) return normal(t('git.tag.force'), force)
+  return normal(t('git.tag.create'))
 }
 
 function cherryPick(tokens: readonly Token[]): Explained | undefined {
@@ -940,7 +941,7 @@ function cherryPick(tokens: readonly Token[]): Explained | undefined {
     deciding: ['abort', 'continue', 'skip', 'quit'],
   })
   if (args === undefined || flag(args, undefined, 'abort', 'continue', 'skip', 'quit') !== undefined) return undefined
-  return normal('Átveszi a megadott commitok változtatásait az aktuális branchre.')
+  return normal(t('git.cherryPick'))
 }
 
 function restore(tokens: readonly Token[]): Explained | undefined {
@@ -952,8 +953,8 @@ function restore(tokens: readonly Token[]): Explained | undefined {
   if (args === undefined || args.longs.has('pathspec-from-file')) return undefined
   const staged = flag(args, 'S', 'staged')
   const worktree = flag(args, 'W', 'worktree')
-  if (staged !== undefined && worktree === undefined) return normal(UNSTAGE_PATHS, staged)
-  return danger(RESTORE_PATHS, staged !== undefined && worktree !== undefined ? both(staged, worktree) : undefined)
+  if (staged !== undefined && worktree === undefined) return normal(UNSTAGE_PATHS(), staged)
+  return danger(RESTORE_PATHS(), staged !== undefined && worktree !== undefined ? both(staged, worktree) : undefined)
 }
 
 const RESET_MODES = ['hard', 'soft', 'mixed', 'keep', 'merge']
@@ -968,14 +969,14 @@ function reset(tokens: readonly Token[]): Explained | undefined {
   const onHead = rest.length === 0 && (target === undefined || target === 'HEAD')
   if (mode === 'keep' || mode === 'merge') return undefined
   if (mode === 'hard') {
-    if (onHead && args.paths.length === 0) return danger(DISCARD_ALL, decider)
-    return danger('Eldobja a követett fájlok összes nem commitolt változtatását, a branchet pedig a megadott commitra állítja.', decider)
+    if (onHead && args.paths.length === 0) return danger(DISCARD_ALL(), decider)
+    return danger(t('git.reset.hard'), decider)
   }
-  if (mode === 'soft') return normal('A branchet a megadott commitra állítja. A fájlok és az előkészítés megmaradnak.', decider)
+  if (mode === 'soft') return normal(t('git.reset.soft'), decider)
   // `--mixed`, or no mode: the default, mixed.
-  if (onHead && args.paths.length === 0) return normal(`Visszavonja az összes előkészítést. ${KEEP_FILES}`, decider)
-  if (onHead) return normal(UNSTAGE_PATHS, decider)
-  return normal(`A branchet a megadott commitra állítja, vagy visszavonja a fájlok előkészítését. ${KEEP_FILES}`, decider)
+  if (onHead && args.paths.length === 0) return normal(`${t('git.reset.unstageAll')} ${KEEP_FILES()}`, decider)
+  if (onHead) return normal(UNSTAGE_PATHS(), decider)
+  return normal(`${t('git.reset.mixed')} ${KEEP_FILES()}`, decider)
 }
 
 function clean(tokens: readonly Token[]): Explained | undefined {
@@ -985,13 +986,13 @@ function clean(tokens: readonly Token[]): Explained | undefined {
   const options = [...new Set([...args.shorts.values(), ...args.longs.values()])]
     .filter((word) => !word.startsWith('-e') && !word.startsWith('--exclude'))
     .join(' ')
-  if (flag(args, 'n', 'dry-run') !== undefined) return unchanged('Csak megmutatja, mit törölne. Nem töröl semmit.', options)
+  if (flag(args, 'n', 'dry-run') !== undefined) return unchanged(t('git.clean.dryRun'), options)
   // Without `-f` git refuses (`clean.requireForce` is on by default), unless the config turned it off.
   if (flag(args, 'f', 'force') === undefined) return undefined
-  const what = args.shorts.has('d') ? 'fájlokat és mappákat' : 'fájlokat'
-  if (args.shorts.has('X')) return danger(`Véglegesen törli a gitignore szerint kihagyott ${what}.`, options)
-  if (args.shorts.has('x')) return danger(`Véglegesen törli a nem követett ${what}, a gitignore szerint kihagyottakat is.`, options)
-  return danger(`Véglegesen törli a nem követett ${what}.`, options)
+  const what = args.shorts.has('d') ? t('git.clean.what.filesAndFolders') : t('git.clean.what.files')
+  if (args.shorts.has('X')) return danger(t('git.clean.ignored', { what }), options)
+  if (args.shorts.has('x')) return danger(t('git.clean.untrackedAndIgnored', { what }), options)
+  return danger(t('git.clean.untracked', { what }), options)
 }
 
 function rebase(tokens: readonly Token[]): Explained | undefined {
@@ -1003,10 +1004,10 @@ function rebase(tokens: readonly Token[]): Explained | undefined {
   })
   if (args === undefined || flag(args, undefined, 'quit', 'edit-todo', 'show-current-patch') !== undefined) return undefined
   const abort = args.longs.get('abort')
-  if (abort !== undefined) return normal('Megszakítja a folyamatban lévő rebase-t, és visszaállítja a kiinduló állapotot.', abort)
+  if (abort !== undefined) return normal(t('git.rebase.abort'), abort)
   const skip = args.longs.get('skip')
-  if (skip !== undefined) return danger('Kihagyja az éppen alkalmazott commitot, a változtatásai kimaradnak.', skip)
-  return danger('Átírja a történetet: a régi commitok helyett újakat hoz létre.')
+  if (skip !== undefined) return danger(t('git.rebase.skip'), skip)
+  return danger(t('git.rebase'))
 }
 
 function push(tokens: readonly Token[]): Explained | undefined {
@@ -1017,31 +1018,31 @@ function push(tokens: readonly Token[]): Explained | undefined {
   })
   if (args === undefined) return undefined
   const dry = flag(args, 'n', 'dry-run')
-  if (dry !== undefined) return unchanged('Csak kipróbálja a feltöltést, nem tölt fel semmit.', dry)
+  if (dry !== undefined) return unchanged(t('git.push.dryRun'), dry)
   // `:name` deletes it on the remote; a lone `:` pushes the matching branches.
   const deleted = flag(args, 'd', 'delete') ?? args.positionals.find((word) => word.startsWith(':') && word.length > 1)
-  if (deleted !== undefined) return danger('Töröl egy branchet vagy taget a távoli repóból.', deleted)
+  if (deleted !== undefined) return danger(t('git.push.delete'), deleted)
   const mirror = args.longs.get('mirror')
-  if (mirror !== undefined) return danger('A távoli repót a helyi állapotra írja át: brancheket törölhet és felülírhat.', mirror)
+  if (mirror !== undefined) return danger(t('git.push.mirror'), mirror)
   const prune = args.longs.get('prune')
-  if (prune !== undefined) return danger('Törli a távoli repóból azokat a brancheket, amelyek helyben nincsenek meg.', prune)
+  if (prune !== undefined) return danger(t('git.push.prune'), prune)
   const force = flag(args, 'f', 'force') ?? args.positionals.find((word) => word.startsWith('+'))
-  if (force !== undefined) return danger('Erőltetve tölt fel, és átírhatja a távoli repó történetét. Ott commitok veszhetnek el.', force)
+  if (force !== undefined) return danger(t('git.push.force'), force)
   // Without `--force-with-lease`, `--force-if-includes` is a no-op (git-push docs): a plain push.
   const lease = args.longs.get('force-with-lease')
   if (lease !== undefined) {
-    return danger('Erőltetve tölt fel, ha közben más nem változtatta a távoli branchet. Átírhatja a távoli repó történetét.', lease)
+    return danger(t('git.push.forceWithLease'), lease)
   }
-  return normal('Feltölti a helyi commitokat a távoli repóba.')
+  return normal(t('git.push'))
 }
 
 // A Map, not an object: a word like `constructor` must not find a prototype member.
 const SUBCOMMANDS: ReadonlyMap<string, Explain> = new Map(
   Object.entries({
-    status: readOnly('Megmutatja a munkakönyvtár állapotát.', { output: false }),
-    diff: readOnly('Megmutatja a változtatásokat.', { output: true }),
-    log: readOnly('Megmutatja a commitok történetét.', { output: true }),
-    show: readOnly('Megmutatja egy commit vagy egy fájl tartalmát.', { output: true }),
+    status: readOnly(() => t('git.status'), { output: false }),
+    diff: readOnly(() => t('git.diff'), { output: true }),
+    log: readOnly(() => t('git.log'), { output: true }),
+    show: readOnly(() => t('git.show'), { output: true }),
     fetch,
     branch,
     remote,

@@ -1,4 +1,5 @@
 import type { ConversationEntry } from '@claudeswitcher/core'
+import { t } from '../shared/i18n.js'
 import { useEffect, useLayoutEffect, useRef, useState, type JSX, type RefObject } from 'react'
 import type { ConversationReply } from '../shared/overlay-channels.js'
 import { senderName, type LinkedSession } from '../shared/prompt-links.js'
@@ -138,7 +139,7 @@ export function PeekPanel({ sessionId, name, marker, folder, sessions, scrollRef
     senderName(entry.sender, sessionId, sessions)
 
   return (
-    <section className="peek" aria-label={`${name} beszélgetése`}>
+    <section className="peek" aria-label={t('peek.title', { name })}>
       <header className="peek-head">
         <span className={`marker tone-${marker.tone}`} title={marker.title}>
           {marker.glyph}

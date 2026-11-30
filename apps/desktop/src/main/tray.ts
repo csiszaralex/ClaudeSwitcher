@@ -1,5 +1,6 @@
 import { Menu, Tray, nativeImage, screen, type MenuItemConstructorOptions } from 'electron'
-import { INSTALLED_ONLY_NOTE, SETTINGS, isInstalledOnly, type BooleanSettingKey, type SettingDefinition } from '../shared/settings.js'
+import { t } from '../shared/i18n.js'
+import { SETTINGS, isInstalledOnly, settingLabel, type BooleanSettingKey, type SettingDefinition } from '../shared/settings.js'
 import { hotkeyLabel, type HotkeyRegistration } from '../shared/hotkey-status.js'
 import type { SettingsSnapshot } from './settings-service.js'
 import { trayIconPng, trayIconSize, trayLook, type TrayLook } from './tray-icon.js'
@@ -20,14 +21,13 @@ export interface TrayHandle {
   setSettings(snapshot: SettingsSnapshot): void
   /** Shows the hotkey that now holds, after a live switch. */
   setHotkey(registration: HotkeyRegistration): void
+  /** Builds the menu again in the active language; the tooltip follows on the next `setState`. */
+  refresh(): void
   destroy(): void
 }
 
-/** Shown after the label of an installed-only setting in a repo build, where the checkbox is read-only. */
-const INSTALLED_ONLY_SUFFIX = ` (${INSTALLED_ONLY_NOTE})`
-
 function isBooleanSetting(setting: SettingDefinition): setting is SettingDefinition & { key: BooleanSettingKey } {
-  return setting.kind === 'boolean' && setting.key !== 'hotkey'
+  return setting.kind === 'boolean' && setting.key !== 'hotkey' && setting.key !== 'language'
 }
 
 /** The quick toggles, in `SETTINGS` order. */
@@ -122,8 +122,10 @@ export function createTray(options: {
 
   const toggleItem = (setting: SettingDefinition & { key: BooleanSettingKey }): MenuItemConstructorOptions => {
     const readOnly = isInstalledOnly(setting.key) && !settings.installed
+    const label = settingLabel(setting.key)
     return {
-      label: readOnly ? `${setting.label}${INSTALLED_ONLY_SUFFIX}` : setting.label,
+      // An installed-only setting is read-only in a repo build: its label says why.
+      label: readOnly ? t('tray.installedOnly', { label, note: t('setting.installedOnly') }) : label,
       type: 'checkbox',
       checked: settings.values[setting.key],
       enabled: !readOnly,
@@ -156,19 +158,19 @@ export function createTray(options: {
 
   const buildMenu = (): Menu =>
     Menu.buildFromTemplate([
-      { label: 'Megnyitás', click: options.onOpen },
+      { label: t('tray.open'), click: options.onOpen },
       // The hotkey state is visible here, not only in the log. If registering fails (measured
       // live) or the value is mistyped, the user would otherwise just press it and see nothing
       // happen. The tray is then the only entry point left, so this is where to say it.
       { label: hotkeyLabel(hotkey), enabled: false },
-      { label: 'Beállítások…', click: options.onSettings },
-      { label: 'Napló megnyitása', click: options.onOpenLog },
+      { label: t('tray.settings'), click: options.onSettings },
+      { label: t('tray.openLog'), click: options.onOpenLog },
       ...updateItems(),
       { type: 'separator' },
       ...TOGGLES.map(toggleItem),
       { type: 'separator' },
       ...noticeItems(),
-      { label: 'Kilépés', click: options.onQuit },
+      { label: t('tray.quit'), click: options.onQuit },
     ])
   const rebuild = (): void => {
     // Updates arrive asynchronously: one that lands during quit would reach a destroyed icon.
@@ -216,6 +218,7 @@ export function createTray(options: {
       hotkey = registration
       rebuild()
     },
+    refresh: rebuild,
     destroy() {
       destroyed = true
       screen.off('display-metrics-changed', onDisplaysChanged)

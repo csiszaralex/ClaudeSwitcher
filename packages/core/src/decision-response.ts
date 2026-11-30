@@ -14,31 +14,56 @@ export interface HookDecisionBody {
   hookSpecificOutput: { hookEventName: 'PermissionRequest'; decision: Record<string, unknown> }
 }
 
-export type DecisionResult = { ok: true; body: HookDecisionBody } | { ok: false; reason: string }
-
-/*
- * The refusal texts go back to the app only (`DecisionResult`), never to Claude Code, and they do not
- * name where the session's own prompt is: the core does not know the session's source. The app
- * names it in its own texts and its jump button (the desktop's `sessionHost`).
+/**
+ * Why a decision is not valid for its request, each with its English reason for the log. The app
+ * shows a refusal in its own words, by the code (the desktop's language files); the core holds no
+ * GUI text. A refusal goes back to the app only, never to Claude Code.
  */
+const DECISION_REFUSALS = {
+  /**
+   * An unreadable request (`PermissionRequestInfo.readable`): the panel sees only the tool name, so
+   * an allow would go out blind.
+   */
+  'unreadable-request': 'The request content cannot be read (unknown format), so it cannot be allowed here.',
+  'question-needs-answer': 'A question can only go on with an answer.',
+  /** Three independent measurements showed that Claude Code ignores a plan approval given by the hook. */
+  'plan-approval-unsupported': 'A plan cannot be approved from the hook (a Claude Code limit).',
+  'plan-deny-needs-feedback': 'Rejecting a plan needs feedback; the session plans again from it.',
+  'rules-need-tool': 'A rule can only be added for a command, WebFetch or an MCP tool.',
+  'rules-empty': 'At least one rule is needed.',
+  'session-edits-need-edit': 'Automatic edits can only be asked for a file write.',
+  'answer-needs-question': 'Only a question can be answered.',
+  'questions-unreadable': 'The questions could not be read.',
+  /** `subject` is the answer's key, a question text the request does not have. */
+  'unknown-question': 'There is no such question.',
+  /** `subject` is the question left without an answer. */
+  'missing-answer': 'An answer is missing.',
+} as const
 
-/** Three independent measurements showed that Claude Code ignores a plan approval given by the hook. */
-export const PLAN_APPROVAL_UNSUPPORTED = 'Tervet a hookból nem lehet jóváhagyni (Claude Code-korlát).'
+type DecisionRefusalCode = keyof typeof DECISION_REFUSALS
 
 /**
- * For an unreadable request (`PermissionRequestInfo.readable`) the panel sees only the tool name,
- * so an allow would go out blind. The panel shows this text in place of the buttons, followed by
- * where else the request can be decided.
+ * A refused decision: the code the app shows it by, the English reason for the log, and for some
+ * codes the question it is about (`subject`). The reason never names where the session's own prompt
+ * is: the core does not know the session's source.
  */
-export const UNREADABLE_REQUEST =
-  'A kérés tartalma nem olvasható (ismeretlen formátum), ezért itt nem engedélyezhető.'
+interface DecisionRefusal {
+  ok: false
+  code: DecisionRefusalCode
+  reason: string
+  subject?: string
+}
+
+export type DecisionResult = { ok: true; body: HookDecisionBody } | DecisionRefusal
 
 function accept(decision: Record<string, unknown>): DecisionResult {
   return { ok: true, body: { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } } }
 }
 
-function refuse(reason: string): DecisionResult {
-  return { ok: false, reason }
+function refuse(code: DecisionRefusalCode, subject?: string): DecisionResult {
+  return subject === undefined
+    ? { ok: false, code, reason: DECISION_REFUSALS[code] }
+    : { ok: false, code, reason: `${DECISION_REFUSALS[code]} ${JSON.stringify(subject)}`, subject }
 }
 
 /** A rule without `ruleContent` leaves the key out: it cannot travel on the wire as `undefined`. */
@@ -54,24 +79,24 @@ function toWire(rule: PermissionRule): Record<string, string> {
  * only with an answer, a plan never, and an unreadable request can only be denied.
  */
 export function buildHookResponse(request: PermissionRequestInfo, decision: UserDecision): DecisionResult {
-  if (!request.readable && decision.type !== 'deny') return refuse(UNREADABLE_REQUEST)
+  if (!request.readable && decision.type !== 'deny') return refuse('unreadable-request')
   switch (decision.type) {
     case 'allow':
-      if (request.kind === 'question') return refuse('Kérdést csak válasszal lehet továbbengedni.')
-      if (request.kind === 'plan') return refuse(PLAN_APPROVAL_UNSUPPORTED)
+      if (request.kind === 'question') return refuse('question-needs-answer')
+      if (request.kind === 'plan') return refuse('plan-approval-unsupported')
       return accept({ behavior: 'allow' })
 
     case 'deny': {
       const message = decision.message?.trim() ?? ''
       if (request.kind === 'plan' && message === '') {
-        return refuse('A terv elutasításához visszajelzés kell, abból tervez újra a session.')
+        return refuse('plan-deny-needs-feedback')
       }
       return accept(message === '' ? { behavior: 'deny' } : { behavior: 'deny', message })
     }
 
     case 'allow-with-rules':
-      if (request.kind !== 'tool') return refuse('Szabályt csak parancsra, WebFetch-re vagy MCP-toolra lehet felvenni.')
-      if (decision.rules.length === 0) return refuse('Legalább egy szabály kell.')
+      if (request.kind !== 'tool') return refuse('rules-need-tool')
+      if (decision.rules.length === 0) return refuse('rules-empty')
       return accept({
         behavior: 'allow',
         updatedPermissions: [
@@ -80,29 +105,29 @@ export function buildHookResponse(request: PermissionRequestInfo, decision: User
       })
 
     case 'allow-session-edits':
-      if (request.kind !== 'edit') return refuse('Automatikus szerkesztés csak fájlírásnál kérhető.')
+      if (request.kind !== 'edit') return refuse('session-edits-need-edit')
       return accept({
         behavior: 'allow',
         updatedPermissions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }],
       })
 
     case 'answer': {
-      if (request.kind !== 'question') return refuse('Válasz csak kérdésre adható.')
+      if (request.kind !== 'question') return refuse('answer-needs-question')
       // An empty list means the questions could not be read (a changed `tool_input` shape). The
       // per-question check would then refuse nothing, and an `allow` without answers would go out:
       // exactly what the design forbids. From here only the session's own prompt or a deny leads on.
       if (request.questions.length === 0) {
-        return refuse('A kérdéseket nem sikerült kiolvasni.')
+        return refuse('questions-unreadable')
       }
       // The answer keys are exactly the question texts: a foreign key would be an answer the user
       // did not give to a question shown here.
       const texts = new Set(request.questions.map((question) => question.question))
       for (const key of Object.keys(decision.answers)) {
-        if (!texts.has(key)) return refuse(`Nincs ilyen kérdés: „${key}”`)
+        if (!texts.has(key)) return refuse('unknown-question', key)
       }
       for (const question of request.questions) {
         if ((decision.answers[question.question] ?? '').trim() === '') {
-          return refuse(`Hiányzik a válasz: „${question.question}”`)
+          return refuse('missing-answer', question.question)
         }
       }
       return accept({ behavior: 'allow', updatedInput: { ...request.toolInput, answers: decision.answers } })

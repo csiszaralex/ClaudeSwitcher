@@ -1,5 +1,6 @@
 import type { DecisionKind, PermissionRule, RuleDestination, UserDecision } from '@claudeswitcher/core'
 import { isRecord } from '@claudeswitcher/core/browser'
+import { t } from '../shared/i18n.js'
 import type { DecideOutcome } from '../shared/overlay-channels.js'
 import { DEFAULT_SETTINGS } from '../shared/settings.js'
 
@@ -13,52 +14,50 @@ export interface ActionButton {
   action: DecisionAction
   /** The key letter, lower case. The button shows it upper case. */
   key: string
-  label: string
+  /** The label, in the active language (`action.<action>`). */
+  readonly label: string
   /** Disabled until the panel is armed (key-guard.ts `isArmed`): the buttons that allow something. */
   needsArming: boolean
+}
+
+/** A button whose label reads the active language when it is used. */
+function actionButton(action: DecisionAction, key: string, needsArming: boolean): ActionButton {
+  return {
+    action,
+    key,
+    get label() {
+      return t(`action.${action}`)
+    },
+    needsArming,
+  }
 }
 
 /**
  * Deny is never armed-gated, and it is also the only button an unreadable request keeps. Its label
  * also names the deny form's submit button and an unreadable question's deny button.
  */
-export const DENY_BUTTON: ActionButton = { action: 'deny', key: 'd', label: 'Tiltás', needsArming: false }
+export const DENY_BUTTON = actionButton('deny', 'd', false)
 
 /** Allow: in the button row of a command and of a file edit. */
-const ALLOW_BUTTON: ActionButton = { action: 'allow', key: 'a', label: 'Engedélyezés', needsArming: true }
+const ALLOW_BUTTON = actionButton('allow', 'a', true)
 
 /** The three rule buttons. Their labels also name the rule editor each one opens (`ruleScopeText`). */
-const SESSION_RULE_BUTTON: ActionButton = {
-  action: 'rule-session',
-  key: 's',
-  label: 'Sessionszabály',
-  needsArming: true,
-}
-const PROJECT_RULE_BUTTON: ActionButton = {
-  action: 'rule-project',
-  key: 'p',
-  label: 'Projektszabály',
-  needsArming: true,
-}
-const MACHINE_RULE_BUTTON: ActionButton = {
-  action: 'rule-machine',
-  key: 'g',
-  label: 'Gépszintű szabály',
-  needsArming: true,
-}
+const SESSION_RULE_BUTTON = actionButton('rule-session', 's', true)
+const PROJECT_RULE_BUTTON = actionButton('rule-project', 'p', true)
+const MACHINE_RULE_BUTTON = actionButton('rule-machine', 'g', true)
 
 /**
  * The rule buttons sit in one box with this title, so each button shows only its scope
- * (`RULE_SCOPE_LABEL`) and the tool row fits on one line. Its full name (`label`) stays for the rule
+ * (`ruleScopeLabel`) and the tool row fits on one line. Its full name (`label`) stays for the rule
  * editor and the tooltip (`ruleScopeText`).
  */
-export const RULE_GROUP_TITLE = 'Szabály'
+export function ruleGroupTitle(): string {
+  return t('action.ruleGroup')
+}
 
 /** A rule button's label inside the rule box. */
-export const RULE_SCOPE_LABEL: Readonly<Record<RuleAction, string>> = {
-  'rule-session': 'Session',
-  'rule-project': 'Projekt',
-  'rule-machine': 'Gép',
+export function ruleScopeLabel(action: RuleAction): string {
+  return t(`action.scope.${action}`)
 }
 
 /** Where each rule button's rule goes (core `decision.ts` `RuleDestination`). */
@@ -84,11 +83,11 @@ export function ruleDecision(action: RuleAction, rules: PermissionRule[]): UserD
 export function ruleScopeText(action: RuleAction): string {
   switch (action) {
     case 'rule-session':
-      return `${SESSION_RULE_BUTTON.label}: csak ebben a sessionben érvényes, amíg az véget nem ér, és nem kerül fájlba.`
+      return t('action.scopeText.rule-session', { label: SESSION_RULE_BUTTON.label })
     case 'rule-project':
-      return `${PROJECT_RULE_BUTTON.label}: csak ebben a projektben (.claude/settings.local.json).`
+      return t('action.scopeText.rule-project', { label: PROJECT_RULE_BUTTON.label })
     case 'rule-machine':
-      return `${MACHINE_RULE_BUTTON.label}: minden projektre és sessionre érvényes (~/.claude/settings.json).`
+      return t('action.scopeText.rule-machine', { label: MACHINE_RULE_BUTTON.label })
   }
 }
 
@@ -102,7 +101,7 @@ export const ACTION_BUTTONS: Readonly<Record<DecisionKind, readonly ActionButton
   edit: [
     ALLOW_BUTTON,
     DENY_BUTTON,
-    { action: 'session-edits', key: 's', label: 'Erre a sessionre automatikusan', needsArming: true },
+    actionButton('session-edits', 's', true),
   ],
   question: [],
   plan: [],
@@ -177,7 +176,7 @@ export function readDecideResult(raw: unknown): DecideOutcome {
     const reason = raw['reason']
     if (raw['ok'] === false && typeof reason === 'string') return { ok: false, reason }
   }
-  return { ok: false, reason: 'Ismeretlen válasz a daemontól.' }
+  return { ok: false, reason: t('decision.malformedReply') }
 }
 
 export interface OverlaySettings {

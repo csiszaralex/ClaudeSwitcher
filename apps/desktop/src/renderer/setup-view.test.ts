@@ -6,6 +6,7 @@ import {
   integrationLabel,
   readCaptured,
   mergeExternal,
+  readFolderReply,
   readInstallReply,
   readSaveReply,
   readSetupState,
@@ -13,7 +14,7 @@ import {
 } from './setup-view.js'
 import type { SetupState } from '../shared/setup-state.js'
 
-const VALUES: SettingValues = { autostart: true, hideAfterLastDecision: true, jumpToTab: true, notifyOnRequest: true, notifyOnFinish: false, checkForUpdates: true, hotkey: 'Shift+Alt+Space' }
+const VALUES: SettingValues = { autostart: true, hideAfterLastDecision: true, jumpToTab: true, notifyOnRequest: true, notifyOnFinish: false, checkForUpdates: true, hotkey: 'Shift+Alt+Space', language: 'system' }
 
 function state(overrides: Partial<SetupState> = {}): SetupState {
   return {
@@ -23,6 +24,7 @@ function state(overrides: Partial<SetupState> = {}): SetupState {
     hotkey: { requested: 'Shift+Alt+Space', status: 'registered' },
     integration: 'current',
     showAll: false,
+    languages: [{ code: 'hu', name: 'Magyar' }],
     ...overrides,
   }
 }
@@ -56,6 +58,7 @@ describe('mergeExternal', () => {
       notifyOnFinish: false,
       checkForUpdates: true,
       hotkey: 'F9',
+      language: 'system',
     })
   })
 
@@ -100,6 +103,8 @@ describe('readSetupState', () => {
       readSetupState({ ...state(), hotkey: { requested: 'F9', status: 'invalid', fallback: { accelerator: 'F8' } } }),
     ).toBeUndefined()
     expect(readSetupState({ ...state(), showAll: 'yes' })).toBeUndefined()
+    expect(readSetupState({ ...state(), languages: [{ code: 'fr' }] })).toBeUndefined()
+    expect(readSetupState({ ...state(), languages: 'hu' })).toBeUndefined()
     expect(readSetupState({ ...state(), installed: undefined })).toBeUndefined()
     expect(readSetupState(null)).toBeUndefined()
     expect(readSetupState([])).toBeUndefined()
@@ -127,6 +132,18 @@ describe('readInstallReply', () => {
   it('turns a malformed reply into a failure', () => {
     expect(readInstallReply({ ok: true })).toMatchObject({ ok: false })
     expect(readInstallReply(null)).toMatchObject({ ok: false })
+  })
+})
+
+describe('readFolderReply', () => {
+  it('reads an opened folder as no message and passes the reason of a failure through', () => {
+    expect(readFolderReply('')).toBeUndefined()
+    expect(readFolderReply('Nem található.')).toBe('Nem található.')
+  })
+
+  it('turns a malformed reply into the malformed-reply text', () => {
+    expect(readFolderReply(undefined)).toBe('A ClaudeSwitcher érvénytelen választ adott.')
+    expect(readFolderReply({ ok: true })).toBe('A ClaudeSwitcher érvénytelen választ adott.')
   })
 })
 

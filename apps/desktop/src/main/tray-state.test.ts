@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { useBuiltInLanguage } from './language-testing.js'
 import { PERMISSION_RELEASE_AFTER_MS } from '@claudeswitcher/core'
 import {
   IDLE_TRAY_STATE,
@@ -236,5 +237,15 @@ describe('trayTooltip', () => {
       'ClaudeSwitcher: 1 session vár rád, az app elengedte',
     )
     expect(trayTooltip({ ...IDLE_TRAY_STATE, finishedCount: 1, workingCount: 2 })).toBe('ClaudeSwitcher: 1 végzett, 2 dolgozik')
+  })
+
+  it('reads in English, with the plural form the count takes', () => {
+    useBuiltInLanguage('en')
+    expect(trayTooltip({ ...IDLE_TRAY_STATE, waitingCount: 1, wait: 'choice', finishedCount: 2, workingCount: 1 })).toBe(
+      'ClaudeSwitcher: 1 session waits for you, waits for a choice, 2 finished, 1 working',
+    )
+    expect(trayTooltip({ ...IDLE_TRAY_STATE, waitingCount: 3, wait: 'released' })).toBe(
+      'ClaudeSwitcher: 3 sessions wait for you, the app let go of it',
+    )
   })
 })

@@ -11,7 +11,7 @@ import {
   type WeeklyReset,
 } from '../shared/excluded-sessions.js'
 import type { StoredExclusions } from './excluded-sessions.js'
-import { DEFAULT_HOTKEY, DEFAULT_SETTINGS, SETTINGS, isHotkeyValue, isSettingKey } from '../shared/settings.js'
+import { DEFAULT_HOTKEY, DEFAULT_SETTINGS, SETTINGS, isHotkeyValue, isLanguageValue, isSettingKey } from '../shared/settings.js'
 import type { SettingKey, SettingValues } from '../shared/settings.js'
 
 export type StoredValues = Omit<SettingValues, 'autostart'>
@@ -56,6 +56,7 @@ const DEFAULT_VALUES: StoredValues = {
   notifyOnFinish: DEFAULT_SETTINGS.notifyOnFinish,
   checkForUpdates: DEFAULT_SETTINGS.checkForUpdates,
   hotkey: DEFAULT_SETTINGS.hotkey,
+  language: DEFAULT_SETTINGS.language,
 }
 
 function defaultConfig(): StoredConfig {
@@ -174,6 +175,7 @@ export async function loadConfig(dir: string): Promise<StoredConfig> {
       notifyOnRequest,
       notifyOnFinish,
       checkForUpdates,
+      language,
       confirmed,
       skippedVersion,
       excludedSessions,
@@ -188,6 +190,7 @@ export async function loadConfig(dir: string): Promise<StoredConfig> {
         notifyOnRequest: booleanOr(notifyOnRequest, DEFAULT_VALUES.notifyOnRequest),
         notifyOnFinish: booleanOr(notifyOnFinish, DEFAULT_VALUES.notifyOnFinish),
         checkForUpdates: booleanOr(checkForUpdates, DEFAULT_VALUES.checkForUpdates),
+        language: isLanguageValue(language) ? language : DEFAULT_VALUES.language,
       },
       confirmed: confirmedKeys(confirmed),
       skippedVersion: versionOrUndefined(skippedVersion),

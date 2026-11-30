@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { useBuiltInLanguage } from '../main/language-testing.js'
 import { broadRules, editorRows, RULE_EDITOR_MAX_ROWS, RULE_EDITOR_MIN_ROWS, ruleEditorSeed, suggestionTooltip, unparsableLineText } from './rule-editor.js'
 
 describe('editorRows', () => {
@@ -55,10 +56,14 @@ describe('ruleEditorSeed', () => {
 })
 
 describe('unparsableLineText', () => {
-  it('names the line with the article its number takes, and quotes it the Hungarian way', () => {
-    expect(unparsableLineText(1, 'Bash(')).toBe('Az 1. sor nem szabály: „Bash(”')
-    expect(unparsableLineText(2, 'Bash(')).toBe('A 2. sor nem szabály: „Bash(”')
-    expect(unparsableLineText(5, 'x')).toBe('Az 5. sor nem szabály: „x”')
+  it('names the line by its number, and quotes it the Hungarian way', () => {
+    expect(unparsableLineText(1, 'Bash(')).toBe('Ez nem szabály (1. sor): „Bash(”')
+    expect(unparsableLineText(5, 'x')).toBe('Ez nem szabály (5. sor): „x”')
+  })
+
+  it('reads in English, quoted the English way', () => {
+    useBuiltInLanguage('en')
+    expect(unparsableLineText(2, 'Bash(')).toBe('Line 2 is not a rule: “Bash(”')
   })
 })
 
