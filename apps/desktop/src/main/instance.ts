@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { isRecord, nonEmptyString } from '@claudeswitcher/core'
+import { t } from '../shared/i18n.js'
 import { STOP_TIMEOUT_MS } from './shutdown.js'
 
 /**
@@ -74,8 +75,8 @@ export function sameBuild(a: BuildIdentity, b: BuildIdentity): boolean {
 
 /** The build's name in the hand-over dialog. */
 export function describeBuild(build: BuildIdentity): string {
-  if (build.packaged) return `telepített, ${build.version}`
-  return build.renderer === 'dev-server' ? 'repóból, dev' : 'repóból, start'
+  if (build.packaged) return t('instance.installed', { version: build.version })
+  return build.renderer === 'dev-server' ? t('instance.repoDev') : t('instance.repoStart')
 }
 
 /** What a second instance tells the primary through `requestSingleInstanceLock`'s `additionalData`. */

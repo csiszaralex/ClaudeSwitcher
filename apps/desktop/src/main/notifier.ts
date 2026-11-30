@@ -1,4 +1,5 @@
 import type { SessionStatus } from '@claudeswitcher/core'
+import { t } from '../shared/i18n.js'
 import type { LinkedSession } from '../shared/prompt-links.js'
 import { requestSource } from '../shared/request-source.js'
 import { clip, pendingRowText } from '../shared/row-text.js'
@@ -53,9 +54,6 @@ export interface Notice {
   body: string
 }
 
-/** The title name of a request whose session is not in the list (it ended in the same moment). */
-const UNKNOWN_SESSION_NAME = 'Egy session'
-
 /**
  * The toast of a new permission request: the session's shown name (`sessionName`) in the title, the
  * row's text, with the source label first when it stands out.
@@ -66,7 +64,8 @@ function requestNotice(decision: NotifierDecision, session: NotifierSession | un
   return {
     kind: 'request',
     sessionId: decision.sessionId,
-    title: `${session === undefined ? UNKNOWN_SESSION_NAME : sessionName(session)} engedélyt kér`,
+    // A session not in the list (it ended in the same moment) gets the unnamed title.
+    title: session === undefined ? t('toast.requestUnnamed') : t('toast.request', { name: sessionName(session) }),
     body: source.standsOut ? `${source.label} · ${text}` : text,
   }
 }
@@ -76,7 +75,7 @@ function finishedNotice(session: NotifierSession): Notice {
   return {
     kind: 'finished',
     sessionId: session.sessionId,
-    title: `${sessionName(session)} végzett`,
+    title: t('toast.finished', { name: sessionName(session) }),
     body: clip(session.activity?.lastAssistantText ?? ''),
   }
 }

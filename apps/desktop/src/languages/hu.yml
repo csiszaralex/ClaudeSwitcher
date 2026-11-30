@@ -74,3 +74,50 @@ messages:
   setup.language.missing: "{code} (a fájlja nincs meg)"
   setup.language.openFolder: "Nyelvi mappa megnyitása"
   setup.language.folderFailed: "A nyelvi mappa nem nyílt meg: {error}"
+
+  # The tray: its menu and its tooltip.
+  tray.open: "Megnyitás"
+  tray.settings: "Beállítások…"
+  tray.openLog: "Napló megnyitása"
+  tray.quit: "Kilépés"
+  tray.tooltip: "{app}: {parts}"
+  tray.tooltip.waiting:
+    other: "{count} session vár rád"
+  tray.tooltip.choice: "választásra vár"
+  tray.tooltip.released: "az app elengedte"
+  tray.tooltip.finished:
+    other: "{count} végzett"
+  tray.tooltip.working:
+    other: "{count} dolgozik"
+
+  # The toasts.
+  toast.request: "{name} engedélyt kér"
+  toast.requestUnnamed: "Egy session engedélyt kér"
+  toast.finished: "{name} végzett"
+
+  # The in-app update: the tray item, the popup and the boxes of a manual check.
+  update.checkNow: "Frissítés keresése most"
+  update.checking: "Frissítés keresése…"
+  update.install: "Frissítés erre a verzióra: {version}"
+  update.latest: "A legfrissebb verzió fut ({version})."
+  update.failed: "Nem sikerült ellenőrizni a frissítést. Részletek a naplóban."
+  update.available: "Frissítés elérhető"
+  update.availableMessage: "Elérhető a ClaudeSwitcher {version} (most: {current})."
+  update.availableDetail: "A frissítés bezárja és újraindítja az appot. A függő engedélykérések a sessionökben megmaradnak."
+  update.choice.install: "Frissítés most"
+  update.choice.later: "Most ne"
+  update.choice.skip: "Verzió kihagyása"
+
+  # Start-up: the hand-over to another build, and a failed start.
+  instance.installed: "telepített, {version}"
+  instance.repoDev: "repóból, dev"
+  instance.repoStart: "repóból, start"
+  instance.handOver: "Már fut egy ClaudeSwitcher ({build}). Bezárjam, és ez induljon?"
+  instance.handOverConfirm: "Bezárás és indítás"
+  instance.handOverCancel: "Mégse"
+  instance.notClosed: "A futó ClaudeSwitcher nem zárult be. Zárd be a tálcáról, és indítsd újra."
+  startup.failed: "A ClaudeSwitcher nem tudott elindulni"
+
+  # A decision the main process refuses before it reaches the daemon.
+  decision.invalidId: "Érvénytelen azonosító."
+  decision.invalid: "Érvénytelen döntés."

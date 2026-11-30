@@ -158,19 +158,19 @@ export function createTray(options: {
 
   const buildMenu = (): Menu =>
     Menu.buildFromTemplate([
-      { label: 'Megnyitás', click: options.onOpen },
+      { label: t('tray.open'), click: options.onOpen },
       // The hotkey state is visible here, not only in the log. If registering fails (measured
       // live) or the value is mistyped, the user would otherwise just press it and see nothing
       // happen. The tray is then the only entry point left, so this is where to say it.
       { label: hotkeyLabel(hotkey), enabled: false },
-      { label: 'Beállítások…', click: options.onSettings },
-      { label: 'Napló megnyitása', click: options.onOpenLog },
+      { label: t('tray.settings'), click: options.onSettings },
+      { label: t('tray.openLog'), click: options.onOpenLog },
       ...updateItems(),
       { type: 'separator' },
       ...TOGGLES.map(toggleItem),
       { type: 'separator' },
       ...noticeItems(),
-      { label: 'Kilépés', click: options.onQuit },
+      { label: t('tray.quit'), click: options.onQuit },
     ])
   const rebuild = (): void => {
     // Updates arrive asynchronously: one that lands during quit would reach a destroyed icon.

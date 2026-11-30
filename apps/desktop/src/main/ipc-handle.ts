@@ -12,8 +12,11 @@ interface IpcHandleRegistry {
   handle: (channel: string, listener: InvokeListener) => void
 }
 
-/** The reason a foreign sender gets, in the failure replies and in the thrown error alike. */
-const FOREIGN_SENDER = 'Ismeretlen küldő.'
+/**
+ * The reason a foreign sender gets, in the failure replies and in the thrown error alike. English: a
+ * foreign sender is never a page of ours, so no user reads it.
+ */
+const FOREIGN_SENDER = 'Unknown sender.'
 
 /**
  * Registers a handler that answers only the given page of ours (see `isRendererSender`).

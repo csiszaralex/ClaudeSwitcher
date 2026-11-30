@@ -4,6 +4,8 @@
 
 /** Every message key and the placeholder values it takes; `undefined` for a message without one. */
 export interface MessageParams {
+  'decision.invalid': undefined
+  'decision.invalidId': undefined
   'hotkey.invalidDefaultHolds': { fallback: string | number; hotkey: string | number }
   'hotkey.invalidDefaultTaken': { fallback: string | number; hotkey: string | number }
   'hotkey.invalidNone': { hotkey: string | number }
@@ -13,6 +15,13 @@ export interface MessageParams {
   'hotkey.refusedTaken': { hotkey: string | number }
   'hotkey.registered': { hotkey: string | number }
   'hotkey.taken': { hotkey: string | number }
+  'instance.handOver': { build: string | number }
+  'instance.handOverCancel': undefined
+  'instance.handOverConfirm': undefined
+  'instance.installed': { version: string | number }
+  'instance.notClosed': undefined
+  'instance.repoDev': undefined
+  'instance.repoStart': undefined
   'integration.conflict.env': undefined
   'integration.conflict.event': { event: string | number }
   'integration.conflict.hooks': undefined
@@ -67,7 +76,32 @@ export interface MessageParams {
   'setup.title.all': undefined
   'setup.title.first': undefined
   'setup.windowTitle': undefined
+  'startup.failed': undefined
+  'toast.finished': { name: string | number }
+  'toast.request': { name: string | number }
+  'toast.requestUnnamed': undefined
   'tray.installedOnly': { label: string | number; note: string | number }
+  'tray.open': undefined
+  'tray.openLog': undefined
+  'tray.quit': undefined
+  'tray.settings': undefined
+  'tray.tooltip': { app: string | number; parts: string | number }
+  'tray.tooltip.choice': undefined
+  'tray.tooltip.finished': { count: number }
+  'tray.tooltip.released': undefined
+  'tray.tooltip.waiting': { count: number }
+  'tray.tooltip.working': { count: number }
+  'update.available': undefined
+  'update.availableDetail': undefined
+  'update.availableMessage': { current: string | number; version: string | number }
+  'update.checkNow': undefined
+  'update.checking': undefined
+  'update.choice.install': undefined
+  'update.choice.later': undefined
+  'update.choice.skip': undefined
+  'update.failed': undefined
+  'update.install': { version: string | number }
+  'update.latest': { version: string | number }
 }
 
 export type MessageKey = keyof MessageParams

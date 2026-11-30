@@ -169,17 +169,17 @@ describe('createTray menu', () => {
     tray.setUpdateItem({ kind: 'install', version: '0.2.0' })
     template = built.templates.at(-1) ?? []
     const installItem = template[at]
-    expect(installItem?.label).toBe('Frissítés a 0.2.0 verzióra')
+    expect(installItem?.label).toBe('Frissítés erre a verzióra: 0.2.0')
     expect(installItem?.enabled).toBe(true)
     click(installItem)
     expect(onInstallUpdate).toHaveBeenCalledOnce()
     expect(onCheckUpdate).toHaveBeenCalledOnce()
     // One item: no line at the top of the menu, and no separate check item.
     expect(template[0]?.label).toBe('Megnyitás')
-    expect(labels(template).filter((label) => label?.startsWith('Frissítés ') === true)).toEqual(['Frissítés a 0.2.0 verzióra'])
+    expect(labels(template).filter((label) => label?.startsWith('Frissítés ') === true)).toEqual(['Frissítés erre a verzióra: 0.2.0'])
 
     tray.setUpdateItem(undefined)
-    expect(labels(built.templates.at(-1) ?? [])).not.toContain('Frissítés a 0.2.0 verzióra')
+    expect(labels(built.templates.at(-1) ?? [])).not.toContain('Frissítés erre a verzióra: 0.2.0')
   })
 })
 

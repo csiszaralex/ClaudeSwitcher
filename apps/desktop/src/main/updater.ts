@@ -1,4 +1,4 @@
-import { numberArticle } from '../shared/hungarian-text.js'
+import { t } from '../shared/i18n.js'
 
 /**
  * The in-app update of the installed app, on top of electron-updater's `autoUpdater` (created only
@@ -24,17 +24,17 @@ export type UpdateItem =
   | { readonly kind: 'install'; readonly version: string }
 
 /**
- * The label of the tray's update item. Not "Frissítések keresése": that is the label of the
- * `checkForUpdates` toggle in the same menu.
+ * The label of the tray's update item. Not the label of the `checkForUpdates` toggle in the same
+ * menu (`setting.checkForUpdates`).
  */
 export function updateItemLabel(item: UpdateItem): string {
   switch (item.kind) {
     case 'check':
-      return 'Frissítés keresése most'
+      return t('update.checkNow')
     case 'busy':
-      return 'Frissítés keresése…'
+      return t('update.checking')
     case 'install':
-      return `Frissítés ${numberArticle(item.version)} ${item.version} verzióra`
+      return t('update.install', { version: item.version })
   }
 }
 
@@ -51,19 +51,15 @@ export interface UpdateNoticeOptions {
 /** The box answering a manual check; `currentVersion` is this app's version. */
 export function updateNotice(notice: UpdateNotice, currentVersion: string): UpdateNoticeOptions {
   return notice === 'latest'
-    ? { type: 'info', title: 'ClaudeSwitcher', message: `A legfrissebb verzió fut (${currentVersion}).` }
-    : { type: 'warning', title: 'ClaudeSwitcher', message: 'Nem sikerült ellenőrizni a frissítést. Részletek a naplóban.' }
+    ? { type: 'info', title: 'ClaudeSwitcher', message: t('update.latest', { version: currentVersion }) }
+    : { type: 'warning', title: 'ClaudeSwitcher', message: t('update.failed') }
 }
 
 /** What the user chose in the update popup. */
 export type UpdateChoice = 'install' | 'later' | 'skip'
 
-/** The popup's buttons, in display order. */
-const PROMPT_BUTTONS: readonly { readonly choice: UpdateChoice; readonly label: string }[] = [
-  { choice: 'install', label: 'Frissítés most' },
-  { choice: 'later', label: 'Most ne' },
-  { choice: 'skip', label: 'Verzió kihagyása' },
-]
+/** The popup's buttons, in display order, each with its label (`update.choice.<choice>`). */
+const PROMPT_BUTTONS: readonly UpdateChoice[] = ['install', 'later', 'skip']
 
 /** The safe choice: a stray Enter or closing the popup never restarts the app. */
 const PROMPT_SAFE_CHOICE: UpdateChoice = 'later'
@@ -82,15 +78,15 @@ export interface UpdatePromptOptions {
 
 /** The popup offering a downloaded update: `newVersion` is the download, `currentVersion` this app. */
 export function updatePrompt(newVersion: string, currentVersion: string): UpdatePromptOptions {
-  const safe = PROMPT_BUTTONS.findIndex((button) => button.choice === PROMPT_SAFE_CHOICE)
+  const safe = PROMPT_BUTTONS.indexOf(PROMPT_SAFE_CHOICE)
   return {
     type: 'info',
-    title: 'Frissítés elérhető',
-    message: `Elérhető a ClaudeSwitcher ${newVersion} (most: ${currentVersion}).`,
+    title: t('update.available'),
+    message: t('update.availableMessage', { version: newVersion, current: currentVersion }),
     // The pending requests may belong to sessions with different hosts, so the text names none
     // (shared/request-source.ts `sessionHost` gives one session's host).
-    detail: 'A frissítés bezárja és újraindítja az appot. A függő engedélykérések a sessionökben megmaradnak.',
-    buttons: PROMPT_BUTTONS.map((button) => button.label),
+    detail: t('update.availableDetail'),
+    buttons: PROMPT_BUTTONS.map((choice) => t(`update.choice.${choice}`)),
     defaultId: safe,
     cancelId: safe,
     noLink: true,
@@ -99,7 +95,7 @@ export function updatePrompt(newVersion: string, currentVersion: string): Update
 
 /** The choice behind the button index `dialog.showMessageBox` resolves with; any other index is the safe one. */
 export function updateChoice(response: number): UpdateChoice {
-  return PROMPT_BUTTONS[response]?.choice ?? PROMPT_SAFE_CHOICE
+  return PROMPT_BUTTONS[response] ?? PROMPT_SAFE_CHOICE
 }
 
 /** The logger shape electron-updater accepts (its `Logger`), and the one the controller logs to. */

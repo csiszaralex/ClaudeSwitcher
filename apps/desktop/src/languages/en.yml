@@ -76,3 +76,51 @@ messages:
   setup.language.missing: "{code} (its file is missing)"
   setup.language.openFolder: "Open the languages folder"
   setup.language.folderFailed: "The languages folder did not open: {error}"
+
+  # The tray: its menu and its tooltip.
+  tray.open: "Open"
+  tray.settings: "Settings…"
+  tray.openLog: "Open log"
+  tray.quit: "Quit"
+  tray.tooltip: "{app}: {parts}"
+  tray.tooltip.waiting:
+    one: "{count} session waits for you"
+    other: "{count} sessions wait for you"
+  tray.tooltip.choice: "waits for a choice"
+  tray.tooltip.released: "the app let go of it"
+  tray.tooltip.finished:
+    other: "{count} finished"
+  tray.tooltip.working:
+    other: "{count} working"
+
+  # The toasts.
+  toast.request: "{name} asks for permission"
+  toast.requestUnnamed: "A session asks for permission"
+  toast.finished: "{name} finished"
+
+  # The in-app update: the tray item, the popup and the boxes of a manual check.
+  update.checkNow: "Check for an update now"
+  update.checking: "Checking for an update…"
+  update.install: "Update to version {version}"
+  update.latest: "The latest version is running ({version})."
+  update.failed: "Could not check for an update. Details in the log."
+  update.available: "Update available"
+  update.availableMessage: "ClaudeSwitcher {version} is available (now: {current})."
+  update.availableDetail: "The update closes and restarts the app. The pending permission requests stay in the sessions."
+  update.choice.install: "Update now"
+  update.choice.later: "Not now"
+  update.choice.skip: "Skip this version"
+
+  # Start-up: the hand-over to another build, and a failed start.
+  instance.installed: "installed, {version}"
+  instance.repoDev: "from the repo, dev"
+  instance.repoStart: "from the repo, start"
+  instance.handOver: "A ClaudeSwitcher is already running ({build}). Close it and start this one?"
+  instance.handOverConfirm: "Close and start"
+  instance.handOverCancel: "Cancel"
+  instance.notClosed: "The running ClaudeSwitcher did not close. Close it from the tray and start this one again."
+  startup.failed: "ClaudeSwitcher could not start"
+
+  # A decision the main process refuses before it reaches the daemon.
+  decision.invalidId: "Invalid id."
+  decision.invalid: "Invalid decision."

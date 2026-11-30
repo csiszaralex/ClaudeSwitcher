@@ -353,8 +353,8 @@ async function handOverOrQuit(): Promise<void> {
   const { response } = await dialog.showMessageBox({
     type: 'question',
     title: 'ClaudeSwitcher',
-    message: `Már fut egy ClaudeSwitcher (${describeBuild(record.build)}). Bezárjam, és ez induljon?`,
-    buttons: ['Bezárás és indítás', 'Mégse'],
+    message: t('instance.handOver', { build: describeBuild(record.build) }),
+    buttons: [t('instance.handOverConfirm'), t('instance.handOverCancel')],
     defaultId: 0,
     cancelId: 1,
     noLink: true,
@@ -377,7 +377,7 @@ async function handOverOrQuit(): Promise<void> {
     await launchPrimary()
     return
   }
-  dialog.showErrorBox('ClaudeSwitcher', 'A futó ClaudeSwitcher nem zárult be. Zárd be a tálcáról, és indítsd újra.')
+  dialog.showErrorBox('ClaudeSwitcher', t('instance.notClosed'))
   app.quit()
 }
 
@@ -602,9 +602,9 @@ async function startApp(): Promise<void> {
     (id: unknown, raw: unknown) => {
       // IPC input: the renderer may send anything. Only a strictly valid decision reaches the
       // daemon, and the broker checks separately that it is valid for that request.
-      if (typeof id !== 'string') return { ok: false, reason: 'Érvénytelen azonosító.' }
+      if (typeof id !== 'string') return { ok: false, reason: t('decision.invalidId') }
       const decision = parseUserDecision(raw)
-      if (decision === undefined) return { ok: false, reason: 'Érvénytelen döntés.' }
+      if (decision === undefined) return { ok: false, reason: t('decision.invalid') }
       return running.decide(id, decision)
     },
     (reason) => ({ ok: false, reason }),
@@ -1116,10 +1116,7 @@ function startupFailed(error: unknown): void {
   // showErrorBox is synchronous and works without a window, so this is the one place where the
   // error surely reaches the user.
   console.error('[claudeswitcher] startup failed', error)
-  dialog.showErrorBox(
-    'A ClaudeSwitcher nem tudott elindulni',
-    errorMessage(error),
-  )
+  dialog.showErrorBox(t('startup.failed'), errorMessage(error))
   app.quit()
 }
 
