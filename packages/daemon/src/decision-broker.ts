@@ -40,7 +40,32 @@ export interface ToolUseEvent {
   toolUseId: string
 }
 
-export type DecideResult = { ok: true } | { ok: false; reason: string }
+/**
+ * The broker's own refusals, each with its English reason for the log: the request is gone, or the
+ * app released it. Host-neutral: the app names the session's own host with a released request (the
+ * desktop's `releasedMessage`), the one home of that wording, and shows every refusal in its own
+ * words, by the code.
+ */
+const BROKER_REFUSALS = {
+  'request-closed': 'This request is already closed.',
+  'request-released': 'The app has already released this request.',
+} as const
+
+/** A refusal of the core's (`buildHookResponse`): the decision is not valid for its request. */
+type CoreRefusal = Extract<ReturnType<typeof buildHookResponse>, { ok: false }>
+
+/**
+ * The result of `decide`: done, or refused with a code (the core's or the broker's own), an English
+ * reason for the log and, for some of the core's codes, the question it is about (`subject`).
+ */
+export type DecideResult =
+  | { ok: true }
+  | CoreRefusal
+  | { ok: false; code: keyof typeof BROKER_REFUSALS; reason: string }
+
+function brokerRefusal(code: keyof typeof BROKER_REFUSALS): DecideResult {
+  return { ok: false, code, reason: BROKER_REFUSALS[code] }
+}
 
 /** The cause of a change, which the listeners get beyond a bare "something happened". */
 export interface DecisionChange {
@@ -240,12 +265,8 @@ export class DecisionBroker {
   /** The user's decision from the app. On an invalid decision the request stays pending. */
   decide(id: string, decision: UserDecision): DecideResult {
     const pending = this.#pending.get(id)
-    if (pending === undefined) return { ok: false, reason: 'Ez a kérés már lezárult.' }
-    if (pending.view.released) {
-      // Host-neutral: the reason goes only to the app, which names the session's own host with the
-      // released request (the desktop's `releasedMessage`), the one home of that wording.
-      return { ok: false, reason: 'Az app már elengedte ezt a kérést.' }
-    }
+    if (pending === undefined) return brokerRefusal('request-closed')
+    if (pending.view.released) return brokerRefusal('request-released')
     const result = buildHookResponse(pending.view, decision)
     if (!result.ok) return result
     this.#finish(id, result.body, { abortedSessionId: undefined, resolvedSessionId: pending.view.sessionId })
