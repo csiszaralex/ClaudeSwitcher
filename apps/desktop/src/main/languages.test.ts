@@ -163,10 +163,19 @@ describe('resolveLanguageCode', () => {
 })
 
 describe('createLanguageService', () => {
-  it('makes the fallback language active until the first apply', async () => {
+  it('makes the fallback language, English, active until the first apply', async () => {
     createLanguageService({ userData: await tempDir('cs-languages-'), preferred: () => [], log: () => undefined })
-    expect(activeLanguage().code).toBe('hu')
-    expect(t('setup.save')).toBe('Mentés')
+    expect(activeLanguage().code).toBe('en')
+    expect(t('setup.save')).toBe('Save')
+  })
+
+  it('follows the system to Hungarian or English, and falls back to English', async () => {
+    const userData = await tempDir('cs-languages-')
+    const service = (preferred: string[]) => createLanguageService({ userData, preferred: () => preferred, log: () => undefined })
+    expect(service(['hu-HU', 'en-US']).apply('system').code).toBe('hu')
+    expect(service(['en-GB', 'hu-HU']).apply('system').code).toBe('en')
+    expect(service(['de-DE', 'ja']).apply('system').code).toBe('en')
+    expect(service(['de-DE']).apply('hu').code).toBe('hu')
   })
 
   it('writes example.yml with every English message, creating the folder, and rewrites it', async () => {
@@ -196,10 +205,14 @@ describe('createLanguageService', () => {
   it('offers the built-ins, then the user files by name, after a rescan', async () => {
     const userData = await userDataWith({ 'fr.yml': FRENCH, 'de.yml': 'name: "Deutsch"\nmessages:\n  setup.save: "Speichern"\n' })
     const service = createLanguageService({ userData, preferred: () => [], log: () => undefined })
-    expect(service.choices()).toEqual([{ code: 'hu', name: 'Magyar' }])
+    expect(service.choices()).toEqual([
+      { code: 'hu', name: 'Magyar' },
+      { code: 'en', name: 'English' },
+    ])
     await service.rescan()
     expect(service.choices()).toEqual([
       { code: 'hu', name: 'Magyar' },
+      { code: 'en', name: 'English' },
       { code: 'de', name: 'Deutsch' },
       { code: 'fr', name: 'Français' },
     ])
@@ -221,7 +234,7 @@ describe('createLanguageService', () => {
 
   it('finds a file copied into the folder at the next rescan, as the setup window loads', async () => {
     const userData = await userDataWith({})
-    const service = createLanguageService({ userData, preferred: () => [], log: () => undefined })
+    const service = createLanguageService({ userData, preferred: () => ['hu-HU'], log: () => undefined })
     await service.rescan()
     expect(service.apply('fr').code).toBe('hu')
     await writeFile(path.join(languagesDir(userData), 'fr.yml'), FRENCH, 'utf8')

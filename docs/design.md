@@ -1090,7 +1090,7 @@ through the same loader (`main/language-file.ts` `parseLanguageFile`). The decis
 - *The language follows the system by default.* `system` takes the first of
   `app.getPreferredSystemLanguages()` (Electron: "The user's preferred system languages from most
   preferred to least preferred", `GlobalizationPreferences` on Windows) whose tag, or primary
-  subtag, is an available code; else the fallback. Not `app.getLocale()`, which Electron's
+  subtag, is an available code; else English, the reference language, which has every message. Not `app.getLocale()`, which Electron's
   `electron.d.ts` calls the application locale and points to `getPreferredSystemLanguages` for the
   user's language. The setting is never asked on the first run (`NEVER_ASKED`), so an update that
   added it opens no window.

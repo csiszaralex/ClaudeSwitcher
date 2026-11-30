@@ -20,17 +20,14 @@ const BUILT_IN_SOURCES: readonly LanguageSource[] = [
   { code: REFERENCE_LANGUAGE, text: enText },
 ]
 
-/**
- * The built-in languages the setting offers, in the select's order. English is not offered while it
- * lacks the GUI's texts that are not in the language files yet; its file is still the reference for
- * the keys, `example.yml` and a custom file's missing messages.
- */
-const OFFERED_BUILT_INS: readonly string[] = ['hu']
+/** The built-in languages the setting offers, in the select's order. */
+const OFFERED_BUILT_INS: readonly string[] = ['hu', REFERENCE_LANGUAGE]
 
 /**
- * The language when the setting names none that is available and no system language matches one.
+ * The language when the setting names none that is available and no system language matches one:
+ * the reference language, which has every message.
  */
-const FALLBACK_LANGUAGE = 'hu'
+const FALLBACK_LANGUAGE = REFERENCE_LANGUAGE
 
 /** The folder under `userData` that holds the user's language files and `example.yml`. */
 const LANGUAGES_DIR_NAME = 'languages'

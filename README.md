@@ -26,7 +26,7 @@ It never starts, stops or prompts a session, and it writes no permission rules i
 
 - **Windows.** Window focusing uses Win32 calls; no other platform is supported.
 - **Claude Code in the VS Code extension.** That is what the app is built for and tested with. Sessions started another way (for example `claude` in a terminal) are not filtered out, and their hooks do reach the app, but the app is mostly tested with the extension. For a terminal session the jump brings up the terminal's window, not the exact tab (see [The list](#the-list)).
-- **The GUI is in Hungarian.** The labels below are quoted as the app shows them, with an English gloss.
+- **The GUI is in Hungarian or English**, by default the system's language (see [Languages](#languages)). The labels below are quoted as the Hungarian GUI shows them, with an English gloss.
 
 ## Install
 
@@ -218,7 +218,7 @@ A request the mode allows never shows in the list, raises no toast and does not 
 
 ### Languages
 
-The settings window's **"Nyelv"** (language) row chooses the language of the GUI. **"A rendszer nyelve"** (the system language, the default) takes the first of Windows' preferred display languages that the app has (`hu-HU` gives Hungarian), and Hungarian when it has none of them. A change takes effect at once, without a restart: the list, the settings window, the tray menu and its tooltip, and every later notification and dialog. The built-in language is Hungarian.
+The settings window's **"Nyelv"** (language) row chooses the language of the GUI. **"A rendszer nyelve"** (the system language, the default) takes the first of Windows' preferred display languages that the app has (`hu-HU` gives Hungarian, `en-GB` English), and English when it has none of them. A change takes effect at once, without a restart: the list, the settings window, the tray menu and its tooltip, and every later notification and dialog. The built-in languages are Hungarian (**"Magyar"**) and English (**"English"**).
 
 You can add a language of your own. **"Nyelvi mappa megnyitása"** (open the languages folder), beside the select, opens `%APPDATA%\@claudeswitcher\desktop\languages`. The app writes `example.yml` there at every start: every text of the app in English, with a header that says how to use it. Copy it in the same folder to a file named after the language code, for example `fr.yml`, set its `name:` (the name the select shows, such as `Français`), and translate the texts, keeping every `{placeholder}`. The next time the settings window opens, the language is in the select. A text your file leaves out is shown in English, and a key the app does not know is ignored and logged once. A file that cannot be read (not valid YAML, a malformed entry) is left out of the select, and the log (**"Napló megnyitása"**) says why. Do not edit `example.yml` itself: the app writes it again at the next start.
 
