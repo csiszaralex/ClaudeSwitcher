@@ -6,13 +6,11 @@ import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
 import {
   DAEMON_HOST,
-  createWin32ProcessProbe,
   findTranscriptPath,
   parseUserDecision,
   readTranscriptConversation,
   resolveClaudeDir,
 } from '@claudeswitcher/core'
-import { startDaemon } from '@claudeswitcher/daemon'
 import {
   app,
   dialog,
@@ -24,6 +22,7 @@ import { APP_USER_MODEL_ID } from './app-id.js'
 import { createAutoAccept } from './auto-accept.js'
 import { createAutostart, type LoginItems } from './autostart.js'
 import { createConversationReader } from './conversation-reader.js'
+import { startDaemonClient } from './daemon-client.js'
 import { createExcludedSessions } from './excluded-sessions.js'
 import { loadConfig, saveExcludedSessions, saveSettings, saveSkippedVersion } from './config.js'
 import { createFocusReturn } from './focus-return.js'
@@ -57,6 +56,7 @@ import {
   type InstanceMessage,
   type LaunchMode,
 } from './instance.js'
+import { forkDaemonHost } from './host-process.js'
 import { readInstanceRecord, removeInstanceRecord, writeInstanceRecord } from './instance-file.js'
 import { createHandleFrom } from './ipc-handle.js'
 import { rendererLocation } from './ipc-sender.js'
@@ -64,7 +64,6 @@ import { ensureLogFile, installFileLog } from './log-file.js'
 import { createNotifier } from './notifier.js'
 import { createOverlayController } from './overlay-window.js'
 import { PERF_LOG_INTERVAL_MS, createPerfCounters } from './perf-log.js'
-import { createNativeProcessProbe } from './process-probe.js'
 import { createQuitSequence } from './quit-sequence.js'
 import { SEEN_JUMP_HOLD_MS, SEEN_POLL_MS, createSeenWatch, showsSessionTab, watchesSeen } from './seen-elsewhere.js'
 import { createSettingsService } from './settings-service.js'
@@ -99,8 +98,8 @@ import { waitUntil } from './wait-for-exit.js'
 app.setPath('userData', userDataDir(app.getPath('appData')))
 
 // Right after `userData` is known, so every later line is caught, the `--quit` helper's too (its
-// pid tells the two apart). The daemon and core run in this process, so their `console` lines land
-// in the file without a call-site change.
+// pid tells the two apart). Core's `console` lines in this process land in the file without a
+// call-site change, and so do the daemon host's, which come over as messages (`daemon-client.ts`).
 installFileLog({ userData: app.getPath('userData'), target: console, now: () => new Date(), pid: process.pid })
 console.log(
   `[claudeswitcher] start: version ${app.getVersion()}, ${app.isPackaged ? 'packaged' : 'repo build'}, electron ${process.versions.electron}`,
@@ -123,6 +122,8 @@ const dirname = path.dirname(fileURLToPath(import.meta.url))
 const requireRuntime = createRequire(import.meta.url)
 
 const RENDERER_DIR = path.join(dirname, '../renderer')
+/** The daemon host's entry, built next to this file (`electron.vite.config.ts`, the main build's `daemon-host` input). */
+const DAEMON_HOST_ENTRY = path.join(dirname, 'daemon-host.js')
 /** Where the overlay loads from; its handlers check the sender against it (`handleFrom`). */
 const RENDERER = rendererLocation(process.env['ELECTRON_RENDERER_URL'], RENDERER_DIR, 'index.html')
 /** Where the setup window loads from; its handlers check the sender against it (`handleFrom`). */
@@ -422,8 +423,8 @@ async function startApp(): Promise<void> {
   // so not in the `--quit` and `--uninstall` helpers, which show nothing.
   app.setAppUserModelId(APP_USER_MODEL_ID)
   // The token is persistent and the port is fixed: the installed hooks get these in settings.json,
-  // so they stay valid after the app restarts. On a taken port startDaemon rejects, and the startup
-  // error dialog appears.
+  // so they stay valid after the app restarts. On a taken port the host's `startDaemon` rejects,
+  // `startDaemonClient` rejects with its reason, and the startup error dialog appears.
   const userData = app.getPath('userData')
   // Every handler reads the settings from the service at the time of use, so a change from the
   // tray (or the setup window) takes effect at once.
@@ -434,19 +435,16 @@ async function startApp(): Promise<void> {
     persist: (patch, confirm) => saveSettings(userData, patch, confirm),
   })
   const token = await loadOrCreateToken(userData)
-  // A local, non-null constant: the handlers capture it, so no `!` is needed, and the type
-  // guarantees that every handler sees the same running daemon after startup. The quit sequence
-  // gets it through `setDaemon`.
-  // The native probe comes first; PowerShell is only the fallback when koffi cannot be loaded.
-  const nativeProbe = createNativeProcessProbe()
   // The counters of the `[perf]` line (`perf-log.ts`), from before the daemon starts, so its scans
   // and broadcasts count from the first one.
   const perf = createPerfCounters()
-  // The per-session auto-accept mode (Shift+A on a row, held to turn it on), in memory only. Its
-  // decider sees every new request before the daemon's state does, so a request it allows never
-  // reaches the overlay, the toasts or the tray (`auto-accept.ts`). Its changes (a reset count
-  // included, `observe` below) go to the overlay as a push once the
-  // overlay exists (`pushAutoAccept`, set below); none can come before, since the set starts empty.
+  // The per-session auto-accept mode (Shift+A on a row, held to turn it on), in memory only. The
+  // daemon host's decider sees every new request before the daemon's state does, so a request it
+  // allows never reaches the overlay, the toasts or the tray (`auto-accept.ts`). Its changes (a
+  // reset count included, `observe` below) go to the overlay as a push once the overlay exists
+  // (`pushAutoAccept`, set below); none can come before, since the set starts empty. For the same
+  // reason `onSessions` never runs before `running` exists: only `set` and `observe` call it, from
+  // the IPC handler and the tray tick below.
   let pushAutoAccept = (): void => undefined
   const autoAccept = createAutoAccept({
     log: (line) => {
@@ -455,21 +453,30 @@ async function startApp(): Promise<void> {
     onChange: () => {
       pushAutoAccept()
     },
+    onSessions: (sessionIds) => {
+      running.setAutoAccept(sessionIds)
+    },
   })
-  const running = await startDaemon({
-    claudeDir: resolveClaudeDir(),
-    probe: nativeProbe ?? createWin32ProcessProbe(),
-    port: DAEMON_PORT,
-    token,
+  // The daemon runs in a process of its own, the daemon host (`daemon-client.ts`, `host-process.ts`),
+  // and `running` is main's client of it. A local, non-null constant: the handlers capture it, so no
+  // `!` is needed, and the type guarantees that every handler sees the same client after startup.
+  // The quit sequence gets it through `setDaemon`. The host creates the process probe (native first,
+  // PowerShell as the fallback); this process still loads koffi for the window work.
+  const running = await startDaemonClient({
+    fork: () => forkDaemonHost(DAEMON_HOST_ENTRY),
+    start: { claudeDir: resolveClaudeDir(), port: DAEMON_PORT, token },
+    isQuitting: quitSequence.isQuitting,
     onTimed: (job, ms, chars) => {
       perf.add(job, ms, chars)
     },
-    autoDecider: autoAccept.decider,
+    onAutoDecided: (outcome) => {
+      autoAccept.decided(outcome)
+    },
   })
   quitSequence.setDaemon(running)
   // A quit began while the daemon started: `before-quit` saw no daemon then, so stop this one here.
   if (quitSequence.isQuitting()) {
-    await stopWithin(() => running.stop())
+    if (!(await stopWithin(() => running.stop()))) running.kill()
     return
   }
   await running.refresh()
@@ -508,6 +515,9 @@ async function startApp(): Promise<void> {
   // Every handler first checks the sender (`handleFrom`). Where the reply has a failure shape, a
   // foreign sender gets that; the other handlers throw, which is a rejected promise in the renderer.
   handleFrom(RENDERER, OVERLAY_CHANNELS.state, () => {
+    // While the daemon is down the mirror is stale: a page loaded then retries until the daemon is
+    // back (`useDaemonState`), instead of showing the stale list as live.
+    if (!running.isUp()) throw new Error('the daemon is down')
     return stateSource.state()
   })
   handleFrom(RENDERER, OVERLAY_CHANNELS.finishesSeen, () => {
@@ -550,11 +560,11 @@ async function startApp(): Promise<void> {
     return excludedSessions.reply()
   })
   handleFrom(RENDERER, OVERLAY_CHANNELS.autoAccept, () => autoAccept.entries())
-  handleFrom(RENDERER, OVERLAY_CHANNELS.setAutoAccept, (sessionId: unknown, on: unknown) => {
+  handleFrom(RENDERER, OVERLAY_CHANNELS.setAutoAccept, async (sessionId: unknown, on: unknown) => {
     // IPC input: the renderer may send anything, hence `unknown`, checked here. The session and its
     // waiting requests are read from the daemon's state now (`AutoAccept.set`), and both directions
-    // are idempotent.
-    if (typeof sessionId === 'string' && typeof on === 'boolean') autoAccept.set(sessionId, on, running)
+    // are idempotent. The reply waits for the waiting requests' decisions, so it carries their count.
+    if (typeof sessionId === 'string' && typeof on === 'boolean') await autoAccept.set(sessionId, on, running)
     return autoAccept.entries()
   })
   handleFrom(
@@ -671,10 +681,10 @@ async function startApp(): Promise<void> {
   // typing into the DevTools console is needed to see that the daemon started and really found the
   // running sessions.
   console.log(
-    `[claudeswitcher] daemon on ${DAEMON_HOST}:${running.port}, ` +
+    `[claudeswitcher] daemon on ${DAEMON_HOST}:${running.port} in its host process (pid ${String(running.pid())}), ` +
       `${running.state().sessions.length} session(s) discovered, ` +
       `fast focus ${isFastFocusAvailable() ? 'available' : 'UNAVAILABLE'}, ` +
-      `process probe ${nativeProbe === undefined ? 'PowerShell (fallback)' : 'native'}`,
+      `process probe ${running.probe === 'native' ? 'native' : 'PowerShell (fallback)'}`,
   )
 
   // Created after the overlay handlers above: its page invokes them as soon as it has loaded. Only
@@ -690,6 +700,10 @@ async function startApp(): Promise<void> {
   // before the subscription and miss a change in between.
   const stateRelay = createStateRelay({ source: stateSource, send: overlay.send, isVisible: overlay.isVisible })
   overlay.beforeShown(stateRelay.beforeShown)
+  // The daemon going down (its host lost) and coming back: the overlay's "kapcsolat megszakadt".
+  const stopConnectionPush = running.onConnection((up) => {
+    overlay.send(OVERLAY_CHANNELS.daemonConnection, up)
+  })
   pushAutoAccept = () => {
     overlay.send(OVERLAY_CHANNELS.autoAcceptChanged, autoAccept.entries())
   }
@@ -1012,6 +1026,7 @@ async function startApp(): Promise<void> {
     clearInterval(trayTimer)
     clearInterval(perfTimer)
     stateRelay.stop()
+    stopConnectionPush()
     stopSeenWatch()
     // Before the tray too: a download finishing during the quit must not reach the destroyed icon.
     updates?.stop()

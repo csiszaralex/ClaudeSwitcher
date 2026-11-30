@@ -14,8 +14,9 @@ const PROCESSENTRY32W_SIZE_X64 = 568
 
 /**
  * Upper bound on the processes walked. A desktop machine runs a few hundred processes; the bound
- * keeps an unexpectedly behaving `Process32NextW` from sending the Electron main process into an
- * endless loop, which would freeze the whole app.
+ * keeps an unexpectedly behaving `Process32NextW` from sending the process that walks the list into
+ * an endless loop: the main process for the jump (`takeProcessTree`), which would freeze the UI, or
+ * the daemon host for the probe (`createNativeProcessProbe`), which would hold up every session hook.
  */
 const MAX_PROCESSES = 100_000
 

@@ -5,9 +5,12 @@ import type { DaemonJob } from '@claudeswitcher/daemon'
 export const PERF_LOG_INTERVAL_MS = 10 * 60_000
 
 /**
- * The periodic jobs the line counts: the daemon's (`DaemonJob`, through `startDaemon`'s `onTimed`)
+ * The periodic jobs the line counts: the daemon's (`DaemonJob`, which `startDaemon`'s `onTimed`
+ * reports in the daemon host and the host sends over, `daemon-client.ts` `onTimed`), timed there,
  * and the main process's own: the tray tick without its notifier part (`tray`), the notifier part of
- * the same tick (`notifier`), and the seen watch's poll (`seen`), all in `index.ts`.
+ * the same tick (`notifier`), and the seen watch's poll (`seen`), all in `index.ts`. The line's
+ * `cpu` and `loop` are this process's (`nodeClock`), so the daemon's two jobs no longer add to them:
+ * their CPU is the daemon host's, which no field counts.
  */
 type PerfJob = DaemonJob | 'tray' | 'notifier' | 'seen'
 

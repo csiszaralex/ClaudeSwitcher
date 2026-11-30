@@ -3,9 +3,11 @@ import { sandboxDisabled } from './sandbox.js'
 
 /**
  * The per-session auto-accept mode: which requests it allows by itself, with which decision, and
- * the wire format of the sessions in the mode. The main process applies it (`main/auto-accept.ts`),
- * the overlay shows it and turns it on and off (`renderer/auto-accept-hold.ts`). Compiled by both
- * the main and the renderer projects, so it imports no `node:` module.
+ * the wire format of the sessions in the mode. The daemon host decides new requests with it
+ * (`daemon-host/host.ts` `createHostAutoDecider`), the main process allows the waiting ones at
+ * switch-on and keeps the counts (`main/auto-accept.ts`), the overlay shows it and turns it on and
+ * off (`renderer/auto-accept-hold.ts`). Compiled by both the main and the renderer projects, so it
+ * imports no `node:` module.
  */
 
 /**

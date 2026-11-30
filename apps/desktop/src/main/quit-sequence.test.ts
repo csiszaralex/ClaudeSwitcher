@@ -41,6 +41,9 @@ function harness() {
       steps.push('stop')
       return Promise.resolve()
     }),
+    kill: vi.fn(() => {
+      steps.push('kill')
+    }),
   }
   return {
     steps,
@@ -111,7 +114,7 @@ describe('createQuitSequence', () => {
     expect(stopWithin).toHaveBeenCalledTimes(1)
   })
 
-  it('removes the record only after the stop resolved or timed out', async () => {
+  it('removes the record only after the stop resolved, or after the kill of a stop that timed out', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     for (const inTime of [true, false]) {
       const { steps, sequence, daemon, finishStop } = harness()
@@ -123,10 +126,25 @@ describe('createQuitSequence', () => {
       finishStop(inTime)
       await settle()
 
-      expect(steps).toEqual(['stop', inTime ? 'stopped' : 'timed out', 'remove record', 'quit'])
+      expect(steps).toEqual(inTime ? ['stop', 'stopped', 'remove record', 'quit'] : ['stop', 'timed out', 'kill', 'remove record', 'quit'])
     }
     expect(logged).toHaveBeenCalledTimes(1)
-    expect(logged).toHaveBeenCalledWith('[claudeswitcher] daemon did not stop in time; quitting anyway')
+    expect(logged).toHaveBeenCalledWith('[claudeswitcher] daemon did not stop in time; ending it and quitting anyway')
+  })
+
+  it('still quits when the kill throws', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { steps, sequence, daemon, finishStop } = harness()
+    daemon.kill.mockImplementation(() => {
+      throw new Error('already gone')
+    })
+    sequence.setDaemon(daemon)
+    sequence.onBeforeQuit(quitEvent())
+    finishStop(false)
+    await settle()
+
+    expect(steps).toEqual(['stop', 'timed out', 'remove record', 'quit'])
+    expect(logged).toHaveBeenCalledWith('[claudeswitcher] ending the daemon failed', expect.any(Error))
   })
 
   it('still stops and quits when cleanup throws', async () => {

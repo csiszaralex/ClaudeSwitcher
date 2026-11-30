@@ -129,6 +129,8 @@ function fakeApi(
     }),
     // No test needs the heartbeat: it changes only the status bar's time (`useDaemonState.test.ts`).
     onStateTick: vi.fn(() => () => undefined),
+    // The daemon stays up in these tests; going down and back is `useDaemonState.test.ts`'s.
+    onDaemonConnection: vi.fn(() => () => undefined),
     finishesSeen: vi.fn(() => Promise.resolve(seenFinishesReply(seen))),
     clearFinish: vi.fn((sessionId: string) => {
       const view = listed(sessionId)

@@ -31,24 +31,30 @@ const NOW = Date.parse('2026-11-28T10:00:00.000Z')
 
 /**
  * The part of the preload API the hook uses, faked: `state` answers with what the test gives
- * (`reply`), and `pushState`/`pushTick` act as the main process's pushes, to the listeners
- * subscribed at the time.
+ * (`reply`), and `pushState`/`pushTick`/`pushConnection` act as the main process's pushes, to the
+ * listeners subscribed at the time.
  */
 function fakeBridge(reply: () => Promise<unknown>) {
   const stateListeners = new Set<(raw: unknown) => void>()
   const tickListeners = new Set<(raw: unknown) => void>()
+  const connectionListeners = new Set<(raw: unknown) => void>()
   const listen = (listeners: Set<(raw: unknown) => void>) => (callback: (raw: unknown) => void) => {
     listeners.add(callback)
     return () => {
       listeners.delete(callback)
     }
   }
-  const api = { state: vi.fn(reply), onStateChanged: vi.fn(listen(stateListeners)), onStateTick: vi.fn(listen(tickListeners)) }
-  // Only these three are used by the hook; any other call fails the test loudly.
+  const api = {
+    state: vi.fn(reply),
+    onStateChanged: vi.fn(listen(stateListeners)),
+    onStateTick: vi.fn(listen(tickListeners)),
+    onDaemonConnection: vi.fn(listen(connectionListeners)),
+  }
+  // Only these four are used by the hook; any other call fails the test loudly.
   window.claudeswitcher = api as unknown as ClaudeSwitcherApi
   return {
     api,
-    listeners: () => stateListeners.size + tickListeners.size,
+    listeners: () => stateListeners.size + tickListeners.size + connectionListeners.size,
     pushState: (raw: unknown) => {
       act(() => {
         for (const listener of stateListeners) listener(raw)
@@ -57,6 +63,11 @@ function fakeBridge(reply: () => Promise<unknown>) {
     pushTick: (raw: unknown) => {
       act(() => {
         for (const listener of tickListeners) listener(raw)
+      })
+    },
+    pushConnection: (raw: unknown) => {
+      act(() => {
+        for (const listener of connectionListeners) listener(raw)
       })
     },
   }
@@ -193,13 +204,49 @@ describe('useDaemonState', () => {
     expect(result.current.sessions).toEqual(ALPHA.sessions)
   })
 
+  it('goes disconnected when the daemon goes down, keeps the list, and connects again when it is back', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const bridge = fakeBridge(() => Promise.resolve(structuredClone(ALPHA)))
+    const { result } = renderHook(() => useDaemonState())
+    await settle()
+    expect(result.current.connected).toBe(true)
+
+    bridge.pushConnection(false)
+    expect(result.current.connected).toBe(false)
+    expect(result.current.sessions).toEqual(ALPHA.sessions)
+    // A state pushed while down (the lost requests taken off) shows, but connects nothing.
+    bridge.pushState(structuredClone(BETA))
+    expect(result.current.sessions).toEqual(BETA.sessions)
+    expect(result.current.connected).toBe(false)
+
+    bridge.pushConnection(true)
+    expect(result.current.connected).toBe(true)
+  })
+
+  it('ignores a connection push that is not a boolean', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const bridge = fakeBridge(() => Promise.resolve(structuredClone(ALPHA)))
+    const { result } = renderHook(() => useDaemonState())
+    await settle()
+
+    for (const raw of [undefined, null, 0, 'false', { up: false }]) bridge.pushConnection(raw)
+    expect(result.current.connected).toBe(true)
+  })
+
+  it('stays disconnected on an up push before any state arrived', () => {
+    const bridge = fakeBridge(() => new Promise<unknown>(() => undefined))
+    const { result } = renderHook(() => useDaemonState())
+    bridge.pushConnection(true)
+    expect(result.current.connected).toBe(false)
+  })
+
   it('unsubscribes and stops retrying on unmount', async () => {
     vi.useFakeTimers()
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const bridge = fakeBridge(() => Promise.reject(new Error('no handler yet')))
     const { unmount } = renderHook(() => useDaemonState())
     await settle()
-    expect(bridge.listeners()).toBe(2)
+    expect(bridge.listeners()).toBe(3)
 
     unmount()
     expect(bridge.listeners()).toBe(0)

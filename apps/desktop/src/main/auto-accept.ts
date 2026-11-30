@@ -1,5 +1,5 @@
 import { POLL_INTERVAL_MS, type UserDecision } from '@claudeswitcher/core'
-import type { AutoDecider } from '@claudeswitcher/daemon'
+import type { AutoDecidedOutcome } from '../daemon-host/host.js'
 import { ALLOW_DECISION, autoAcceptTakes, type AutoAcceptEntry, type AutoAcceptRequest } from '../shared/auto-accept.js'
 import type { DecideOutcome } from '../shared/overlay-channels.js'
 
@@ -31,10 +31,10 @@ export interface ModeState {
   decisions: readonly ModeRequest[]
 }
 
-/** The part of the daemon the controller uses at switch-on; the running `Daemon` fits it. */
+/** The part of the daemon the controller uses at switch-on; `main/daemon-client.ts` `DaemonClient` fits it. */
 export interface ModeDaemon {
   state(): ModeState
-  decide(id: string, decision: UserDecision): DecideOutcome
+  decide(id: string, decision: UserDecision): Promise<DecideOutcome>
 }
 
 export interface AutoAcceptOptions {
@@ -42,19 +42,29 @@ export interface AutoAcceptOptions {
   log: (line: string) => void
   /** Called after every change of the sessions in the mode or of their counts (the overlay's push). */
   onChange: () => void
+  /**
+   * Called with the sessions in the mode whenever that set changes, before any of its requests is
+   * allowed: the daemon host's decider needs it (`DaemonClient.setAutoAccept`).
+   */
+  onSessions: (sessionIds: string[]) => void
 }
 
 export interface AutoAccept {
-  /** For `startDaemon`: decides every new request of a session in the mode that the mode takes. */
-  readonly decider: AutoDecider
+  /**
+   * The outcome of an allow the host's decider gave (`daemon-host/host.ts` `createHostAutoDecider`):
+   * counted and logged for a session still in the mode. One for a session that left the mode while
+   * the new set was on its way to the host is logged, not counted.
+   */
+  decided(outcome: AutoDecidedOutcome): void
   /**
    * Turns the mode on or off for a session. On needs a session the daemon knows now (listed, or with
-   * a pending request), and allows at once every request of it that waits and that the mode takes
-   * (`autoAcceptTakes`), oldest first; the count starts at what it allowed. Both directions are
-   * idempotent. True when the set changed. The session's last own prompt at that moment is the
-   * count's start: only a later one resets it (`observe`).
+   * a pending request), and allows every request of it that waits and that the mode takes
+   * (`autoAcceptTakes`); the count starts at what it allowed. Resolves once those decisions came
+   * back, so its reply carries the count. Both directions are idempotent. True when the set
+   * changed. The session's last own prompt at that moment is the count's start: only a later one
+   * resets it (`observe`).
    */
-  set(sessionId: string, on: boolean, daemon: ModeDaemon): boolean
+  set(sessionId: string, on: boolean, daemon: ModeDaemon): Promise<boolean>
   /**
    * From the daemon's state at `now`: sets the count of a session in the mode back to 0 when the
    * session shows an own prompt later than the one the count started at (the user spoke to it), and
@@ -68,12 +78,13 @@ export interface AutoAccept {
 }
 
 /**
- * The per-session auto-accept mode in the main process, beside the daemon, so it works while the
- * overlay is closed. In memory only: empty after a restart. A new request reaches it through the
- * daemon's `AutoDecider`, inside the broker's `hold`: a request it allows is closed before any
+ * The per-session auto-accept mode in the main process, so it works while the overlay is closed. In
+ * memory only: empty after a restart of the app. A new request is decided in the daemon host, by its
+ * `AutoDecider` inside the broker's `hold` (`daemon-host/host.ts` `createHostAutoDecider`, from the
+ * set this controller hands out through `onSessions`): a request it allows is closed before any
  * listener hears of it, so neither the broadcast nor the tray tick's read of the state, and with it
  * the toasts (`main/notifier.ts`) and the tray (`main/tray-state.ts`), ever see it. A request it
- * does not take is held as without the mode.
+ * does not take is held as without the mode. The host reports each outcome (`decided`).
  *
  * When a session counts as gone: as for the excluded sessions (`main/excluded-sessions.ts`), an
  * empty session list is no picture (before the first scan, a scan without a process snapshot), so
@@ -95,37 +106,45 @@ export function createAutoAccept(options: AutoAcceptOptions): AutoAccept {
   /** Since when each session in the mode has been missing from a non-empty state. */
   const missingSince = new Map<string, number>()
 
-  /** Counts and logs one request the mode allowed. Never the command or the file's content. */
-  function record(request: ModeRequest): void {
-    const count = (allowed.get(request.sessionId) ?? 0) + 1
+  /**
+   * Counts and logs one request the mode allowed, for a session still in it (a count is never
+   * started by an allow alone). Never the command or the file's content.
+   */
+  function record(request: { sessionId: string; toolName: string }): void {
+    const before = allowed.get(request.sessionId)
+    if (before === undefined) {
+      options.log(`[claudeswitcher] auto-accept: allowed ${request.toolName} of session ${request.sessionId}, which had left the mode meanwhile`)
+      return
+    }
+    const count = before + 1
     allowed.set(request.sessionId, count)
     options.log(
       `[claudeswitcher] auto-accept: allowed ${request.toolName} of session ${request.sessionId} (${String(count)} since the last own prompt)`,
     )
   }
 
-  const decider: AutoDecider = {
-    decisionFor: (request) => (allowed.has(request.sessionId) && autoAcceptTakes(request) ? ALLOW_DECISION : undefined),
-    decided: (request, result) => {
-      // A refusal leaves the request held as usual (`AutoDecider.decided`): it shows and notifies.
-      if (!result.ok) {
-        options.log(
-          `[claudeswitcher] auto-accept: the allow of ${request.toolName} of session ${request.sessionId} was refused: ${result.reason}`,
-        )
-        return
-      }
-      record(request)
-      options.onChange()
-    },
+  const sessionsChanged = (): void => {
+    options.onSessions([...allowed.keys()])
   }
 
   return {
-    decider,
-    set(sessionId, on, daemon) {
+    decided(outcome) {
+      // A refusal leaves the request held as usual (`AutoDecider.decided`): it shows and notifies.
+      if (!outcome.result.ok) {
+        options.log(
+          `[claudeswitcher] auto-accept: the allow of ${outcome.toolName} of session ${outcome.sessionId} was refused: ${outcome.result.reason}`,
+        )
+        return
+      }
+      record(outcome)
+      options.onChange()
+    },
+    async set(sessionId, on, daemon) {
       if (!on) {
         missingSince.delete(sessionId)
         countFrom.delete(sessionId)
         if (!allowed.delete(sessionId)) return false
+        sessionsChanged()
         options.log(`[claudeswitcher] auto-accept: off for session ${sessionId}`)
         options.onChange()
         return true
@@ -136,16 +155,18 @@ export function createAutoAccept(options: AutoAcceptOptions): AutoAccept {
         state.sessions.some((s) => s.sessionId === sessionId) || state.decisions.some((d) => d.sessionId === sessionId)
       if (!known) return false
       allowed.set(sessionId, 0)
+      // Before the waiting requests are allowed: a request that arrives meanwhile is the host's to decide.
+      sessionsChanged()
       const promptAt = state.sessions.find((s) => s.sessionId === sessionId)?.activity?.lastOwnPromptAt
       if (promptAt !== undefined) countFrom.set(sessionId, promptAt)
       options.log(`[claudeswitcher] auto-accept: on for session ${sessionId}`)
       // The requests that wait already (the owner's choice: the one waiting is allowed too). The
       // daemon's `decide` checks each again, so one decided meanwhile is only refused.
-      for (const request of state.decisions) {
-        if (request.sessionId !== sessionId || !autoAcceptTakes(request)) continue
-        const result = daemon.decide(request.id, ALLOW_DECISION)
-        if (result.ok) record(request)
-      }
+      const waiting = state.decisions.filter((request) => request.sessionId === sessionId && autoAcceptTakes(request))
+      const results = await Promise.all(waiting.map((request) => daemon.decide(request.id, ALLOW_DECISION)))
+      waiting.forEach((request, index) => {
+        if (results[index]?.ok === true) record(request)
+      })
       options.onChange()
       return true
     },
@@ -186,7 +207,10 @@ export function createAutoAccept(options: AutoAcceptOptions): AutoAccept {
           dropped = true
         }
       }
-      if (dropped) options.onChange()
+      if (dropped) {
+        sessionsChanged()
+        options.onChange()
+      }
       return dropped
     },
     entries: () => [...allowed].map(([sessionId, count]) => ({ sessionId, allowed: count })),

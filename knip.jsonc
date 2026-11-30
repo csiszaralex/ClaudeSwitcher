@@ -25,7 +25,10 @@
       // second preload entry by itself (measured: both reported as unused files).
       // `scripts/make-icon.mjs` writes the app icon from the logo and is run by hand
       // (`node scripts/make-icon.mjs`).
+      // The daemon host is the main build's second input (`electron.vite.config.ts` `MAIN_INPUT`),
+      // which knip did not find by itself (measured: reported as an unused file).
       "entry": [
+        "src/daemon-host/index.ts",
         "src/renderer/index.html",
         "src/renderer/window-api.ts",
         "src/renderer/setup.html",

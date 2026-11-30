@@ -604,7 +604,8 @@ cannot be an ES module), and the workspace packages are built into the main proc
 **The daemon runs in the Electron main process**, not as a separate process: the WS hub has one
 owner, and the lifecycle is simpler. The module boundary is there, though, in case it has to be
 moved out later. (Since changed: there is no WS hub any more, the main process forwards the state
-to the overlay over IPC, issue #14, "The state over IPC" in §7.)
+to the overlay over IPC, issue #14, "The state over IPC" in §7. And the daemon has moved out: it
+runs in an Electron utility process, issue #15, "The daemon host" in §7.)
 
 **Form factor:** a tray icon + a global hotkey overlay. Normally invisible; the tray icon's colour
 shows what waits and its tooltip the number of waiting sessions (README, "The tray"), and the
@@ -840,7 +841,8 @@ gets the token or the port, and the CSP lost `ws:`. The decisions:
 - *"Connected"* now means the daemon's state has arrived from the main process: false until the
   first request answers (or a push comes), and the request is retried with the old back-off
   (`retryDelayMs`) while it fails or answers in a wrong shape. With the daemon in the same process
-  there is no connection to lose after that.
+  there is no connection to lose after that. (Since changed: the daemon runs in its host process,
+  issue #15, and "connected" also goes false while the host is lost, see "The daemon host" below.)
 - *One interface for the source* (`StateSource`: `state` and `subscribe`). The `daemon:state`
   handler and the relay read the daemon only through it, so moving the daemon into a process of
   its own changes only what implements it.
@@ -851,6 +853,80 @@ gets the token or the port, and the CSP lost `ws:`. The decisions:
   one build). A token holder now has no network read channel: the token opens only the hook
   routes, which feed the daemon, and none of them answers with the state (the permission request
   gets only its own decision).
+
+**The daemon host** (issue #15, 2026-11-30). The daemon used to run in the Electron main process,
+which also does the window FFI (koffi: the foreground window and the focus of the jump), the tray,
+the toasts and the overlay's IPC. Any long synchronous piece of that work held up the hook HTTP
+server, and with it the hooks of every Claude Code session. Now the daemon (the hook server, the
+scan, the process probe and the decision broker) runs in an Electron `utilityProcess`, the daemon
+host, with an event loop of its own. The decisions:
+
+- *The split.* The host (`daemon-host/index.ts`, `host.ts` `runDaemonHost`) runs `startDaemon` with
+  the token, the port and the Claude directory main sends it, and creates the process probe itself
+  (native first, PowerShell as the fallback, as before). The window FFI stays in main, so koffi is
+  loaded in both processes: kernel32 for the probe in the host, user32 and kernel32 for the jump in
+  main. The Electron API it rests on (`electron.d.ts` of Electron 45.1.0): `utilityProcess.fork(
+  modulePath, args?, options?)`, only after the app's `ready`; the child's `exit` event with the
+  exit code, `kill()`, `pid`, `postMessage`, and a `message` event that carries the message itself;
+  in the child, `process.parentPort` ("A `Electron.ParentPort` property if this is a
+  `UtilityProcess` (or `null` otherwise)"), whose `message` event carries a `MessageEvent` with the
+  message in `data`, and whose messages "will be queued up until a handler is registered".
+- *A typed protocol, checked on both sides* (`daemon-host/protocol.ts`). Main sends `start`
+  (`claudeDir`, `port`, `token` and the auto-accept set), `refresh` and `decide` (each with an id
+  for its reply), `auto-accept` (the whole set) and `stop`. The host sends `started` (the port and
+  the probe) or `start-failed` (the reason), `update` (the daemon's `DaemonUpdate`, as it came),
+  `refreshed`, `decided`, `auto-decided` (an auto-accept outcome), `timed` (`onTimed`), `log` and
+  `stopped`. Both sides receive `unknown` and read it through a guard; the daemon's state is
+  checked in outline (the arrays and each item's ids), because the host is our own code from the
+  same build and the renderer checks every field anyway. The token goes only in `start`; neither
+  side logs a message it received, and main logs only the kind of a malformed one.
+- *A mirror in main* (`main/daemon-client.ts` `startDaemonClient`). The client keeps the last state
+  the host sent, so every handler still reads `state()` synchronously, and its `subscribe` feeds
+  `createStateRelay` unchanged (`StateSource`). `decide` became a promise; a reply that does not
+  come within `DECIDE_TIMEOUT_MS` (5 s, a bound) is a refusal, so the panel never hangs, and the
+  state that follows shows what became of the request. The ordering of the port keeps the old
+  ordering: the host posts the state a decision changed before the decision's reply.
+- *Auto-accept decides in the host.* `decisionFor` must answer synchronously inside `hold`, so main
+  sends the host the set of sessions in the mode on every change, before it allows the waiting
+  requests of a session just switched on, and with every (re)start (`createAutoAccept`
+  `onSessions`). The host decides with `autoAcceptTakes` (`createHostAutoDecider`) and reports each
+  outcome; main counts and logs it as before (`decided`). A request that arrives while a new set is
+  on its way is decided by the old set: one switched on that moment waits for the user, one
+  switched off that moment is still allowed (logged, not counted). The window lasts as long as the
+  one message takes to arrive.
+- *A lost host.* When the host ends without a stop, main marks the daemon down, drops the pending
+  requests from the mirror (their hook connections died with the host), refuses the decisions that
+  waited for a reply, and pushes `daemon:connection` `false`; the overlay shows its disconnected
+  state ("kapcsolat megszakadt, újracsatlakozás…" in the status bar) and keeps the session list.
+  After `HOST_RESTART_DELAY_MS` (1 s) it starts a new host with the same token and port, at most
+  `HOST_RESTART_LIMIT` (3) times within `HOST_RESTART_WINDOW_MS` (60 s); after that it stays down
+  until the app restarts, with one line in the log and nothing else (no toast, no tray change: a
+  quiet choice, since the native prompts work without the app). A restarted host counts as up after
+  its first scan, and then `daemon:connection` `true` reconnects an open overlay without a reopen.
+  While the daemon is down the `daemon:state` request rejects, so a page loaded then waits for the
+  daemon instead of showing the stale list as live. The renderer's `connected` follows only the
+  connection push once a state came (`useDaemonState`).
+- *What Claude Code shows for a request the lost host held.* Its hook connection drops. Measured in
+  the spike (§10, "Measured after the spec was approved", 1; Claude Code of 2026-10-08): a hook
+  server that stops while holding leaves the native prompt, and "Yes" runs the tool, so the failed
+  hook counts as "no decision". The same holds for a hook sent while no host listens (connection
+  refused, §8). Not measured again with the host itself.
+- *Start and quit.* A failed first start (the port taken, for example) still ends in the startup
+  error dialog: `startDaemonClient` rejects with the host's reason. The quit sequence stops the
+  host (`stop`, which releases every held request), waits up to `STOP_TIMEOUT_MS`, and ends the host
+  (`kill`) if it did not stop in time; a host lost while quitting is not restarted.
+- *Logs and `[perf]`.* The host sends its `console` lines over the port (`forwardConsole`) and main
+  writes them to its log with the `[host]` prefix. The daemon's `scan` and `broadcast` timings come
+  over too, so the `[perf]` line still counts them; its `cpu`, `core` and `loop` are the main
+  process's only, so the daemon's CPU is no longer in them.
+- *The build.* The host is a second input of the main build (`electron.vite.config.ts`
+  `MAIN_INPUT`, `out/main/daemon-host.js`), bundled like main, with the shared code in a chunk under
+  `out/main/chunks/`. It imports nothing from `electron`. electron-builder packages `out/**`.
+- *Unmeasured until the owner's live run:* that Electron's utility process loads the ES module
+  bundle, also from inside `app.asar`, and loads koffi there (the built bundle was run under plain
+  Node 26 with a fake `parentPort`: it started the daemon with the native probe and answered the
+  protocol); whether the host dies with the main process when main crashes; the restart in the
+  running app; and how long a hook waits for the new host (about the delay plus a start).
 
 **An outdated install.** At start-up and after every install or uninstall the main process
 compares the hooks in `settings.json` with `HOOK_CONTRACT` (`claude-integration.ts`
@@ -943,7 +1019,8 @@ mode in which the app allows the session's requests by itself. The decisions:
   emits once, as resolved by the app, so the session store treats the late `permission_prompt`
   Notification as after any app decision (`LATE_PROMPT_WINDOW_MS`). Deciding in the tray tick
   instead would have let the overlay see the request for up to a second and needed an ordering
-  between the decision and the notifier.
+  between the decision and the notifier. (Since changed: the decider runs in the daemon host with
+  the set main sends it, and main keeps the counts, issue #15, "The daemon host".)
 - *Switch-on allows what waits.* Turning the mode on allows the session's waiting requests that the
   mode takes (the owner's choice), through the daemon's `decide`, which checks each again.
 - *Memory only.* The set of sessions in the mode lives in the main process (`main/auto-accept.ts`)
@@ -1103,7 +1180,9 @@ collector's included.
   until issue #14 the send over the hub), counted also when the state is the same as the last one
   and not sent, with the average length of the serialised state in UTF-16 code units (`/<chars>ch`); `tray`, the tray tick (`index.ts` `syncTray`) without its notifier part;
   `notifier`, that part (`notifier.observe` and the toasts it shows); `seen`, the seen watch's poll
-  (`watchSeen`). The daemon reports its two through `startDaemon`'s `onTimed` option.
+  (`watchSeen`). The daemon reports its two through `startDaemon`'s `onTimed` option. (Since
+  issue #15 the daemon runs in its host process, which sends these two over: `cpu`, `core` and
+  `loop` are the main process's only, so they no longer include the scan's CPU, "The daemon host".)
 
 The timing adds two `performance.now()` calls and a few additions per run.
 
@@ -1115,7 +1194,9 @@ The guiding principle: **an error of the app must never block a session.**
   unchanged. **Measured** (§10): it works exactly as without the hook.
 - An Electron restart or crash with suspended decisions → the connections die → **measured:** the
   native prompt stays and can be answered, and Claude Code does not take it as a deny. So an error
-  of the app never denies a command.
+  of the app never denies a command. The loss of the daemon host alone drops the connections the
+  same way (not measured with the host itself); main restarts it a limited number of times (§7,
+  "The daemon host").
 - **The app may not decide blindly on a question or a plan**: for `AskUserQuestion` it gives
   `allow` only with the options the user chose, and for `ExitPlanMode` it never gives `allow`. A
   wrong classification thus means at most a needless row, not a question let through without an

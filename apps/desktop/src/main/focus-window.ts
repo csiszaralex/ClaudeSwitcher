@@ -186,8 +186,8 @@ function delay(ms: number): Promise<void> {
  * - Only a minimised window is restored (`IsIconic`). `SW_RESTORE` would also return a maximised
  *   window to its normal size, so every jump would shrink the user's maximised VSCode.
  * - `ShowWindowAsync`, not `ShowWindow`: `ShowWindow` is synchronous on another process's window,
- *   and with a frozen VSCode it would block the main thread, and with it the daemon and every
- *   session hook.
+ *   and with a frozen VSCode it would block the main thread, and with it the tray, the hotkey and
+ *   the overlay (the daemon and the session hooks run in the daemon host, `daemon-host/index.ts`).
  * - The return value of `SetForegroundWindow` is not reliable: under the Windows foreground lock it
  *   can report "success" while it only flashes the taskbar button. Believing it would mean the
  *   `code` CLI fallback never runs. So it checks what actually came to the foreground. Since the
