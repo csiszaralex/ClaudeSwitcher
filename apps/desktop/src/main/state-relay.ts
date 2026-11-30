@@ -3,8 +3,9 @@ import { OVERLAY_CHANNELS } from '../shared/overlay-channels.js'
 
 /**
  * Where the main process gets the daemon's state for the overlay: the current state and every
- * update. Today the daemon runs in this process, and `startDaemon`'s `Daemon` is the source as it
- * is; moving the daemon into a process of its own changes only what implements this.
+ * update. The daemon runs in its host process, and main's client of it (`daemon-client.ts`
+ * `DaemonClient`, which mirrors the host's state) is the source; before issue #15 it was the
+ * in-process `Daemon`, and the move changed only what implements this.
  */
 export interface StateSource {
   /** The daemon's current state. */

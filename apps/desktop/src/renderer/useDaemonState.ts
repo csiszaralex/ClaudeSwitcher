@@ -5,7 +5,8 @@ import { readTickAt, sanitizeState } from './state-message.js'
 export interface OverlayState extends DaemonState {
   /**
    * False until the daemon's state has arrived from the main process (while the first request is
-   * retried, too): the list is not the daemon's then.
+   * retried, too), and while the main process says the daemon is down (`daemonConnection`, its host
+   * process was lost) until it says it is back: the list is not the daemon's live one then.
    */
   connected: boolean
   /**
@@ -34,12 +35,14 @@ export function retryDelayMs(attempt: number): number {
 /**
  * The daemon's state from the main process: requested once when the page loads
  * (`OVERLAY_CHANNELS.state`), then every change as the main process pushes it (`stateChanged`),
- * and the heartbeat (`stateTick`). Every state goes through `sanitizeState`, every heartbeat
- * through `readTickAt`: anything can come over the IPC.
+ * the heartbeat (`stateTick`) and the daemon going down and back (`daemonConnection`). Every state
+ * goes through `sanitizeState`, every heartbeat through `readTickAt`, and only a boolean counts as
+ * a connection change: anything can come over the IPC.
  */
 export function useDaemonState(): OverlayState {
   const [state, setState] = useState<DaemonState>({ sessions: [], decisions: [] })
-  const [connected, setConnected] = useState(false)
+  const [received, setReceived] = useState(false)
+  const [down, setDown] = useState(false)
   const [checkedAt, setCheckedAt] = useState<number | undefined>()
   const [stateVersion, setStateVersion] = useState(0)
 
@@ -55,7 +58,7 @@ export function useDaemonState(): OverlayState {
     const apply = (next: DaemonState): void => {
       setState(next)
       setStateVersion((version) => version + 1)
-      setConnected(true)
+      setReceived(true)
     }
     // The latest signal wins: the heartbeat sent before a `shown` may be older than a state pushed
     // while the overlay was hidden.
@@ -79,6 +82,12 @@ export function useDaemonState(): OverlayState {
       if (closed) return
       const at = readTickAt(raw)
       if (at !== undefined) alive(at)
+    })
+    // Only the main process's word starts or ends a loss of the connection: a state pushed while the
+    // daemon is down (its lost requests taken off the list) does not make it connected.
+    const stopConnection = api.onDaemonConnection((raw) => {
+      if (closed || typeof raw !== 'boolean') return
+      setDown(!raw)
     })
 
     // A failed request (or a reply of the wrong shape) is retried, or the overlay would show no
@@ -110,8 +119,9 @@ export function useDaemonState(): OverlayState {
       if (retry !== undefined) clearTimeout(retry)
       stopState()
       stopTick()
+      stopConnection()
     }
   }, [])
 
-  return { ...state, connected, checkedAt, stateVersion }
+  return { ...state, connected: received && !down, checkedAt, stateVersion }
 }

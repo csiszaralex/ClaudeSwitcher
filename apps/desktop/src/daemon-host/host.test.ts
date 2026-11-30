@@ -1,0 +1,260 @@
+import type { DaemonOptions, DaemonUpdate, PendingDecisionView } from '@claudeswitcher/daemon'
+import { fakeProbe } from '@claudeswitcher/core/testing'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { forwardConsole, runDaemonHost, type HostDaemon } from './host.js'
+import { HOST_REFUSAL, type HostToMain } from './protocol.js'
+
+// Invented values.
+const TOKEN = 'invented-token-0000'
+const ALPHA = '6f1c2a3e-0000-4000-8000-0000000000a1'
+const BETA = '6f1c2a3e-0000-4000-8000-0000000000a2'
+const START = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [ALPHA] }
+
+/** A held, readable command request of the session, as the broker hands it to the decider. */
+function request(id: string, sessionId: string): PendingDecisionView {
+  return {
+    id,
+    sessionId,
+    toolName: 'Bash',
+    kind: 'tool',
+    readable: true,
+    released: false,
+    toolInput: { command: 'pnpm test' },
+    createdAt: 0,
+  } as unknown as PendingDecisionView
+}
+
+/** Lets the host's promise chains run. */
+async function settle(): Promise<void> {
+  for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setImmediate(resolve))
+}
+
+/**
+ * The host against a fake parent port and a fake daemon. `send` is a message from main, `posted`
+ * every message the host sent; `options` the options the host started the daemon with.
+ */
+function harness(opts: { startFails?: string; startGate?: Promise<void> } = {}) {
+  const posted: HostToMain[] = []
+  let listener: (raw: unknown) => void = () => undefined
+  const listeners = new Set<(update: DaemonUpdate) => void>()
+  const exits: number[] = []
+  let options: DaemonOptions | undefined
+  const daemon = {
+    port: 47821,
+    subscribe: vi.fn((l: (update: DaemonUpdate) => void) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    }),
+    refresh: vi.fn(() => Promise.resolve()),
+    decide: vi.fn(() => ({ ok: true as const })),
+    stop: vi.fn(() => Promise.resolve()),
+  } satisfies HostDaemon
+  const startDaemon = vi.fn(async (given: DaemonOptions): Promise<HostDaemon> => {
+    options = given
+    await opts.startGate
+    if (opts.startFails !== undefined) throw new Error(opts.startFails)
+    return daemon
+  })
+  runDaemonHost({
+    port: {
+      onMessage: (l) => {
+        listener = l
+      },
+      post: (message) => posted.push(message),
+    },
+    startDaemon,
+    createProbe: () => ({ probe: fakeProbe(), kind: 'native' }),
+    exit: (code) => exits.push(code),
+  })
+  return {
+    posted,
+    daemon,
+    startDaemon,
+    exits,
+    options: () => options!,
+    send: (raw: unknown) => {
+      listener(raw)
+    },
+    emit: (update: DaemonUpdate) => {
+      for (const l of listeners) l(update)
+    },
+  }
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('runDaemonHost: the start', () => {
+  it('starts the daemon with the given directory, port, token and the probe, and reports the port and the probe', async () => {
+    const h = harness()
+    h.send(START)
+    await settle()
+    expect(h.startDaemon).toHaveBeenCalledTimes(1)
+    expect(h.options()).toMatchObject({ claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN })
+    expect(h.options().probe).toBeDefined()
+    expect(h.posted).toEqual([{ kind: 'started', port: 47821, probe: 'native' }])
+  })
+
+  it('reports a failed start with its reason', async () => {
+    const h = harness({ startFails: 'listen EADDRINUSE: address already in use 127.0.0.1:47821' })
+    h.send(START)
+    await settle()
+    expect(h.posted).toEqual([{ kind: 'start-failed', reason: 'listen EADDRINUSE: address already in use 127.0.0.1:47821' }])
+  })
+
+  it('ignores a second start', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const h = harness()
+    h.send(START)
+    h.send(START)
+    await settle()
+    expect(h.startDaemon).toHaveBeenCalledTimes(1)
+    expect(warned).toHaveBeenCalledWith('[daemon-host] a second start was ignored')
+  })
+
+  it('logs a malformed message by its kind only, never the token', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const h = harness()
+    h.send({ kind: 'start', token: TOKEN })
+    await settle()
+    expect(h.startDaemon).not.toHaveBeenCalled()
+    expect(errors).toHaveBeenCalledWith("[daemon-host] ignored a malformed 'start'")
+    for (const call of errors.mock.calls) expect(JSON.stringify(call)).not.toContain(TOKEN)
+  })
+})
+
+describe('runDaemonHost: forwarding', () => {
+  it('forwards every update and every timing of the daemon', async () => {
+    const h = harness()
+    h.send(START)
+    await settle()
+    h.posted.length = 0
+    const state = { sessions: [], decisions: [] }
+    h.emit({ kind: 'state', state })
+    h.emit({ kind: 'tick', at: 1_700_000_000_000 })
+    h.options().onTimed?.('scan', 12.5)
+    h.options().onTimed?.('broadcast', 0.4, 251)
+    expect(h.posted).toEqual([
+      { kind: 'update', update: { kind: 'state', state } },
+      { kind: 'update', update: { kind: 'tick', at: 1_700_000_000_000 } },
+      { kind: 'timed', job: 'scan', ms: 12.5 },
+      { kind: 'timed', job: 'broadcast', ms: 0.4, chars: 251 },
+    ])
+  })
+
+  it('answers a refresh after the scan, with its id', async () => {
+    const h = harness()
+    h.send(START)
+    await settle()
+    h.send({ kind: 'refresh', id: 7 })
+    await settle()
+    expect(h.daemon.refresh).toHaveBeenCalledTimes(1)
+    expect(h.posted.at(-1)).toEqual({ kind: 'refreshed', id: 7 })
+  })
+
+  it('answers a decision with the daemon\'s result and the id, and refuses one before the start', async () => {
+    const h = harness()
+    h.send({ kind: 'decide', id: 1, requestId: 'r1', decision: { type: 'allow' } })
+    expect(h.posted).toEqual([{ kind: 'decided', id: 1, result: { ok: false, reason: HOST_REFUSAL.notRunning } }])
+    h.send(START)
+    await settle()
+    h.send({ kind: 'decide', id: 2, requestId: 'r1', decision: { type: 'deny' } })
+    expect(h.daemon.decide).toHaveBeenCalledWith('r1', { type: 'deny' })
+    expect(h.posted.at(-1)).toEqual({ kind: 'decided', id: 2, result: { ok: true } })
+  })
+})
+
+describe('runDaemonHost: the auto-accept set', () => {
+  it('decides with the set of the start, then with every set main sends, and reports each outcome', async () => {
+    const h = harness()
+    h.send(START)
+    await settle()
+    const decider = h.options().autoDecider!
+    expect(decider.decisionFor(request('r1', ALPHA))).toEqual({ type: 'allow' })
+    expect(decider.decisionFor(request('r2', BETA))).toBeUndefined()
+
+    h.send({ kind: 'auto-accept', sessions: [BETA] })
+    expect(decider.decisionFor(request('r3', ALPHA))).toBeUndefined()
+    expect(decider.decisionFor(request('r4', BETA))).toEqual({ type: 'allow' })
+
+    h.posted.length = 0
+    decider.decided(request('r4', BETA), { ok: true })
+    decider.decided(request('r5', BETA), { ok: false, reason: 'closed' })
+    expect(h.posted).toEqual([
+      { kind: 'auto-decided', sessionId: BETA, toolName: 'Bash', result: { ok: true } },
+      { kind: 'auto-decided', sessionId: BETA, toolName: 'Bash', result: { ok: false, reason: 'closed' } },
+    ])
+  })
+
+  it('takes only what the mode takes (`autoAcceptTakes`): never a request that turns off the sandbox', async () => {
+    const h = harness()
+    h.send(START)
+    await settle()
+    const sandboxOff = { ...request('r1', ALPHA), toolInput: { command: 'ls', dangerouslyDisableSandbox: true } }
+    expect(h.options().autoDecider!.decisionFor(sandboxOff)).toBeUndefined()
+  })
+})
+
+describe('runDaemonHost: the stop', () => {
+  it('stops the daemon, answers stopped and exits with 0', async () => {
+    const h = harness()
+    h.send(START)
+    await settle()
+    h.send({ kind: 'stop' })
+    await settle()
+    expect(h.daemon.stop).toHaveBeenCalledTimes(1)
+    expect(h.posted.at(-1)).toEqual({ kind: 'stopped' })
+    expect(h.exits).toEqual([0])
+  })
+
+  it('waits for a start still running, then stops that daemon; decisions are refused meanwhile', async () => {
+    let open: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    const h = harness({ startGate: gate })
+    h.send(START)
+    h.send({ kind: 'stop' })
+    await settle()
+    expect(h.exits).toEqual([])
+    h.send({ kind: 'decide', id: 1, requestId: 'r1', decision: { type: 'allow' } })
+    expect(h.posted.at(-1)).toEqual({ kind: 'decided', id: 1, result: { ok: false, reason: HOST_REFUSAL.notRunning } })
+    open()
+    await settle()
+    expect(h.daemon.stop).toHaveBeenCalledTimes(1)
+    expect(h.exits).toEqual([0])
+  })
+
+  it('still answers stopped and exits when the daemon stop fails', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const h = harness()
+    h.daemon.stop.mockImplementation(() => Promise.reject(new Error('close failed')))
+    h.send(START)
+    await settle()
+    h.send({ kind: 'stop' })
+    await settle()
+    expect(h.posted.at(-1)).toEqual({ kind: 'stopped' })
+    expect(h.exits).toEqual([0])
+    expect(errors).toHaveBeenCalledWith('[daemon-host] the daemon stop failed', expect.any(Error))
+  })
+})
+
+describe('forwardConsole', () => {
+  it('posts every console line formatted, an Error with its stack, instead of printing it', () => {
+    const posted: HostToMain[] = []
+    const printed = vi.fn()
+    const target = { log: printed, warn: printed, error: printed }
+    forwardConsole(target, (message) => posted.push(message))
+    target.log('[daemon] scan', 3, { a: 1 })
+    target.warn('careful')
+    target.error('[daemon] refresh failed', new Error('invented failure'))
+    expect(printed).not.toHaveBeenCalled()
+    expect(posted[0]).toEqual({ kind: 'log', level: 'log', text: '[daemon] scan 3 { a: 1 }' })
+    expect(posted[1]).toEqual({ kind: 'log', level: 'warn', text: 'careful' })
+    const error = posted[2]
+    expect(error?.kind === 'log' && error.level).toBe('error')
+    expect(error?.kind === 'log' && error.text).toContain('Error: invented failure')
+    expect(error?.kind === 'log' && error.text).toContain('host.test.ts')
+  })
+})

@@ -1,0 +1,193 @@
+import { isRecord, parseUserDecision, type UserDecision } from '@claudeswitcher/core'
+import type { DaemonJob, DaemonState, DaemonUpdate } from '@claudeswitcher/daemon'
+import type { DecideOutcome } from '../shared/overlay-channels.js'
+
+/**
+ * The messages between the main process and the daemon host (`daemon-host/index.ts`, an Electron
+ * `utilityProcess`), the one home of their shapes. Both sides receive `unknown` (the structured
+ * clone of `postMessage`) and read it only through the guards below, which return `undefined` for
+ * anything malformed. The host is our own code from the same build, so the guards catch a protocol
+ * mismatch or a bug, not a hostile peer: the daemon's state is checked in its outline (the arrays
+ * and each item's ids), and the renderer still checks every field of it (`sanitizeState`).
+ *
+ * The token travels only in `start`. No log line on either side carries it: the host never logs a
+ * message it received, and main logs only the kind of a malformed one (`describeMessage`).
+ */
+
+/** Main to host: run the daemon on `port` with `token` over `claudeDir`, with these sessions in the auto-accept mode. */
+export interface StartMessage {
+  kind: 'start'
+  claudeDir: string
+  port: number
+  token: string
+  autoAccept: string[]
+}
+
+/** Main to host. `id` correlates the reply (`RefreshedMessage`, `DecidedMessage`). */
+export type MainToHost =
+  | StartMessage
+  /** Run one scan now (`Daemon.refresh`); answered with `refreshed` once it ended. */
+  | { kind: 'refresh'; id: number }
+  /** The user's decision on a pending request (`Daemon.decide`); answered with `decided`. */
+  | { kind: 'decide'; id: number; requestId: string; decision: UserDecision }
+  /** The sessions in the auto-accept mode now, the whole set (main `auto-accept.ts`). */
+  | { kind: 'auto-accept'; sessions: string[] }
+  /** Stop the daemon (`Daemon.stop`, which releases every held request), answer `stopped`, and exit. */
+  | { kind: 'stop' }
+
+/** The levels of a forwarded `console` line, the ones main's file log wraps (`log-file.ts`). */
+export type LogLevel = 'log' | 'warn' | 'error'
+
+/** Host to main. */
+export type HostToMain =
+  /** The daemon listens on `port`; `probe` says which process probe it got. */
+  | { kind: 'started'; port: number; probe: ProbeKind }
+  /** `startDaemon` rejected (the port taken, for example); the host stays until main kills it. */
+  | { kind: 'start-failed'; reason: string }
+  /** One update of the daemon's `subscribe`, as it came. */
+  | { kind: 'update'; update: DaemonUpdate }
+  | { kind: 'refreshed'; id: number }
+  | { kind: 'decided'; id: number; result: DecideOutcome }
+  /** The outcome of a decision the host's auto-accept decider gave (`AutoDecider.decided`). */
+  | { kind: 'auto-decided'; sessionId: string; toolName: string; result: DecideOutcome }
+  /** One run of a periodic job of the daemon (`DaemonOptions.onTimed`), for main's `[perf]` line. */
+  | { kind: 'timed'; job: DaemonJob; ms: number; chars?: number }
+  /** One `console` line of the host, formatted there (`util.formatWithOptions`), for main's log. */
+  | { kind: 'log'; level: LogLevel; text: string }
+  | { kind: 'stopped' }
+
+/** Which process probe the host runs: the koffi one, or the PowerShell fallback when koffi did not load. */
+export type ProbeKind = 'native' | 'powershell'
+
+/**
+ * The reasons of a decision refused because of the host itself, not the request (GUI texts: the
+ * decision panel shows them as the broker's own refusals). `notRunning`: the daemon is not running
+ * (not started yet, down, or stopping); `noReply`: the host did not answer in time
+ * (`main/daemon-client.ts` `DECIDE_TIMEOUT_MS`); `exited`: the host ended before it answered.
+ */
+export const HOST_REFUSAL = {
+  notRunning: 'A daemon most nem fut.',
+  noReply: 'A daemon nem válaszolt időben.',
+  exited: 'A daemon leállt, mielőtt válaszolt volna.',
+} as const
+
+/** Every `DaemonJob`, so a timing can be checked at run time; a job added to the type fails the type check here. */
+const DAEMON_JOBS: Record<DaemonJob, true> = { scan: true, broadcast: true }
+
+const LOG_LEVELS: Record<LogLevel, true> = { log: true, warn: true, error: true }
+
+const isString = (value: unknown): value is string => typeof value === 'string'
+const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const isId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value)
+const isPort = (value: unknown): value is number => isId(value) && value >= 0 && value <= 65_535
+const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every(isString)
+const isDaemonJob = (value: unknown): value is DaemonJob => isString(value) && Object.hasOwn(DAEMON_JOBS, value)
+const isLogLevel = (value: unknown): value is LogLevel => isString(value) && Object.hasOwn(LOG_LEVELS, value)
+
+/** A `DecideResult`: `{ ok: true }` or `{ ok: false, reason }`, nothing else. */
+export function readDecideResult(raw: unknown): DecideOutcome | undefined {
+  if (!isRecord(raw)) return undefined
+  if (raw['ok'] === true) return { ok: true }
+  if (raw['ok'] === false && isString(raw['reason'])) return { ok: false, reason: raw['reason'] }
+  return undefined
+}
+
+/**
+ * The daemon's state in outline: two arrays, every session with a string `sessionId`, every pending
+ * request with a string `id` and `sessionId`. The fields inside are the daemon's own (see the module
+ * comment), so the value is passed on as it came.
+ */
+function readState(raw: unknown): DaemonState | undefined {
+  if (!isRecord(raw)) return undefined
+  const { sessions, decisions } = raw
+  if (!Array.isArray(sessions) || !Array.isArray(decisions)) return undefined
+  if (!sessions.every((s) => isRecord(s) && isString(s['sessionId']))) return undefined
+  if (!decisions.every((d) => isRecord(d) && isString(d['id']) && isString(d['sessionId']))) return undefined
+  return raw as unknown as DaemonState
+}
+
+function readUpdate(raw: unknown): DaemonUpdate | undefined {
+  if (!isRecord(raw)) return undefined
+  if (raw['kind'] === 'tick') return isFiniteNumber(raw['at']) ? { kind: 'tick', at: raw['at'] } : undefined
+  if (raw['kind'] !== 'state') return undefined
+  const state = readState(raw['state'])
+  return state === undefined ? undefined : { kind: 'state', state }
+}
+
+/** A message the host may receive, or `undefined` for anything else. */
+export function readMainToHost(raw: unknown): MainToHost | undefined {
+  if (!isRecord(raw)) return undefined
+  switch (raw['kind']) {
+    case 'start': {
+      const { claudeDir, port, token, autoAccept } = raw
+      if (!isString(claudeDir) || !isPort(port) || !isString(token) || !isStringArray(autoAccept)) return undefined
+      return { kind: 'start', claudeDir, port, token, autoAccept: [...autoAccept] }
+    }
+    case 'refresh':
+      return isId(raw['id']) ? { kind: 'refresh', id: raw['id'] } : undefined
+    case 'decide': {
+      const { id, requestId } = raw
+      const decision = parseUserDecision(raw['decision'])
+      if (!isId(id) || !isString(requestId) || decision === undefined) return undefined
+      return { kind: 'decide', id, requestId, decision }
+    }
+    case 'auto-accept':
+      return isStringArray(raw['sessions']) ? { kind: 'auto-accept', sessions: [...raw['sessions']] } : undefined
+    case 'stop':
+      return { kind: 'stop' }
+    default:
+      return undefined
+  }
+}
+
+/** A message main may receive from the host, or `undefined` for anything else. */
+export function readHostToMain(raw: unknown): HostToMain | undefined {
+  if (!isRecord(raw)) return undefined
+  switch (raw['kind']) {
+    case 'started': {
+      const { port, probe } = raw
+      if (!isPort(port) || (probe !== 'native' && probe !== 'powershell')) return undefined
+      return { kind: 'started', port, probe }
+    }
+    case 'start-failed':
+      return isString(raw['reason']) ? { kind: 'start-failed', reason: raw['reason'] } : undefined
+    case 'update': {
+      const update = readUpdate(raw['update'])
+      return update === undefined ? undefined : { kind: 'update', update }
+    }
+    case 'refreshed':
+      return isId(raw['id']) ? { kind: 'refreshed', id: raw['id'] } : undefined
+    case 'decided': {
+      const result = readDecideResult(raw['result'])
+      return isId(raw['id']) && result !== undefined ? { kind: 'decided', id: raw['id'], result } : undefined
+    }
+    case 'auto-decided': {
+      const { sessionId, toolName } = raw
+      const result = readDecideResult(raw['result'])
+      if (!isString(sessionId) || !isString(toolName) || result === undefined) return undefined
+      return { kind: 'auto-decided', sessionId, toolName, result }
+    }
+    case 'timed': {
+      const { job, ms, chars } = raw
+      if (!isDaemonJob(job) || !isFiniteNumber(ms)) return undefined
+      if (chars === undefined) return { kind: 'timed', job, ms }
+      return isFiniteNumber(chars) ? { kind: 'timed', job, ms, chars } : undefined
+    }
+    case 'log': {
+      const { level, text } = raw
+      return isLogLevel(level) && isString(text) ? { kind: 'log', level, text } : undefined
+    }
+    case 'stopped':
+      return { kind: 'stopped' }
+    default:
+      return undefined
+  }
+}
+
+/**
+ * What main logs about a message it could not read: its `kind` if it has a string one, never the
+ * rest (a `start` echoed back would carry the token).
+ */
+export function describeMessage(raw: unknown): string {
+  return isRecord(raw) && isString(raw['kind']) ? `a malformed '${raw['kind']}'` : 'a message without a kind'
+}

@@ -6,7 +6,7 @@ const TEST_FILES = ['**/*.test.ts', '**/*.test.tsx']
 const SYNC_SPAWN_NAMES = ['execSync', 'execFileSync', 'spawnSync']
 const SYNC_SPAWN_PATTERN = `/^(${SYNC_SPAWN_NAMES.join('|')})$/`
 const SYNC_SPAWN_MESSAGE =
-  'A synchronous child process blocks the Electron main thread, and with it the daemon and every session hook. Use the asynchronous variant (execFile, spawn).'
+  'A synchronous child process blocks the thread it runs on: in the daemon host every session hook, in the Electron main process the tray, the hotkey and the overlay. Use the asynchronous variant (execFile, spawn).'
 
 export default defineConfig(
   { ignores: ['**/dist/**', '**/out/**', '**/node_modules/**', 'spikes/**'] },
@@ -58,9 +58,10 @@ export default defineConfig(
     },
   },
   {
-    // A synchronous child process stops the Electron main thread, and with it the daemon and every
-    // session hook: this caused the freeze (see `createSnapshotProbe` in the core's `liveness.ts`).
-    // Allowed in tests.
+    // A synchronous child process stops the thread it runs on. When the daemon still ran in the
+    // Electron main process, that stopped every session hook: this caused the freeze (see
+    // `createSnapshotProbe` in the core's `liveness.ts`). Now it would stop the daemon host (the
+    // hooks) or the main process (the UI). Allowed in tests.
     // The core ESLint `no-restricted-imports` rule is a separate rule from the typescript-eslint
     // variant above, so the renderer block does not override it.
     files: ['packages/*/src/**/*.{ts,tsx}', 'apps/desktop/src/**/*.{ts,tsx}'],

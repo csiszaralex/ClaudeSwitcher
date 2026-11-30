@@ -21,6 +21,11 @@ export interface ClaudeSwitcherApi {
    */
   onStateTick: (callback: (raw: unknown) => void) => () => void
   /**
+   * Subscribes to the main process's push of the daemon going down (`false`) or coming back
+   * (`true`); the renderer reads only a boolean. The returned function unsubscribes.
+   */
+  onDaemonConnection: (callback: (raw: unknown) => void) => () => void
+  /**
    * The finishes the user has seen (`seenFinishesReply`); the renderer reads them with
    * `readSeenFinishes`.
    */

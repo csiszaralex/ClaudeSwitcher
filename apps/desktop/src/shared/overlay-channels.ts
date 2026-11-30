@@ -26,6 +26,13 @@ export const OVERLAY_CHANNELS = {
    */
   stateTick: 'daemon:state-tick',
   /**
+   * Pushed by the main process whenever the daemon goes down (`false`: its host process was lost)
+   * or comes back (`true`: a restarted host scanned once), `main/daemon-client.ts` `onConnection`.
+   * The renderer reads it with a check (only a boolean counts). While the daemon is down, `state`
+   * rejects, so a page loaded then stays disconnected until a state arrives.
+   */
+  daemonConnection: 'daemon:connection',
+  /**
    * The finishes the user has seen (main `index.ts` `finishesSeen`), as `seenFinishesReply` gives
    * them; the renderer reads them with a check (`readSeenFinishes`).
    */

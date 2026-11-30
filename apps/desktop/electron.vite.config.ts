@@ -78,9 +78,24 @@ const RENDERER_INPUT = {
   setup: path.join(RENDERER_ROOT, 'setup.html'),
 }
 
+/**
+ * The main build's two entries: the main process (`out/main/index.js`) and the daemon host, the
+ * Electron `utilityProcess` that runs the daemon (`out/main/daemon-host.js`, which
+ * `main/index.ts` `DAEMON_HOST_ENTRY` forks). Both are bundled the same way (the workspace packages
+ * inside, `koffi` external); code both import goes into a shared chunk under `out/main/chunks/`.
+ * Named by hand because electron-vite's default main entry is the single `src/main/index.ts`.
+ */
+const MAIN_INPUT = {
+  index: 'src/main/index.ts',
+  'daemon-host': 'src/daemon-host/index.ts',
+}
+
 export default defineConfig({
   main: {
-    build: { externalizeDeps: { exclude: BUNDLED_WORKSPACE_PACKAGES } },
+    build: {
+      externalizeDeps: { exclude: BUNDLED_WORKSPACE_PACKAGES },
+      rolldownOptions: { input: MAIN_INPUT },
+    },
   },
   // The preload stays CommonJS: a sandboxed preload cannot be an ES module (Electron
   // `docs/tutorial/esm.md`). Because of `"type": "module"` electron-vite would emit ESM, so the format
