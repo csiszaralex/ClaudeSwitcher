@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { useBuiltInLanguage } from '../main/language-testing.js'
 import { nextWeeklyReset, parseUntil, UNTIL_TEXT, untilClock, untilPresets, type UntilParse } from './until-time.js'
 
 /**
@@ -10,6 +11,7 @@ const at = (month: number, day: number, hour: number, minute = 0): number => new
 /** Monday, 23 November 2026, 10:00. */
 const NOW = at(11, 23, 10)
 const MINUTE = 60_000
+const HOUR = 60 * MINUTE
 
 const time = (until: number): UntilParse => ({ kind: 'time', until })
 const UNKNOWN: UntilParse = { kind: 'unknown' }
@@ -199,6 +201,19 @@ describe('untilClock', () => {
     expect(untilClock(at(11, 30, 8), NOW)).toBe('2026. 11. 30. 08:00')
     expect(untilClock(at(11, 21, 8), NOW)).toBe('2026. 11. 21. 08:00')
     expect(UNTIL_TEXT.preview(at(11, 26, 8), NOW)).toBe('csütörtök 08:00-ig')
+  })
+
+  it('reads in English, the date in its own order, the presets with their times kept', () => {
+    useBuiltInLanguage('en')
+    expect(untilClock(at(11, 23, 18, 30), NOW)).toBe('today 18:30')
+    expect(untilClock(at(11, 25, 8), NOW)).toBe('Wednesday 08:00')
+    expect(untilClock(at(11, 30, 8), NOW)).toBe('2026-11-30 08:00')
+    expect(UNTIL_TEXT.preview(at(11, 24, 8), NOW)).toBe('until tomorrow 08:00')
+    expect(untilPresets(NOW, undefined, undefined)).toEqual([
+      { label: '1 hour', until: NOW + HOUR },
+      { label: 'tomorrow morning', until: at(11, 24, 8) },
+      { label: 'Monday morning', until: at(11, 30, 8) },
+    ])
   })
 
   it('counts the days by the calendar across a change of the clocks', () => {

@@ -1,5 +1,6 @@
 import type { SessionActivity, SessionStatus, SubagentView } from '@claudeswitcher/core'
 import { isCommandTool } from '@claudeswitcher/core/browser'
+import { t } from '../shared/i18n.js'
 import { clip } from '../shared/row-text.js'
 import { sessionUsageLimit, usageLimitRowText } from './usage-limit.js'
 
@@ -13,7 +14,7 @@ export function formatDuration(ms: number): string {
     return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
   }
   if (minutes > 0) return `${minutes}:${String(seconds).padStart(2, '0')}`
-  return `${seconds} mp`
+  return t('time.seconds', { seconds })
 }
 
 /**
@@ -21,9 +22,9 @@ export function formatDuration(ms: number): string {
  * The same for the main session and a subagent, so the two read alike.
  */
 export function toolLabel(tool: string, detail?: string): string {
-  if (detail === undefined || detail === '') return `${tool} fut`
+  if (detail === undefined || detail === '') return t('row.toolRuns', { tool })
   // The detail of a tool that runs a command is the command itself, which reads better after a colon.
-  return isCommandTool(tool) ? `${tool}: ${detail}` : `${tool} „${detail}”`
+  return isCommandTool(tool) ? `${tool}: ${detail}` : t('row.toolDetail', { tool, detail })
 }
 
 /** A subagent's work: `<description or type> · <running tool>`, without a tool only the name. */
@@ -106,7 +107,7 @@ export function summarize(
  * names, for example `Vár: BohemApp, CRM master`.
  */
 export function waitsOnText(names: readonly string[]): string {
-  return clip(`Vár: ${names.join(', ')}`)
+  return clip(t('row.waitsOn', { names: names.join(', ') }))
 }
 
 /**

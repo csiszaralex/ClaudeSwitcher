@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionStatus as Status } from '@claudeswitcher/core'
 import { PERMISSION_RELEASE_AFTER_MS, UNREADABLE_REQUEST } from '@claudeswitcher/core/browser'
+import { useBuiltInLanguage } from '../main/language-testing.js'
 import { sessionHost } from '../shared/request-source.js'
 import type { SeenFinish } from '../shared/session-finished.js'
 import { hasRemoteControl, outsideAppMessage, releasedMessage, statusMarker, unreadableMessage } from './session-marker.js'
@@ -174,6 +175,12 @@ describe('releasedMessage', () => {
     expect(releasedMessage(true, sessionHost('sdk-cli'))).toBe('A terminálban vagy a telefonon még dönthetsz.')
     expect(releasedMessage(false, sessionHost(undefined))).toBe('A sessionben még dönthetsz.')
     expect(releasedMessage(true, sessionHost('sdk-future'))).toBe('A sessionben vagy a telefonon még dönthetsz.')
+  })
+
+  it('reads in English, the host word started in upper case', () => {
+    useBuiltInLanguage('en')
+    expect(releasedMessage(true, sessionHost('claude-vscode'))).toBe('In VS Code or on the phone you can still decide.')
+    expect(outsideAppMessage(sessionHost('cli'))).toMatch(/^In the terminal it waits for approval\. /)
   })
 
   it('has no dash inside the sentence', () => {

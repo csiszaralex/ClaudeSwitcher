@@ -1,6 +1,7 @@
 import type { DecisionKind, SessionStatus } from '@claudeswitcher/core'
 import { PERMISSION_RELEASE_AFTER_MS, UNREADABLE_REQUEST } from '@claudeswitcher/core/browser'
 import { capitalized } from '../shared/hungarian-text.js'
+import { t } from '../shared/i18n.js'
 import { sessionHost, type SessionHost } from '../shared/request-source.js'
 import type { LinkedSession } from '../shared/prompt-links.js'
 import { finishState, waitsOn, type SeenFinishes } from '../shared/session-finished.js'
@@ -29,26 +30,33 @@ export type MarkerTone =
 export interface StatusMarker {
   tone: MarkerTone
   glyph: string
-  /** A Hungarian tooltip: the color and the glyph do not explain themselves. */
+  /** A tooltip: the color and the glyph do not explain themselves. */
   title: string
 }
 
 // The shape differs too, not just the color: it stays readable for a color-blind eye.
-const MARKERS: Readonly<Record<MarkerTone, StatusMarker>> = {
-  waiting: { tone: 'waiting', glyph: '●', title: 'Válaszra vár' },
+const GLYPHS: Readonly<Record<MarkerTone, string>> = {
+  waiting: '●',
   // The same dot: the kind of the request is told by the color and the tooltip, not the shape.
-  choice: { tone: 'choice', glyph: '●', title: 'Választásra vár' },
-  // Its tooltip depends on Remote Control, so `statusMarker` builds it (`releasedMarker`).
-  released: { tone: 'released', glyph: '◆', title: '' },
-  working: { tone: 'working', glyph: '◐', title: 'Dolgozik' },
-  // The row's text names the sessions it waits on (`format.ts` `waitsOnText`).
-  'waits-on': { tone: 'waits-on', glyph: '◌', title: 'Végzett, de vár a sessionökre, amelyeket megkért' },
-  done: { tone: 'done', glyph: '✓', title: 'Épp végzett' },
+  choice: '●',
+  released: '◆',
+  working: '◐',
+  'waits-on': '◌',
+  done: '✓',
   // The same ✓: whether the finish was seen is told by the color and the tooltip, not the shape.
-  seen: { tone: 'seen', glyph: '✓', title: 'Végzett, már megnyitottad' },
-  // The row's text says which limit and until when (`usageLimitRowText`).
-  limit: { tone: 'limit', glyph: '◷', title: 'Használati limit miatt állt meg' },
-  idle: { tone: 'idle', glyph: '○', title: 'Tétlen' },
+  seen: '✓',
+  limit: '◷',
+  idle: '○',
+}
+
+/**
+ * The marker of a tone with its tooltip (`marker.<tone>`), in the active language. The released
+ * marker's tooltip depends on Remote Control, so `releasedMarker` builds it. The `waits-on` row's
+ * text names the sessions it waits on (`format.ts` `waitsOnText`), the `limit` row's which limit and
+ * until when (`usageLimitRowText`).
+ */
+function marker(tone: Exclude<MarkerTone, 'released'>): StatusMarker {
+  return { tone, glyph: GLYPHS[tone], title: t(`marker.${tone}`) }
 }
 
 /**
@@ -58,7 +66,7 @@ const MARKERS: Readonly<Record<MarkerTone, StatusMarker>> = {
  */
 export function releasedMessage(remoteControl: boolean, host: SessionHost): string {
   const where = capitalized(host.inside)
-  return remoteControl ? `${where} vagy a telefonon még dönthetsz.` : `${where} még dönthetsz.`
+  return remoteControl ? t('marker.releasedWherePhone', { where }) : t('marker.releasedWhere', { where })
 }
 
 /**
@@ -74,13 +82,14 @@ export function unreadableMessage(host: SessionHost): string {
  * `waitsOutsideApp`): only the session's own prompt can decide it.
  */
 export function outsideAppMessage(host: SessionHost): string {
-  return `${capitalized(host.inside)} vár jóváhagyásra. Az appból ezt nem lehet eldönteni (az app újraindult, vagy a kérés nem hozzá érkezett).`
+  return t('marker.outsideApp', { where: capitalized(host.inside) })
 }
 
 function releasedMarker(remoteControl: boolean, host: SessionHost): StatusMarker {
   return {
-    ...MARKERS.released,
-    title: `Az app elengedte (${String(PERMISSION_RELEASE_AFTER_MS / 1000)} mp). ${releasedMessage(remoteControl, host)}`,
+    tone: 'released',
+    glyph: GLYPHS.released,
+    title: t('marker.released', { seconds: PERMISSION_RELEASE_AFTER_MS / 1000, where: releasedMessage(remoteControl, host) }),
   }
 }
 
@@ -114,26 +123,26 @@ export function statusMarker(
 ): StatusMarker {
   switch (sessionState(view.status, decisions, waitsOn(view, sessions).length > 0)) {
     case 'choice':
-      return MARKERS.choice
+      return marker('choice')
     case 'yes-no':
-      return MARKERS.waiting
+      return marker('waiting')
     case 'released':
       return releasedMarker(hasRemoteControl(view), sessionHost(view.entrypoint))
     case 'working':
-      return MARKERS.working
+      return marker('working')
     case 'waits-on':
-      return MARKERS['waits-on']
+      return marker('waits-on')
     case 'rest':
       break
   }
-  if (sessionUsageLimit(view) !== undefined) return MARKERS.limit
+  if (sessionUsageLimit(view) !== undefined) return marker('limit')
   switch (finishState(view, seen, sessions)) {
     case 'unseen':
-      return MARKERS.done
+      return marker('done')
     case 'seen':
-      return MARKERS.seen
+      return marker('seen')
     case 'none':
-      return MARKERS.idle
+      return marker('idle')
   }
 }
 

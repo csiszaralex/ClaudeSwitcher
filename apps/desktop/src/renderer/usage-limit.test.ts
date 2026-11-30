@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { useBuiltInLanguage } from '../main/language-testing.js'
 import { sessionUsageLimit, usageLimitRowText, usageLimitStatusText } from './usage-limit.js'
 
 // A fixed zone, so the tests do not depend on the machine's. Every time below is invented.
@@ -56,6 +57,18 @@ describe('usageLimitRowText', () => {
       expect(usageLimitRowText({ kind, resetsAt: NOW }, NOW, ZONE)).toBe('A limit lejárt, folytathatod.')
       expect(usageLimitRowText({ kind, resetsAt: NOW - 60_000 }, NOW, ZONE)).toBe('A limit lejárt, folytathatod.')
     }
+  })
+
+  it('reads in English, the weekday from the language file', () => {
+    useBuiltInLanguage('en')
+    expect(usageLimitRowText({ kind: 'seven_day', resetsAt: at('2026-11-20T06:00:00.000Z') }, NOW, ZONE)).toBe(
+      'Reached the weekly limit, you can go on at Friday 7:00.',
+    )
+    expect(usageLimitRowText({ kind: 'five_hour', resetsAt: at('2026-11-18T21:20:00.000Z') }, NOW, ZONE)).toBe(
+      'Reached the 5-hour limit, you can go on at 22:20.',
+    )
+    const idle = { status: 'idle' as const, activity: { usageLimit: { kind: 'seven_day', resetsAt: at('2026-11-20T06:00:00.000Z') } } }
+    expect(usageLimitStatusText([idle], NOW, ZONE)).toBe('weekly limit until Friday 7:00')
   })
 
   it('formats in the zone it is given', () => {

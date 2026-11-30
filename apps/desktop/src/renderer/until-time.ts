@@ -1,34 +1,78 @@
 import type { WeeklyReset } from '../shared/excluded-sessions.js'
-import { WEEKDAY_NAMES } from '../shared/hungarian-text.js'
+import { t } from '../shared/i18n.js'
 import { foldForSearch } from './session-search.js'
 
 /**
  * The times of a timed exclusion (Shift+Delete on a row, the bar under it, `UntilBar.tsx`): the
- * Hungarian time phrases the bar's field takes (`parseUntil`, pure, no AI), the bar's presets
+ * Hungarian time phrases the bar's field takes in every GUI language (`parseUntil`, pure, no AI:
+ * what the user types is not translated), the bar's presets
  * (`untilPresets`), the next weekly reset (`nextWeeklyReset`), and how a time reads in the bar's
  * preview and in the row's tags (`untilClock`). Every time is the machine's local time, computed with
  * the `Date` setters, so a change of the clocks (DST) is the platform's.
  */
 
-/** The bar's texts. */
+/** The bar's texts, each read in the active language when it is used. */
 export const UNTIL_TEXT = {
-  oneHour: '1 óra',
-  tomorrowMorning: 'holnap reggel',
-  mondayMorning: 'hétfő reggel',
+  get oneHour(): string {
+    return t('until.preset.oneHour')
+  },
+  get tomorrowMorning(): string {
+    return t('until.preset.tomorrowMorning')
+  },
+  get mondayMorning(): string {
+    return t('until.preset.mondayMorning')
+  },
   /** The preset of the weekly reset, while `config.json` has one (`weeklyReset`). */
-  weeklyReset: 'heti limit resetig',
+  get weeklyReset(): string {
+    return t('until.preset.weeklyReset')
+  },
   /** The preset of the session's own usage limit, while its reset time is ahead. */
-  limitReset: 'limit resetig',
-  placeholder: 'Mikorig? Például: 2 óra, holnap 9, csütörtök reggel',
-  fieldLabel: 'Mikorig zárod ki a sessiont',
+  get limitReset(): string {
+    return t('until.preset.limitReset')
+  },
+  get placeholder(): string {
+    return t('until.placeholder')
+  },
+  get fieldLabel(): string {
+    return t('until.fieldLabel')
+  },
   /** The preview of a text the parser does not take: Enter does nothing then. */
-  unknown: 'Nem értem',
+  get unknown(): string {
+    return t('until.unknown')
+  },
   /** The preview of a text that names a time already gone (`ma reggel` at noon): Enter does nothing then. */
-  past: 'Ez az időpont már elmúlt',
+  get past(): string {
+    return t('until.past')
+  },
   /** The preview of a resolved time. */
-  preview: (until: number, now: number): string => `${untilClock(until, now)}-ig`,
-  keys: 'Enter: kizárás · Tab: a gombok · Esc: mégse',
-} as const
+  preview: (until: number, now: number): string => t('until.until', { when: untilClock(until, now) }),
+  get keys(): string {
+    return t('until.keys')
+  },
+}
+
+/**
+ * The weekday names the parser takes, Hungarian in every GUI language, in the order `Date.getDay`
+ * counts them (Sunday first).
+ */
+const PARSED_WEEKDAYS: readonly string[] = ['vasárnap', 'hétfő', 'kedd', 'szerda', 'csütörtök', 'péntek', 'szombat']
+
+/** The message of each weekday's name, in `Date.getDay` order (Sunday first). */
+const WEEKDAY_KEYS = [
+  'time.weekday.sunday',
+  'time.weekday.monday',
+  'time.weekday.tuesday',
+  'time.weekday.wednesday',
+  'time.weekday.thursday',
+  'time.weekday.friday',
+  'time.weekday.saturday',
+] as const
+
+/** A weekday's name in the active language, by its `Date.getDay` number; the usage limit's texts use it too. */
+export function weekdayName(day: number): string {
+  const key = WEEKDAY_KEYS[day]
+  return key === undefined ? '' : t(key)
+}
 
 /** The parts of the day and their time. */
 const PARTS: Readonly<Record<string, readonly [number, number]>> = {
@@ -46,7 +90,7 @@ const MORNING = PARTS['reggel'] ?? [8, 0]
 const RELATIVE_DAYS: Readonly<Record<string, number>> = { ma: 0, holnap: 1, holnaputan: 2 }
 
 /** The weekday names as the parser compares them (folded, `foldForSearch`), to their `Date.getDay` number. */
-const WEEKDAYS: ReadonlyMap<string, number> = new Map(WEEKDAY_NAMES.map((name, day) => [foldForSearch(name), day]))
+const WEEKDAYS: ReadonlyMap<string, number> = new Map(PARSED_WEEKDAYS.map((name, day) => [foldForSearch(name), day]))
 
 /** The units of a duration, in minutes; `nap` is a calendar day (`addDays`), not 1440 minutes. */
 const MINUTES_OF_UNIT: Readonly<Record<string, number>> = { perc: 1, ora: 60 }
@@ -175,17 +219,24 @@ export interface UntilPreset {
   until: number
 }
 
+/** The fixed presets: the phrase the parser reads for its time, and its label in the active language. */
+const FIXED_PRESETS: readonly { phrase: string; label: () => string }[] = [
+  { phrase: '1 óra', label: () => UNTIL_TEXT.oneHour },
+  { phrase: 'holnap reggel', label: () => UNTIL_TEXT.tomorrowMorning },
+  { phrase: 'hétfő reggel', label: () => UNTIL_TEXT.mondayMorning },
+]
+
 /**
- * The bar's presets at `now`, in their order: `1 óra`, `holnap reggel`, `hétfő reggel`, then
- * `heti limit resetig` while `config.json` has a weekly reset, and `limit resetig` while the
- * session's usage limit (`limitResetsAt`, renderer `usage-limit.ts` `sessionUsageLimit`) resets in
- * the future. The first one is what Enter takes on an empty field.
+ * The bar's presets at `now`, in their order: one hour (`1 óra`), tomorrow morning (`holnap
+ * reggel`), Monday morning (`hétfő reggel`), then the weekly reset while `config.json` has one, and
+ * the session's usage limit reset while it (`limitResetsAt`, renderer `usage-limit.ts`
+ * `sessionUsageLimit`) is in the future. The first one is what Enter takes on an empty field.
  */
 export function untilPresets(now: number, weeklyReset: WeeklyReset | undefined, limitResetsAt: number | undefined): UntilPreset[] {
   const presets: UntilPreset[] = []
-  for (const label of [UNTIL_TEXT.oneHour, UNTIL_TEXT.tomorrowMorning, UNTIL_TEXT.mondayMorning]) {
-    const parsed = parseUntil(label, now, undefined)
-    if (parsed.kind === 'time') presets.push({ label, until: parsed.until })
+  for (const preset of FIXED_PRESETS) {
+    const parsed = parseUntil(preset.phrase, now, undefined)
+    if (parsed.kind === 'time') presets.push({ label: preset.label(), until: parsed.until })
   }
   if (weeklyReset !== undefined) presets.push({ label: UNTIL_TEXT.weeklyReset, until: nextWeeklyReset(weeklyReset, now) })
   if (limitResetsAt !== undefined && limitResetsAt > now) presets.push({ label: UNTIL_TEXT.limitReset, until: limitResetsAt })
@@ -206,23 +257,24 @@ function twoDigits(value: number): string {
 }
 
 /**
- * How a time reads, seen from `now`, in local time: its day and its `HH:MM`. The day is `ma`,
- * `holnap` or `tegnap`; 2 to 6 days ahead its weekday name; any other day its date
- * (`2026. 12. 03.`), so a time more than six days away never reads as a weekday of this week.
+ * How a time reads, seen from `now`, in local time: its day and its `HH:MM`. The day is today,
+ * tomorrow or yesterday (`ma`, `holnap`, `tegnap`); 2 to 6 days ahead its weekday name; any other day
+ * its date (`2026. 12. 03.`, `time.date`), so a time more than six days away never reads as a
+ * weekday of this week.
  */
 export function untilClock(at: number, now: number): string {
   const date = new Date(at)
   const time = `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`
   // Rounded: a day with a change of the clocks is 23 or 25 hours long.
   const days = Math.round((midnight(at) - midnight(now)) / DAY_MS)
-  return `${dayWord(days, date)} ${time}`
+  return t('time.dayAndTime', { day: dayWord(days, date), time })
 }
 
 /** The day of `date`, `days` days from today, as `untilClock` names it. */
 function dayWord(days: number, date: Date): string {
-  if (days === 0) return 'ma'
-  if (days === 1) return 'holnap'
-  if (days === -1) return 'tegnap'
-  const weekday = days >= 2 && days <= 6 ? WEEKDAY_NAMES[date.getDay()] : undefined
-  return weekday ?? `${String(date.getFullYear())}. ${twoDigits(date.getMonth() + 1)}. ${twoDigits(date.getDate())}.`
+  if (days === 0) return t('time.today')
+  if (days === 1) return t('time.tomorrow')
+  if (days === -1) return t('time.yesterday')
+  if (days >= 2 && days <= 6) return weekdayName(date.getDay())
+  return t('time.date', { year: date.getFullYear(), month: twoDigits(date.getMonth() + 1), day: twoDigits(date.getDate()) })
 }

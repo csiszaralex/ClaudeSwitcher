@@ -1,18 +1,17 @@
 import type { SessionStatus, UsageLimit } from '@claudeswitcher/core'
 import { isRecord, USAGE_LIMIT_KIND } from '@claudeswitcher/core/browser'
-import { WEEKDAY_NAMES } from '../shared/hungarian-text.js'
+import { t } from '../shared/i18n.js'
+import { weekdayName } from './until-time.js'
 
 /**
- * The Hungarian weekday names (`shared/hungarian-text.ts` `WEEKDAY_NAMES`), keyed by the `en-US`
- * short weekday `Intl.DateTimeFormat` gives. The names come from that table, not from the `hu`
- * locale, so the text does not depend on which locale data the runtime carries.
+ * The `en-US` short weekdays `Intl.DateTimeFormat` gives, in `Date.getDay` order. The shown name is
+ * the language file's (`weekdayName`), not the locale's, so the text does not depend on which locale
+ * data the runtime carries.
  */
-const WEEKDAYS: Readonly<Record<string, string | undefined>> = Object.fromEntries(
-  ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((short, day) => [short, WEEKDAY_NAMES[day]]),
-)
+const SHORT_WEEKDAYS: readonly string[] = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 interface Clock {
-  /** `H:mm`, the Hungarian way: the hour without a leading zero (`1:05`, `22:20`). */
+  /** `H:mm`: the hour without a leading zero (`1:05`, `22:20`). */
   time: string
   weekday: string
   /** The calendar day (`YYYY-MM-DD`), to tell whether two times fall on the same day. */
@@ -38,7 +37,7 @@ function clockOf(at: number, timeZone: string | undefined): Clock {
   const weekday = part('weekday')
   return {
     time: `${String(Number(part('hour')))}:${part('minute')}`,
-    weekday: WEEKDAYS[weekday] ?? weekday,
+    weekday: SHORT_WEEKDAYS.includes(weekday) ? weekdayName(SHORT_WEEKDAYS.indexOf(weekday)) : weekday,
     day: `${part('year')}-${part('month')}-${part('day')}`,
   }
 }
@@ -46,7 +45,7 @@ function clockOf(at: number, timeZone: string | undefined): Clock {
 /** A reset time of the generic limit: the time alone on the same day, else with the weekday. */
 function laterTime(at: number, now: number, timeZone: string | undefined): string {
   const clock = clockOf(at, timeZone)
-  return clock.day === clockOf(now, timeZone).day ? clock.time : `${clock.weekday} ${clock.time}`
+  return clock.day === clockOf(now, timeZone).day ? clock.time : t('time.dayAndTime', { day: clock.weekday, time: clock.time })
 }
 
 /** The limits the texts tell apart; any other `rateLimitType`, or none, is `other`. */
@@ -94,21 +93,17 @@ export function sessionUsageLimit(view: {
  */
 export function usageLimitRowText(limit: UsageLimit, now: number, timeZone?: string): string {
   const { kind, resetsAt } = limit
-  if (resetsAt !== undefined && resetsAt <= now) return 'A limit lejárt, folytathatod.'
+  if (resetsAt !== undefined && resetsAt <= now) return t('limit.over')
   switch (limitKind(kind)) {
     case 'fiveHour':
-      return resetsAt === undefined
-        ? 'Elérte az 5 órás limitet.'
-        : `Elérte az 5 órás limitet, ${clockOf(resetsAt, timeZone).time}-kor folytathatod.`
+      return resetsAt === undefined ? t('limit.fiveHour') : t('limit.fiveHourUntil', { when: clockOf(resetsAt, timeZone).time })
     case 'sevenDay': {
-      if (resetsAt === undefined) return 'Elérte a heti limitet.'
+      if (resetsAt === undefined) return t('limit.sevenDay')
       const clock = clockOf(resetsAt, timeZone)
-      return `Elérte a heti limitet, ${clock.weekday} ${clock.time}-kor folytathatod.`
+      return t('limit.sevenDayUntil', { when: t('time.dayAndTime', { day: clock.weekday, time: clock.time }) })
     }
     case 'other':
-      return resetsAt === undefined
-        ? 'Elérte a használati limitet.'
-        : `Elérte a használati limitet, ${laterTime(resetsAt, now, timeZone)}-kor folytathatod.`
+      return resetsAt === undefined ? t('limit.other') : t('limit.otherUntil', { when: laterTime(resetsAt, now, timeZone) })
   }
 }
 
@@ -134,10 +129,10 @@ export function usageLimitStatusText(
   const clock = clockOf(latest.resetsAt, timeZone)
   switch (limitKind(latest.kind)) {
     case 'fiveHour':
-      return `5 órás limit ${clock.time}-ig`
+      return t('limit.status.fiveHour', { when: clock.time })
     case 'sevenDay':
-      return `heti limit ${clock.weekday} ${clock.time}-ig`
+      return t('limit.status.sevenDay', { when: t('time.dayAndTime', { day: clock.weekday, time: clock.time }) })
     case 'other':
-      return `használati limit ${laterTime(latest.resetsAt, now, timeZone)}-ig`
+      return t('limit.status.other', { when: laterTime(latest.resetsAt, now, timeZone) })
   }
 }

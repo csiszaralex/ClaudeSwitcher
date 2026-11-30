@@ -1,4 +1,5 @@
 import { CLI_ENTRYPOINT, HEADLESS_ENTRYPOINT, VSCODE_ENTRYPOINT } from './entrypoint.js'
+import { t } from './i18n.js'
 
 /**
  * Where a session, and so each of its permission requests, comes from, as the row, the decision
@@ -13,17 +14,15 @@ export interface RequestSource {
    */
   standsOut: boolean
   /**
-   * A Hungarian tooltip explaining the label. It speaks of the session, not of a request: the status
-   * bar shows the label for a session without a request too.
+   * A tooltip explaining the label. It speaks of the session, not of a request: the status bar shows
+   * the label for a session without a request too.
    */
   title: string
   /** Where the session's own prompt is, for the texts that send the user there (`sessionHost`). */
   host: SessionHost
 }
 
-/** The label of a session without a registry record, or a record without `entrypoint`. */
-const UNKNOWN_LABEL = 'ismeretlen'
-
+/** The labels of the known entrypoints: product names, the same in every language. */
 const KNOWN_LABELS: ReadonlyMap<string, string> = new Map([
   [VSCODE_ENTRYPOINT, 'VS Code'],
   [CLI_ENTRYPOINT, 'CLI'],
@@ -39,10 +38,11 @@ const INTERACTIVE_ENTRYPOINTS: ReadonlySet<string> = new Set([VSCODE_ENTRYPOINT,
  */
 export function requestSource(entrypoint: string | undefined): RequestSource {
   if (entrypoint === undefined) {
+    // A session without a registry record, or a record without `entrypoint`.
     return {
-      label: UNKNOWN_LABEL,
+      label: t('source.unknown'),
       standsOut: true,
-      title: 'A session forrása ismeretlen: nincs a nyilvántartásban, vagy nem írja, honnan indult.',
+      title: t('source.unknownTitle'),
       host: sessionHost(entrypoint),
     }
   }
@@ -50,27 +50,39 @@ export function requestSource(entrypoint: string | undefined): RequestSource {
   return {
     label: KNOWN_LABELS.get(entrypoint) ?? entrypoint,
     standsOut,
-    title: standsOut ? 'Nem interaktívan indított session.' : 'Ebből a környezetből indított session.',
+    title: standsOut ? t('source.standsOutTitle') : t('source.interactiveTitle'),
     host: sessionHost(entrypoint),
   }
 }
 
 /**
- * Where a session's own prompt is, in the Hungarian texts that send the user there (the jump button,
- * the plan's approval, the notices of a request the app cannot decide). Both forms are lower case,
- * for the middle of a sentence; `capitalized` (shared/hungarian-text.ts) starts a sentence with them.
+ * Where a session's own prompt is, in the texts that send the user there (the jump button, the
+ * plan's approval, the notices of a request the app cannot decide). Both forms are for the middle of
+ * a sentence (`host.<kind>.inside`, `host.<kind>.to`, read in the active language when used);
+ * `capitalized` starts a sentence with them.
  */
 export interface SessionHost {
-  /** Where: "a VS Code-ban", "a terminálban", "a sessionben". */
-  inside: string
-  /** Where to: "a VS Code-ba", "a terminálhoz", "a sessionhöz". */
-  to: string
+  /** Where: "a VS Code-ban" ("in VS Code"), "a terminálban", "a sessionben". */
+  readonly inside: string
+  /** Where to: "a VS Code-ba" ("to VS Code"), "a terminálhoz", "a sessionhöz". */
+  readonly to: string
 }
 
-const VSCODE_HOST: SessionHost = { inside: 'a VS Code-ban', to: 'a VS Code-ba' }
-const TERMINAL_HOST: SessionHost = { inside: 'a terminálban', to: 'a terminálhoz' }
+function hostOf(kind: 'vscode' | 'terminal' | 'session'): SessionHost {
+  return {
+    get inside() {
+      return t(`host.${kind}.inside`)
+    },
+    get to() {
+      return t(`host.${kind}.to`)
+    },
+  }
+}
+
+const VSCODE_HOST = hostOf('vscode')
+const TERMINAL_HOST = hostOf('terminal')
 /** For a source whose host is not known: it names the session itself. */
-const NEUTRAL_HOST: SessionHost = { inside: 'a sessionben', to: 'a sessionhöz' }
+const NEUTRAL_HOST = hostOf('session')
 
 /**
  * The sources that run in a terminal: an interactive session and a headless `claude -p` run, both
@@ -97,7 +109,7 @@ export function requestFacts(decision: { cwd: string; permissionMode?: string | 
   const parts: string[] = []
   if (decision.cwd !== '') parts.push(decision.cwd)
   if (decision.permissionMode !== undefined && decision.permissionMode !== 'default') {
-    parts.push(`mód: ${decision.permissionMode}`)
+    parts.push(t('source.mode', { mode: decision.permissionMode }))
   }
   return parts.length === 0 ? undefined : parts.join(' · ')
 }

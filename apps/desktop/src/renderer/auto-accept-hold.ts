@@ -1,3 +1,5 @@
+import { t } from '../shared/i18n.js'
+
 /**
  * The overlay's side of the auto-accept mode (`shared/auto-accept.ts`): the key that turns it on and
  * off on the selected row (on: Shift+A held for `AUTO_ACCEPT_HOLD_MS`; off: one Shift+A press, at
@@ -51,7 +53,7 @@ export function holdSecondsLeft(hold: AutoAcceptHold, now: number): number {
 
 /** The hold's countdown in the row, in place of the row's text. */
 export function holdText(hold: AutoAcceptHold, now: number): string {
-  return `Automatikus engedélyezés bekapcsolása: még ${String(holdSecondsLeft(hold, now))} mp, tartsd lenyomva`
+  return t('autoAccept.hold', { seconds: holdSecondsLeft(hold, now) })
 }
 
 /**
@@ -59,13 +61,10 @@ export function holdText(hold: AutoAcceptHold, now: number): string {
  * to the session (`main/auto-accept.ts` `observe`).
  */
 export function autoTagText(allowed: number): string {
-  return `auto ${String(allowed)}`
+  return t('autoAccept.tag', { count: allowed })
 }
 
 /** The tag's tooltip. */
 export function autoTagTitle(allowed: number): string {
-  return (
-    `Automatikus engedélyezés: a legutóbbi saját promptod óta ${String(allowed)} kérést engedélyezett. ` +
-    'Kikapcsolás: Shift+A, azonnal.'
-  )
+  return t('autoAccept.tagTitle', { count: allowed })
 }

@@ -1,6 +1,7 @@
 import type { JSX } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.js'
+import { t } from '../shared/i18n.js'
 import { ErrorBoundary } from './ErrorBoundary.js'
 import { loadLanguage, useLanguageChanges } from './language.js'
 import { useAutoAccept } from './useAutoAccept.js'
@@ -15,8 +16,7 @@ if (container === null) throw new Error('The #root element is missing from index
 function overlayFailed(message: string, retries: boolean): JSX.Element {
   return (
     <div className="empty">
-      Az overlay hibába futott: {message}
-      {retries ? '. A következő állapotfrissítéskor újrapróbálja.' : ''}
+      {retries ? t('overlay.crashedRetries', { error: message }) : t('overlay.crashed', { error: message })}
     </div>
   )
 }

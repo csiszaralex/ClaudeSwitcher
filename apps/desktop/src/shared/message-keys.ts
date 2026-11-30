@@ -4,8 +4,30 @@
 
 /** Every message key and the placeholder values it takes; `undefined` for a message without one. */
 export interface MessageParams {
+  'autoAccept.hold': { seconds: string | number }
+  'autoAccept.tag': { count: number }
+  'autoAccept.tagTitle': { count: number }
   'decision.invalid': undefined
   'decision.invalidId': undefined
+  'decision.unrenderable': undefined
+  'excluded.dueTag': undefined
+  'excluded.dueTitle': { when: string | number }
+  'excluded.group': { count: number }
+  'excluded.groupTitle': undefined
+  'excluded.matchTitle': undefined
+  'excluded.returnedTag': undefined
+  'excluded.returnedTitle': undefined
+  'excluded.tag': undefined
+  'excluded.tagTitle': undefined
+  'excluded.untilTitle': { when: string | number }
+  'excluded.whileRunningTag': undefined
+  'excluded.whileRunningTitle': undefined
+  'host.session.inside': undefined
+  'host.session.to': undefined
+  'host.terminal.inside': undefined
+  'host.terminal.to': undefined
+  'host.vscode.inside': undefined
+  'host.vscode.to': undefined
   'hotkey.invalidDefaultHolds': { fallback: string | number; hotkey: string | number }
   'hotkey.invalidDefaultTaken': { fallback: string | number; hotkey: string | number }
   'hotkey.invalidNone': { hotkey: string | number }
@@ -40,6 +62,58 @@ export interface MessageParams {
   'integration.uninstallFailed': { error: string | number }
   'integration.uninstallFailedTitle': undefined
   'integration.uninstalled': undefined
+  'limit.fiveHour': undefined
+  'limit.fiveHourUntil': { when: string | number }
+  'limit.other': undefined
+  'limit.otherUntil': { when: string | number }
+  'limit.over': undefined
+  'limit.sevenDay': undefined
+  'limit.sevenDayUntil': { when: string | number }
+  'limit.status.fiveHour': { when: string | number }
+  'limit.status.other': { when: string | number }
+  'limit.status.sevenDay': { when: string | number }
+  'limit.statusTitle': undefined
+  'list.noDaemon': undefined
+  'list.noMatch': undefined
+  'list.noSession': undefined
+  'marker.choice': undefined
+  'marker.done': undefined
+  'marker.idle': undefined
+  'marker.limit': undefined
+  'marker.outsideApp': { where: string | number }
+  'marker.released': { seconds: string | number; where: string | number }
+  'marker.releasedWhere': { where: string | number }
+  'marker.releasedWherePhone': { where: string | number }
+  'marker.seen': undefined
+  'marker.waiting': undefined
+  'marker.waits-on': undefined
+  'marker.working': undefined
+  'overlay.crashed': { error: string | number }
+  'overlay.crashedRetries': { error: string | number }
+  'peek.decideHere': undefined
+  'peek.decideInVSCode': undefined
+  'peek.empty': undefined
+  'peek.images': { count: number }
+  'peek.keys': undefined
+  'peek.loading': undefined
+  'peek.request': undefined
+  'peek.title': { name: string | number }
+  'peek.truncated': undefined
+  'peek.unknownSender': undefined
+  'peek.unreadable': undefined
+  'row.otherName': { name: string | number }
+  'row.pendingBadge': { count: number }
+  'row.pendingCountTitle': undefined
+  'row.promptedByTitle': { names: string | number }
+  'row.remoteControl': undefined
+  'row.toolDetail': { detail: string | number; tool: string | number }
+  'row.toolRuns': { tool: string | number }
+  'row.waitsOn': { names: string | number }
+  'search.hint': { keys: string | number }
+  'search.keys': undefined
+  'search.label': undefined
+  'search.placeholder': undefined
+  'search.title': undefined
   'setting.autostart': undefined
   'setting.checkForUpdates': undefined
   'setting.hideAfterLastDecision': undefined
@@ -76,7 +150,28 @@ export interface MessageParams {
   'setup.title.all': undefined
   'setup.title.first': undefined
   'setup.windowTitle': undefined
+  'source.interactiveTitle': undefined
+  'source.mode': { mode: string | number }
+  'source.standsOutTitle': undefined
+  'source.unknown': undefined
+  'source.unknownTitle': undefined
   'startup.failed': undefined
+  'status.checked': { ago: string | number }
+  'status.notChecked': undefined
+  'status.reconnecting': undefined
+  'time.date': { day: string | number; month: string | number; year: string | number }
+  'time.dayAndTime': { day: string | number; time: string | number }
+  'time.seconds': { seconds: string | number }
+  'time.today': undefined
+  'time.tomorrow': undefined
+  'time.weekday.friday': undefined
+  'time.weekday.monday': undefined
+  'time.weekday.saturday': undefined
+  'time.weekday.sunday': undefined
+  'time.weekday.thursday': undefined
+  'time.weekday.tuesday': undefined
+  'time.weekday.wednesday': undefined
+  'time.yesterday': undefined
   'toast.finished': { name: string | number }
   'toast.request': { name: string | number }
   'toast.requestUnnamed': undefined
@@ -91,6 +186,17 @@ export interface MessageParams {
   'tray.tooltip.released': undefined
   'tray.tooltip.waiting': { count: number }
   'tray.tooltip.working': { count: number }
+  'until.fieldLabel': undefined
+  'until.keys': undefined
+  'until.past': undefined
+  'until.placeholder': undefined
+  'until.preset.limitReset': undefined
+  'until.preset.mondayMorning': undefined
+  'until.preset.oneHour': undefined
+  'until.preset.tomorrowMorning': undefined
+  'until.preset.weeklyReset': undefined
+  'until.unknown': undefined
+  'until.until': { when: string | number }
   'update.available': undefined
   'update.availableDetail': undefined
   'update.availableMessage': { current: string | number; version: string | number }

@@ -1,3 +1,5 @@
+import { t } from './i18n.js'
+
 /**
  * The part of a session its name is read from; the daemon's `SessionView` fits it. Both fields are
  * `unknown`: the renderer gets the session from the daemon's message, and `state-message.ts`
@@ -41,5 +43,5 @@ export function otherName(session: NamedSession): string | undefined {
 export function nameTooltip(session: NamedSession): string {
   const other = otherName(session)
   const shown = sessionName(session)
-  return other === undefined ? shown : `${shown}\nMás néven: ${other}`
+  return other === undefined ? shown : `${shown}\n${t('row.otherName', { name: other })}`
 }
