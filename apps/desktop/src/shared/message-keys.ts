@@ -51,6 +51,68 @@ export interface MessageParams {
   'excluded.untilTitle': { when: string | number }
   'excluded.whileRunningTag': undefined
   'excluded.whileRunningTitle': undefined
+  'git.add': undefined
+  'git.add.dryRun': undefined
+  'git.branch.create': undefined
+  'git.branch.delete': undefined
+  'git.branch.forceDelete': undefined
+  'git.branch.list': undefined
+  'git.checkoutName': undefined
+  'git.cherryPick': undefined
+  'git.clean.dryRun': undefined
+  'git.clean.ignored': { what: string | number }
+  'git.clean.untracked': { what: string | number }
+  'git.clean.untrackedAndIgnored': { what: string | number }
+  'git.clean.what.files': undefined
+  'git.clean.what.filesAndFolders': undefined
+  'git.commit': undefined
+  'git.commit.amend': undefined
+  'git.commit.dryRun': undefined
+  'git.createAndSwitch': undefined
+  'git.detach': undefined
+  'git.diff': undefined
+  'git.discardAll': undefined
+  'git.fetch': undefined
+  'git.keepFiles': undefined
+  'git.log': undefined
+  'git.merge': undefined
+  'git.pull': undefined
+  'git.pull.merge': undefined
+  'git.pull.rebase': undefined
+  'git.push': undefined
+  'git.push.delete': undefined
+  'git.push.dryRun': undefined
+  'git.push.force': undefined
+  'git.push.forceWithLease': undefined
+  'git.push.mirror': undefined
+  'git.push.prune': undefined
+  'git.readOnly': undefined
+  'git.rebase': undefined
+  'git.rebase.abort': undefined
+  'git.rebase.skip': undefined
+  'git.remote.list': undefined
+  'git.reset.hard': undefined
+  'git.reset.mixed': undefined
+  'git.reset.soft': undefined
+  'git.reset.unstageAll': undefined
+  'git.restorePaths': undefined
+  'git.show': undefined
+  'git.stash.apply': undefined
+  'git.stash.clear': undefined
+  'git.stash.drop': undefined
+  'git.stash.list': undefined
+  'git.stash.pop': undefined
+  'git.stash.push': undefined
+  'git.stash.show': undefined
+  'git.status': undefined
+  'git.switch': undefined
+  'git.switchAndDiscard': undefined
+  'git.switchBack': undefined
+  'git.tag.create': undefined
+  'git.tag.delete': undefined
+  'git.tag.force': undefined
+  'git.tag.list': undefined
+  'git.unstagePaths': undefined
   'host.session.inside': undefined
   'host.session.to': undefined
   'host.terminal.inside': undefined
