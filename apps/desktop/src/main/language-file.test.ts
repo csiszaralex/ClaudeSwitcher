@@ -146,7 +146,9 @@ describe('builtInProblems', () => {
       'hu.yml: message "setup.save" has the placeholders {what}, en.yml {}',
       'hu.yml: message "setup.save" has an en or em dash; use a comma or a new sentence',
     ])
-    const missing = huText.replace(/^ {2}setup\.save: .*\n/m, '')
+    // `\r?`: a checkout with `core.autocrlf` (the Windows CI runner) gives the file CRLF line ends.
+    const missing = huText.replace(/^ {2}setup\.save: .*\r?\n/m, '')
+    expect(missing).not.toBe(huText)
     expect(builtInProblems([{ code: 'hu', text: missing }, { code: 'en', text: enText }])).toEqual(['hu.yml: message "setup.save" is missing'])
   })
 })
