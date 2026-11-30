@@ -180,10 +180,11 @@ describe('runDaemonHost: the auto-accept set', () => {
 
     h.posted.length = 0
     decider.decided(request('r4', BETA), { ok: true })
-    decider.decided(request('r5', BETA), { ok: false, reason: 'closed' })
+    const closed = { ok: false, code: 'request-closed', reason: 'closed' } as const
+    decider.decided(request('r5', BETA), closed)
     expect(h.posted).toEqual([
       { kind: 'auto-decided', sessionId: BETA, toolName: 'Bash', result: { ok: true } },
-      { kind: 'auto-decided', sessionId: BETA, toolName: 'Bash', result: { ok: false, reason: 'closed' } },
+      { kind: 'auto-decided', sessionId: BETA, toolName: 'Bash', result: closed },
     ])
   })
 

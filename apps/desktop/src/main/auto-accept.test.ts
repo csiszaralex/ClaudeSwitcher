@@ -203,7 +203,8 @@ describe('createAutoAccept with the host decider', () => {
   it('does not count a refused allow, and logs its reason', async () => {
     const t = setup()
     await t.mode.set(ALPHA, true, fakeDaemon([ALPHA], []))
-    t.host.decider.decided(command('r1', ALPHA) as unknown as PendingDecisionView, { ok: false, reason: 'closed' })
+    const closed = { ok: false, code: 'request-closed', reason: 'closed' } as const
+    t.host.decider.decided(command('r1', ALPHA) as unknown as PendingDecisionView, closed)
     expect(t.mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
     expect(t.changes()).toBe(1)
     expect(t.lines.at(-1)).toBe(`[claudeswitcher] auto-accept: the allow of Bash of session ${ALPHA} was refused: closed`)

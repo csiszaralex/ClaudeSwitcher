@@ -1,5 +1,4 @@
 import type { ConversationEntry } from '@claudeswitcher/core'
-import type { Daemon } from '@claudeswitcher/daemon'
 
 /**
  * The overlay's IPC channels: the main process handles the requests and sends `shown` and the
@@ -114,8 +113,13 @@ export const OVERLAY_CHANNELS = {
   shown: 'overlay:shown',
 } as const
 
-/** The reply to `decide`: the daemon's `DecideResult`, which the renderer reads with a check. */
-export type DecideOutcome = ReturnType<Daemon['decide']>
+/**
+ * The reply to `decide`, which the renderer reads with a check: allowed, or refused with the reason
+ * to show. The desktop's own shape: the daemon's `DecideResult` fits it, and whatever more it
+ * carries stays out of the guards that read it (`daemon-host/protocol.ts` `readDecideResult`,
+ * `renderer/decision-actions.ts` `readDecideResult`).
+ */
+export type DecideOutcome = { ok: true } | { ok: false; reason: string }
 
 /**
  * The reply to `conversation`. `version` changes whenever the transcript does (its size and last
