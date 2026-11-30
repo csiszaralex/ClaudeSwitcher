@@ -1099,6 +1099,10 @@ through the same loader (`main/language-file.ts` `parseLanguageFile`). The decis
   first render and as a push on every change, and keys its content with it, so a switch draws every
   text again without a restart. The tray menu is rebuilt, its tooltip follows on the next tick, and
   later toasts and dialogs use the new language by themselves.
+- *The core and the daemon stay free of GUI text.* Their refusals of a decision carry a code and
+  an English reason for the log (core `decision-response.ts`, daemon `decision-broker.ts`); the
+  daemon host adds its own (`hostRefusal`), and the main process turns the code into the active
+  language's text (`shared/decision-refusal.ts` `refusalText`) before the panel shows it.
 
 ### Tab focus (tab focus milestone): without an extension of our own
 

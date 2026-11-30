@@ -28,8 +28,8 @@ function fakeDaemon(sessions: string[], decisions: Request[]): ModeDaemon & { de
     decide: (id, decision) => {
       const index = state.decisions.findIndex((request) => request.id === id)
       const request = state.decisions[index]
-      if (request === undefined) return Promise.resolve({ ok: false, reason: 'closed' })
-      if (request.released) return Promise.resolve({ ok: false, reason: 'released' })
+      if (request === undefined) return Promise.resolve({ ok: false, code: 'request-closed', reason: 'closed' })
+      if (request.released) return Promise.resolve({ ok: false, code: 'request-released', reason: 'released' })
       state.decisions.splice(index, 1)
       decided.push([id, decision])
       return Promise.resolve({ ok: true })
@@ -124,7 +124,7 @@ describe('createAutoAccept: switching on and off', () => {
     const { mode } = setup()
     const refusing: ModeDaemon = {
       state: () => ({ sessions: [{ sessionId: ALPHA }], decisions: [command('r1', ALPHA)] }),
-      decide: () => Promise.resolve({ ok: false, reason: 'A daemon most nem fut.' }),
+      decide: () => Promise.resolve({ ok: false, code: 'host-not-running', reason: 'The daemon is not running now.' }),
     }
     await mode.set(ALPHA, true, refusing)
     expect(mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])

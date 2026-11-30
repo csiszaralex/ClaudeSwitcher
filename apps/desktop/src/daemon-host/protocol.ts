@@ -1,6 +1,6 @@
 import { isRecord, parseUserDecision, type UserDecision } from '@claudeswitcher/core'
 import type { DaemonJob, DaemonState, DaemonUpdate } from '@claudeswitcher/daemon'
-import type { DecideOutcome } from '../shared/overlay-channels.js'
+import { isRefusalCode, type HostDecideResult } from '../shared/decision-refusal.js'
 
 /**
  * The messages between the main process and the daemon host (`daemon-host/index.ts`, an Electron
@@ -47,9 +47,9 @@ export type HostToMain =
   /** One update of the daemon's `subscribe`, as it came. */
   | { kind: 'update'; update: DaemonUpdate }
   | { kind: 'refreshed'; id: number }
-  | { kind: 'decided'; id: number; result: DecideOutcome }
+  | { kind: 'decided'; id: number; result: HostDecideResult }
   /** The outcome of a decision the host's auto-accept decider gave (`AutoDecider.decided`). */
-  | { kind: 'auto-decided'; sessionId: string; toolName: string; result: DecideOutcome }
+  | { kind: 'auto-decided'; sessionId: string; toolName: string; result: HostDecideResult }
   /** One run of a periodic job of the daemon (`DaemonOptions.onTimed`), for main's `[perf]` line. */
   | { kind: 'timed'; job: DaemonJob; ms: number; chars?: number }
   /** One `console` line of the host, formatted there (`util.formatWithOptions`), for main's log. */
@@ -58,18 +58,6 @@ export type HostToMain =
 
 /** Which process probe the host runs: the koffi one, or the PowerShell fallback when koffi did not load. */
 export type ProbeKind = 'native' | 'powershell'
-
-/**
- * The reasons of a decision refused because of the host itself, not the request (GUI texts: the
- * decision panel shows them as the broker's own refusals). `notRunning`: the daemon is not running
- * (not started yet, down, or stopping); `noReply`: the host did not answer in time
- * (`main/daemon-client.ts` `DECIDE_TIMEOUT_MS`); `exited`: the host ended before it answered.
- */
-export const HOST_REFUSAL = {
-  notRunning: 'A daemon most nem fut.',
-  noReply: 'A daemon nem válaszolt időben.',
-  exited: 'A daemon leállt, mielőtt válaszolt volna.',
-} as const
 
 /** Every `DaemonJob`, so a timing can be checked at run time; a job added to the type fails the type check here. */
 const DAEMON_JOBS: Record<DaemonJob, true> = { scan: true, broadcast: true }
@@ -84,12 +72,17 @@ const isStringArray = (value: unknown): value is string[] => Array.isArray(value
 const isDaemonJob = (value: unknown): value is DaemonJob => isString(value) && Object.hasOwn(DAEMON_JOBS, value)
 const isLogLevel = (value: unknown): value is LogLevel => isString(value) && Object.hasOwn(LOG_LEVELS, value)
 
-/** A `DecideResult`: `{ ok: true }` or `{ ok: false, reason }`, nothing else. */
-export function readDecideResult(raw: unknown): DecideOutcome | undefined {
+/**
+ * A `HostDecideResult`: `{ ok: true }`, or `{ ok: false, code, reason }` with a known code and the
+ * optional `subject`, nothing else.
+ */
+export function readDecideResult(raw: unknown): HostDecideResult | undefined {
   if (!isRecord(raw)) return undefined
   if (raw['ok'] === true) return { ok: true }
-  if (raw['ok'] === false && isString(raw['reason'])) return { ok: false, reason: raw['reason'] }
-  return undefined
+  const { code, reason, subject } = raw
+  if (raw['ok'] !== false || !isRefusalCode(code) || !isString(reason)) return undefined
+  if (subject === undefined) return { ok: false, code, reason }
+  return isString(subject) ? { ok: false, code, reason, subject } : undefined
 }
 
 /**

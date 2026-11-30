@@ -37,6 +37,7 @@ import {
   type FocusOutcome,
 } from './focus-window.js'
 import { errorMessage } from '../shared/error-message.js'
+import { refusalText } from '../shared/decision-refusal.js'
 import { t, type Language } from '../shared/i18n.js'
 import { acknowledgeFinish, clearFinish, seenFinishesReply, type SeenFinish } from '../shared/session-finished.js'
 import { OVERLAY_CHANNELS, type ConversationReply } from '../shared/overlay-channels.js'
@@ -605,7 +606,8 @@ async function startApp(): Promise<void> {
       if (typeof id !== 'string') return { ok: false, reason: t('decision.invalidId') }
       const decision = parseUserDecision(raw)
       if (decision === undefined) return { ok: false, reason: t('decision.invalid') }
-      return running.decide(id, decision)
+      // The panel shows a refusal in the active language, by its code; the log keeps the English reason.
+      return running.decide(id, decision).then((result) => (result.ok ? result : { ok: false, reason: refusalText(result) }))
     },
     (reason) => ({ ok: false, reason }),
   )

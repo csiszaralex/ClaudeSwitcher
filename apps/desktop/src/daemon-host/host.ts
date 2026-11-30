@@ -4,8 +4,8 @@ import type { AutoDecider, Daemon, DaemonOptions } from '@claudeswitcher/daemon'
 import type { ConsoleTarget } from '../main/log-file.js'
 import { ALLOW_DECISION, autoAcceptTakes } from '../shared/auto-accept.js'
 import { errorMessage } from '../shared/error-message.js'
+import { hostRefusal } from '../shared/decision-refusal.js'
 import {
-  HOST_REFUSAL,
   describeMessage,
   readMainToHost,
   type HostToMain,
@@ -154,7 +154,7 @@ export function runDaemonHost(deps: HostDeps): void {
         void refresh(message.id)
         return
       case 'decide': {
-        const result = daemon === undefined || stopping ? { ok: false as const, reason: HOST_REFUSAL.notRunning } : daemon.decide(message.requestId, message.decision)
+        const result = daemon === undefined || stopping ? hostRefusal('host-not-running') : daemon.decide(message.requestId, message.decision)
         port.post({ kind: 'decided', id: message.id, result })
         return
       }

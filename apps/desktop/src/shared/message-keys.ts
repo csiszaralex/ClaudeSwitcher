@@ -217,6 +217,22 @@ export interface MessageParams {
   'question.other': undefined
   'question.submit': undefined
   'question.tab': { number: string | number }
+  'refusal.answer-needs-question': undefined
+  'refusal.host-exited': undefined
+  'refusal.host-no-reply': undefined
+  'refusal.host-not-running': undefined
+  'refusal.missing-answer': { subject: string | number }
+  'refusal.plan-approval-unsupported': undefined
+  'refusal.plan-deny-needs-feedback': undefined
+  'refusal.question-needs-answer': undefined
+  'refusal.questions-unreadable': undefined
+  'refusal.request-closed': undefined
+  'refusal.request-released': undefined
+  'refusal.rules-empty': undefined
+  'refusal.rules-need-tool': undefined
+  'refusal.session-edits-need-edit': undefined
+  'refusal.unknown-question': { subject: string | number }
+  'refusal.unreadable-request': undefined
   'row.otherName': { name: string | number }
   'row.pendingBadge': { count: number }
   'row.pendingCountTitle': undefined

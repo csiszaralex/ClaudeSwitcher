@@ -71,7 +71,7 @@ describe('readHostToMain', () => {
       { kind: 'update', update: { kind: 'tick', at: 1_700_000_000_000 } },
       { kind: 'refreshed', id: 3 },
       { kind: 'decided', id: 4, result: { ok: true } },
-      { kind: 'decided', id: 5, result: { ok: false, reason: 'Ez a kérés már lezárult.' } },
+      { kind: 'decided', id: 5, result: { ok: false, code: 'request-closed', reason: 'This request is already closed.' } },
       { kind: 'auto-decided', sessionId: SESSION, toolName: 'Bash', result: { ok: true } },
       { kind: 'timed', job: 'scan', ms: 12.5 },
       { kind: 'timed', job: 'broadcast', ms: 0.4, chars: 251 },
@@ -114,8 +114,21 @@ describe('readHostToMain', () => {
 describe('readDecideResult', () => {
   it('keeps only the two shapes, without extra fields', () => {
     expect(readDecideResult({ ok: true, extra: 1 })).toEqual({ ok: true })
-    expect(readDecideResult({ ok: false, reason: 'no', extra: 1 })).toEqual({ ok: false, reason: 'no' })
-    expect(readDecideResult({ ok: false, reason: 3 })).toBeUndefined()
+    expect(readDecideResult({ ok: false, code: 'rules-empty', reason: 'no', extra: 1 })).toEqual({ ok: false, code: 'rules-empty', reason: 'no' })
+    expect(readDecideResult({ ok: false, code: 'missing-answer', reason: 'no', subject: 'Q?' })).toEqual({
+      ok: false,
+      code: 'missing-answer',
+      reason: 'no',
+      subject: 'Q?',
+    })
+    expect(readDecideResult({ ok: false, code: 'rules-empty', reason: 3 })).toBeUndefined()
+  })
+
+  it('refuses a refusal without a known code, or with a subject that is not a text', () => {
+    expect(readDecideResult({ ok: false, reason: 'no' })).toBeUndefined()
+    expect(readDecideResult({ ok: false, code: 'no-such-code', reason: 'no' })).toBeUndefined()
+    expect(readDecideResult({ ok: false, code: 'constructor', reason: 'no' })).toBeUndefined()
+    expect(readDecideResult({ ok: false, code: 'missing-answer', reason: 'no', subject: 3 })).toBeUndefined()
   })
 })
 

@@ -2,7 +2,7 @@ import type { DaemonOptions, DaemonUpdate, PendingDecisionView } from '@claudesw
 import { fakeProbe } from '@claudeswitcher/core/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { forwardConsole, runDaemonHost, type HostDaemon } from './host.js'
-import { HOST_REFUSAL, type HostToMain } from './protocol.js'
+import type { HostToMain } from './protocol.js'
 
 // Invented values.
 const TOKEN = 'invented-token-0000'
@@ -156,7 +156,7 @@ describe('runDaemonHost: forwarding', () => {
   it('answers a decision with the daemon\'s result and the id, and refuses one before the start', async () => {
     const h = harness()
     h.send({ kind: 'decide', id: 1, requestId: 'r1', decision: { type: 'allow' } })
-    expect(h.posted).toEqual([{ kind: 'decided', id: 1, result: { ok: false, reason: HOST_REFUSAL.notRunning } }])
+    expect(h.posted).toEqual([{ kind: 'decided', id: 1, result: { ok: false, code: 'host-not-running', reason: 'The daemon is not running now.' } }])
     h.send(START)
     await settle()
     h.send({ kind: 'decide', id: 2, requestId: 'r1', decision: { type: 'deny' } })
@@ -220,7 +220,7 @@ describe('runDaemonHost: the stop', () => {
     await settle()
     expect(h.exits).toEqual([])
     h.send({ kind: 'decide', id: 1, requestId: 'r1', decision: { type: 'allow' } })
-    expect(h.posted.at(-1)).toEqual({ kind: 'decided', id: 1, result: { ok: false, reason: HOST_REFUSAL.notRunning } })
+    expect(h.posted.at(-1)).toEqual({ kind: 'decided', id: 1, result: { ok: false, code: 'host-not-running', reason: 'The daemon is not running now.' } })
     open()
     await settle()
     expect(h.daemon.stop).toHaveBeenCalledTimes(1)
