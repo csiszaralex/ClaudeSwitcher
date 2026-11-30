@@ -4,11 +4,40 @@
 
 /** Every message key and the placeholder values it takes; `undefined` for a message without one. */
 export interface MessageParams {
+  'action.allow': undefined
+  'action.deny': undefined
+  'action.rule-machine': undefined
+  'action.rule-project': undefined
+  'action.rule-session': undefined
+  'action.ruleGroup': undefined
+  'action.scope.rule-machine': undefined
+  'action.scope.rule-project': undefined
+  'action.scope.rule-session': undefined
+  'action.scopeText.rule-machine': { label: string | number }
+  'action.scopeText.rule-project': { label: string | number }
+  'action.scopeText.rule-session': { label: string | number }
+  'action.session-edits': undefined
   'autoAccept.hold': { seconds: string | number }
   'autoAccept.tag': { count: number }
   'autoAccept.tagTitle': { count: number }
+  'decision.cancel': undefined
+  'decision.danger': undefined
+  'decision.denyReason': undefined
+  'decision.details': undefined
   'decision.invalid': undefined
   'decision.invalidId': undefined
+  'decision.kind.edit': undefined
+  'decision.kind.plan': undefined
+  'decision.kind.question': undefined
+  'decision.kind.tool': undefined
+  'decision.malformedReply': undefined
+  'decision.moreLines': { count: number; shown: string | number }
+  'decision.preview': undefined
+  'decision.questionUnreadable': undefined
+  'decision.released': { where: string | number }
+  'decision.sandboxOff': undefined
+  'decision.truncated': { limit: string | number; where: string | number }
+  'decision.unreadable': { where: string | number }
   'decision.unrenderable': undefined
   'excluded.dueTag': undefined
   'excluded.dueTitle': { when: string | number }
@@ -62,6 +91,7 @@ export interface MessageParams {
   'integration.uninstallFailed': { error: string | number }
   'integration.uninstallFailedTitle': undefined
   'integration.uninstalled': undefined
+  'jump.to': { where: string | number }
   'limit.fiveHour': undefined
   'limit.fiveHourUntil': { when: string | number }
   'limit.other': undefined
@@ -101,6 +131,30 @@ export interface MessageParams {
   'peek.truncated': undefined
   'peek.unknownSender': undefined
   'peek.unreadable': undefined
+  'plan.approveAt': { where: string | number }
+  'plan.feedback': undefined
+  'plan.missing': undefined
+  'plan.reject': undefined
+  'preview.cell.code': undefined
+  'preview.cell.markdown': undefined
+  'preview.cell.other': { type: string | number }
+  'preview.cell.raw': undefined
+  'preview.cellId': { id: string | number }
+  'preview.change': undefined
+  'preview.deleteCell': undefined
+  'preview.empty': undefined
+  'preview.mode.delete': undefined
+  'preview.mode.insert': undefined
+  'preview.mode.replace': undefined
+  'preview.newCellContent': undefined
+  'preview.newContent': undefined
+  'preview.newNotebook': undefined
+  'preview.noCells': undefined
+  'preview.numbered': { number: string | number; title: string | number }
+  'preview.replaceAll': undefined
+  'question.other': undefined
+  'question.submit': undefined
+  'question.tab': { number: string | number }
   'row.otherName': { name: string | number }
   'row.pendingBadge': { count: number }
   'row.pendingCountTitle': undefined
@@ -109,6 +163,16 @@ export interface MessageParams {
   'row.toolDetail': { detail: string | number; tool: string | number }
   'row.toolRuns': { tool: string | number }
   'row.waitsOn': { names: string | number }
+  'rule.atLeastOne': undefined
+  'rule.broad': { rules: string | number }
+  'rule.confirmBroad': undefined
+  'rule.confirmMachine': undefined
+  'rule.count': { count: number; shown: string | number }
+  'rule.multilineInTooltip': { count: number }
+  'rule.multilineSkipped': { count: number; where: string | number }
+  'rule.submit': undefined
+  'rule.suggests': undefined
+  'rule.unparsable': { line: string | number; text: string | number }
   'search.hint': { keys: string | number }
   'search.keys': undefined
   'search.label': undefined

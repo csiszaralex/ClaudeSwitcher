@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   activeLanguage,
+  formatNumber,
   formatMessage,
   isPlural,
   placeholdersOf,
@@ -152,6 +153,21 @@ describe('t', () => {
     setLanguage({ code: 'en', name: 'English', messages: { 'integration.stale.missing': { one: '{count} missing hook', other: '{count} missing hooks' } } })
     expect(t('integration.stale.missing', { count: 1 })).toBe('1 missing hook')
     expect(t('integration.stale.missing', { count: 2 })).toBe('2 missing hooks')
+  })
+})
+
+describe('formatNumber', () => {
+  const before = activeLanguage()
+  afterEach(() => {
+    setLanguage(before)
+  })
+
+  it('groups the digits the way the active language does', () => {
+    expect(formatNumber(12345)).toMatch(/^12\s345$/)
+    setLanguage({ ...TEST_LANGUAGE, code: 'en' })
+    expect(formatNumber(12345)).toBe('12,345')
+    setLanguage({ ...TEST_LANGUAGE, code: 'not a tag' })
+    expect(formatNumber(12345)).toBe('12,345')
   })
 })
 

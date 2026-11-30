@@ -1,5 +1,6 @@
 import type { AskQuestion } from '@claudeswitcher/core'
 import { joinAnswerLabels } from '@claudeswitcher/core/browser'
+import { t } from '../shared/i18n.js'
 
 interface QuestionState {
   selected: string[]
@@ -70,5 +71,5 @@ export function isComplete(questions: readonly AskQuestion[], state: FormState):
 /** The label of a question's tab: its `header`, else its number ("2. kérdés"). */
 export function questionTabLabel(question: AskQuestion, index: number): string {
   const header = question.header?.trim() ?? ''
-  return header !== '' ? header : `${String(index + 1)}. kérdés`
+  return header !== '' ? header : t('question.tab', { number: index + 1 })
 }

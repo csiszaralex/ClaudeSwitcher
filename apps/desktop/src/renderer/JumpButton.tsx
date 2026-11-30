@@ -1,4 +1,5 @@
 import type { JSX, KeyboardEvent } from 'react'
+import { t } from '../shared/i18n.js'
 import type { SessionHost } from '../shared/request-source.js'
 import { useReleaseKey } from './useReleaseKey.js'
 
@@ -31,7 +32,7 @@ export function JumpButton({ host, onJump }: { host: SessionHost; onJump: () => 
   const handlers = useJumpButton(onJump)
   return (
     <button type="button" {...handlers}>
-      Ugrás {host.to}
+      {t('jump.to', { where: host.to })}
     </button>
   )
 }

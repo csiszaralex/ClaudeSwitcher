@@ -1,4 +1,5 @@
 import type { PendingDecisionView } from '@claudeswitcher/daemon'
+import { formatNumber, t } from '../shared/i18n.js'
 import { useMemo, type JSX } from 'react'
 import { LINE_MARK, panelContent } from './edit-preview.js'
 import { gitExplanation } from './git-explain.js'
@@ -29,8 +30,7 @@ export function DecisionContent({ decision, summary, host }: Props): JSX.Element
   const gitLines = useMemo(() => gitExplanation(decision), [decision])
   const limitNote = (
     <p className="muted">
-      Levágva: csak az első {DETAILS_LIMIT.toLocaleString('hu-HU')} karakter látszik. A teljes
-      szöveg {host.inside} látható.
+      {t('decision.truncated', { limit: formatNumber(DETAILS_LIMIT), where: host.inside })}
     </p>
   )
 
@@ -53,14 +53,14 @@ export function DecisionContent({ decision, summary, host }: Props): JSX.Element
   return (
     <div className="decision-scroll">
       {sandboxOff && (
-        <p className="decision-warning">Sandbox nélkül futna (dangerouslyDisableSandbox: true).</p>
+        <p className="decision-warning">{t('decision.sandboxOff')}</p>
       )}
       {/* The description above the command: below a long command it would not show without scrolling. */}
       {decision.description !== undefined && <p className="decision-description">{decision.description}</p>}
       {/* What each git call does, between Claude's own words and the command they explain. */}
       {gitLines.map((line, index) => (
         <p key={index} className={line.level === 'danger' ? 'decision-warning' : 'git-explain'}>
-          {line.level === 'danger' && 'Veszélyes: '}
+          {line.level === 'danger' && `${t('decision.danger')} `}
           <code className="git-call">{line.call}</code> · {line.text}
         </p>
       ))}
@@ -82,7 +82,7 @@ export function DecisionContent({ decision, summary, host }: Props): JSX.Element
       {preview !== undefined && (
         // Open by default: this is the content to approve itself. A native <details>, so it can be collapsed.
         <details className="decision-details edit-preview" open>
-          <summary>Előnézet</summary>
+          <summary>{t('decision.preview')}</summary>
           {preview.blocks.map((block) => (
             <div key={block.title}>
               <div className="muted">
@@ -102,7 +102,7 @@ export function DecisionContent({ decision, summary, host }: Props): JSX.Element
                 </pre>
               )}
               {block.hiddenLines > 0 && (
-                <p className="muted">… {block.hiddenLines.toLocaleString('hu-HU')} további sor</p>
+                <p className="muted">{t('decision.moreLines', { count: block.hiddenLines, shown: formatNumber(block.hiddenLines) })}</p>
               )}
             </div>
           ))}
@@ -112,7 +112,7 @@ export function DecisionContent({ decision, summary, host }: Props): JSX.Element
       {hasDetails && (
         // A native <details>: it opens from the keyboard (Tab, Space) without code of our own.
         <details className="decision-details">
-          <summary>Részletek</summary>
+          <summary>{t('decision.details')}</summary>
           {details.blocks.map((block) => (
             <div key={block.label === undefined ? 'json' : `field:${block.label}`}>
               {block.label !== undefined && <div className="muted">{block.label}</div>}

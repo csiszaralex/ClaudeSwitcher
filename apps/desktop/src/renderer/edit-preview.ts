@@ -1,5 +1,6 @@
 import type { DecisionKind } from '@claudeswitcher/core'
 import { isEditTool, isRecord } from '@claudeswitcher/core/browser'
+import { t } from '../shared/i18n.js'
 import { DETAILS_LIMIT, formatToolInput, toolDetails, type ToolDetails } from './tool-details.js'
 
 /**
@@ -34,10 +35,19 @@ export interface EditPreview {
 /** The line's sign in the view, as in a diff. */
 export const LINE_MARK = { add: '+', remove: '-', same: ' ' } as const satisfies Record<LineSign, string>
 
-/** The documented NotebookEdit modes; an unknown mode is shown as it came. */
-const NOTEBOOK_MODE: Record<string, string> = { replace: 'csere', insert: 'beszúrás', delete: 'törlés' }
-
-const REPLACE_ALL = 'minden előfordulás'
+/** The documented NotebookEdit modes, in the active language; an unknown mode is shown as it came. */
+function notebookMode(mode: string): string {
+  switch (mode) {
+    case 'replace':
+      return t('preview.mode.replace')
+    case 'insert':
+      return t('preview.mode.insert')
+    case 'delete':
+      return t('preview.mode.delete')
+    default:
+      return mode
+  }
+}
 
 /** Splits into lines; empty text has no line, and a trailing line break does not open a new one. */
 function splitLines(text: string): string[] {
@@ -84,7 +94,7 @@ function editBlock(edit: unknown, title: string): PreviewBlock | undefined {
   if (typeof oldText !== 'string' || typeof newText !== 'string') return undefined
   return {
     title,
-    notes: replaceAll === true ? [REPLACE_ALL] : [],
+    notes: replaceAll === true ? [t('preview.replaceAll')] : [],
     lines: diffLines(oldText, newText),
     hiddenLines: 0,
   }
@@ -93,16 +103,27 @@ function editBlock(edit: unknown, title: string): PreviewBlock | undefined {
 function notebookBlock(input: Record<string, unknown>): PreviewBlock | undefined {
   const { edit_mode: editMode, cell_type: cellType, cell_id: cellId, new_source: source } = input
   const mode = typeof editMode === 'string' ? editMode : 'replace'
-  const notes = [NOTEBOOK_MODE[mode] ?? mode]
+  const notes = [notebookMode(mode)]
   if (typeof cellType === 'string') notes.push(cellType)
-  if (typeof cellId === 'string') notes.push(`cella: ${cellId}`)
-  if (mode === 'delete') return { title: 'cella törlése', notes, lines: [], hiddenLines: 0 }
+  if (typeof cellId === 'string') notes.push(t('preview.cellId', { id: cellId }))
+  if (mode === 'delete') return { title: t('preview.deleteCell'), notes, lines: [], hiddenLines: 0 }
   if (typeof source !== 'string') return undefined
-  return { title: 'új cellatartalom', notes, lines: contextLines(source), hiddenLines: 0 }
+  return { title: t('preview.newCellContent'), notes, lines: contextLines(source), hiddenLines: 0 }
 }
 
-/** The Hungarian names of the cell types in the block title; an unknown type becomes `<type>-cella`. */
-const CELL_TITLE: Record<string, string> = { code: 'kódcella', markdown: 'markdown-cella', raw: 'nyers cella' }
+/** The name of a cell type in the block title; an unknown type gets the generic name (`preview.cell.other`). */
+function cellTitle(cellType: string): string {
+  switch (cellType) {
+    case 'code':
+      return t('preview.cell.code')
+    case 'markdown':
+      return t('preview.cell.markdown')
+    case 'raw':
+      return t('preview.cell.raw')
+    default:
+      return t('preview.cell.other', { type: cellType })
+  }
+}
 
 /** An nbformat cell's `source`: a string, or an array of strings joined as they are. */
 function cellSource(source: unknown): string | undefined {
@@ -131,7 +152,7 @@ function notebookCells(path: unknown, content: string): PreviewBlock[] | undefin
   }
   if (!isRecord(parsed) || !Array.isArray(parsed['cells'])) return undefined
   const cells: unknown[] = parsed['cells']
-  if (cells.length === 0) return [{ title: 'új jegyzetfüzet', notes: ['nincs cellája'], lines: [], hiddenLines: 0 }]
+  if (cells.length === 0) return [{ title: t('preview.newNotebook'), notes: [t('preview.noCells')], lines: [], hiddenLines: 0 }]
   const blocks: PreviewBlock[] = []
   for (const [index, cell] of cells.entries()) {
     // As with MultiEdit: skipping a cell would hide part of the content to approve.
@@ -139,7 +160,7 @@ function notebookCells(path: unknown, content: string): PreviewBlock[] | undefin
     const { cell_type: cellType } = cell
     const source = cellSource(cell['source'])
     if (typeof cellType !== 'string' || source === undefined) return undefined
-    const title = `${index + 1}. ${CELL_TITLE[cellType] ?? `${cellType}-cella`}`
+    const title = t('preview.numbered', { number: index + 1, title: cellTitle(cellType) })
     blocks.push({ title, notes: [], lines: contextLines(source), hiddenLines: 0 })
   }
   return blocks
@@ -160,10 +181,10 @@ function rawBlocks(toolName: string, input: Record<string, unknown>): PreviewBlo
       const cells = notebookCells(path, content)
       if (cells !== undefined) return cells
       const lines = contextLines(content)
-      return [{ title: 'új tartalom', notes: lines.length === 0 ? ['üres'] : [], lines, hiddenLines: 0 }]
+      return [{ title: t('preview.newContent'), notes: lines.length === 0 ? [t('preview.empty')] : [], lines, hiddenLines: 0 }]
     }
     case 'Edit': {
-      const block = editBlock(input, 'módosítás')
+      const block = editBlock(input, t('preview.change'))
       return block === undefined ? undefined : [block]
     }
     case 'MultiEdit': {
@@ -173,7 +194,7 @@ function rawBlocks(toolName: string, input: Record<string, unknown>): PreviewBlo
       for (const [index, edit] of edits.entries()) {
         // Skipping an unreadable change would hide part of the content to approve: the whole
         // request goes to the raw view instead.
-        const block = editBlock(edit, `${index + 1}. módosítás`)
+        const block = editBlock(edit, t('preview.numbered', { number: index + 1, title: t('preview.change') }))
         if (block === undefined) return undefined
         blocks.push(block)
       }

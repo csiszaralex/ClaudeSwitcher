@@ -1,6 +1,6 @@
 import type { PermissionRule } from '@claudeswitcher/core'
 import { formatRule } from '@claudeswitcher/core/browser'
-import { capitalized, numberArticle } from '../shared/hungarian-text.js'
+import { t } from '../shared/i18n.js'
 
 /** The rule editor has at least this many rows. */
 export const RULE_EDITOR_MIN_ROWS = 3
@@ -44,20 +44,15 @@ export function ruleEditorSeed(rules: readonly PermissionRule[]): RuleSeed {
 export function suggestionTooltip(rules: readonly PermissionRule[]): string | undefined {
   if (rules.length === 0) return undefined
   const seed = ruleEditorSeed(rules)
-  const lines = ['A Claude Code szabályt javasol:']
+  const lines = [t('rule.suggests')]
   if (seed.text !== '') lines.push(seed.text)
-  if (seed.multiline > 0) lines.push(`${suggestionCount(seed.multiline)} többsoros, a szerkesztő kihagyja.`)
+  if (seed.multiline > 0) lines.push(t('rule.multilineInTooltip', { count: seed.multiline }))
   return lines.join('\n')
 }
 
-/** The editor's error for a line `parseRules` cannot read: its number, with the article it takes, and its text. */
+/** The editor's error for a line `parseRules` cannot read: its number and its text. */
 export function unparsableLineText(line: number, text: string): string {
-  return `${capitalized(numberArticle(String(line)))} ${String(line)}. sor nem szabály: „${text}”`
-}
-
-/** "One suggested rule" or "N suggested rules": the wording shared by the tooltip and the editor. */
-export function suggestionCount(count: number): string {
-  return count === 1 ? 'Egy javasolt szabály' : `${String(count)} javasolt szabály`
+  return t('rule.unparsable', { line, text })
 }
 
 export interface BroadRule {

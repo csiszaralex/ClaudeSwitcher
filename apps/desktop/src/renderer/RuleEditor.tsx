@@ -1,8 +1,9 @@
 import type { PermissionRule } from '@claudeswitcher/core'
+import { formatNumber, t } from '../shared/i18n.js'
 import { parseRules } from '@claudeswitcher/core/browser'
 import { useState, type JSX } from 'react'
 import { isSubmitChord, ruleScopeText, SUBMIT_CHORD_LABEL, type RuleAction } from './decision-actions.js'
-import { broadRules, editorRows, suggestionCount, unparsableLineText } from './rule-editor.js'
+import { broadRules, editorRows, unparsableLineText } from './rule-editor.js'
 import type { SessionHost } from '../shared/request-source.js'
 
 interface Props {
@@ -36,7 +37,7 @@ export function RuleEditor({ initial, multilineSuggestions, action, busy, host, 
   const problem = !parsed.ok
     ? unparsableLineText(parsed.line, parsed.text)
     : rules.length === 0
-      ? 'Legalább egy szabály kell.'
+      ? t('rule.atLeastOne')
       : undefined
 
   const broad = broadRules(rules)
@@ -61,9 +62,7 @@ export function RuleEditor({ initial, multilineSuggestions, action, busy, host, 
       </p>
       {multilineSuggestions > 0 && (
         <p className="decision-error">
-          {suggestionCount(multilineSuggestions)}{' '}
-          többsoros, ezért kimaradt: soronként egy szabályt olvasunk, így több, mást engedélyező
-          szabállyá esne szét. Írj egysoros szabályt, vagy dönts {host.inside}.
+          {t('rule.multilineSkipped', { count: multilineSuggestions, where: host.inside })}
         </p>
       )}
       <textarea
@@ -88,7 +87,7 @@ export function RuleEditor({ initial, multilineSuggestions, action, busy, host, 
       {problem !== undefined && <p className="decision-error">{problem}</p>}
       {broad.length > 0 && (
         <p className="decision-error">
-          Az eszköz minden hívását engedélyezi: {broad.map((warning) => warning.rule).join(', ')}
+          {t('rule.broad', { rules: broad.map((warning) => warning.rule).join(', ') })}
         </p>
       )}
       {broadKey !== '' && (
@@ -100,7 +99,7 @@ export function RuleEditor({ initial, multilineSuggestions, action, busy, host, 
               setBroadConfirmedFor(event.target.checked ? broadKey : undefined)
             }}
           />{' '}
-          Értem, hogy ez a szabály az eszköz minden hívását engedélyezi
+          {t('rule.confirmBroad')}
         </label>
       )}
       {machine && (
@@ -112,16 +111,16 @@ export function RuleEditor({ initial, multilineSuggestions, action, busy, host, 
               setMachineConfirmed(event.target.checked)
             }}
           />{' '}
-          Értem, hogy ez a gép minden sessionjére érvényes
+          {t('rule.confirmMachine')}
         </label>
       )}
       <div className="decision-row">
         <button type="submit" disabled={!canSubmit}>
-          <kbd>{SUBMIT_CHORD_LABEL}</kbd> Engedélyezés és a szabály felvétele
+          <kbd>{SUBMIT_CHORD_LABEL}</kbd> {t('rule.submit')}
         </button>
-        <span className="muted">{rules.length.toLocaleString('hu-HU')} szabály</span>
+        <span className="muted">{t('rule.count', { count: rules.length, shown: formatNumber(rules.length) })}</span>
         <button type="button" onClick={onCancel}>
-          Mégse
+          {t('decision.cancel')}
         </button>
       </div>
     </form>

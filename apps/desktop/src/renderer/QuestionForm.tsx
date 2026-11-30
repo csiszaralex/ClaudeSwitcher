@@ -1,4 +1,5 @@
 import type { AskQuestion } from '@claudeswitcher/core'
+import { t } from '../shared/i18n.js'
 import { useEffect, useId, useRef, useState, type JSX, type KeyboardEvent, type RefObject } from 'react'
 import { SUBMIT_CHORD_LABEL } from './decision-actions.js'
 import {
@@ -229,7 +230,7 @@ export function QuestionForm({ questions, busy, onSubmit, focus }: Props): JSX.E
           <input
             ref={otherField}
             className="other"
-            placeholder="Egyéb (szabad szöveg)"
+            placeholder={t('question.other')}
             value={state[question.question]?.other ?? ''}
             onFocus={() => {
               setCursor(otherCursor(question))
@@ -243,7 +244,7 @@ export function QuestionForm({ questions, busy, onSubmit, focus }: Props): JSX.E
       )}
       <div className="decision-row">
         <button type="submit" disabled={!complete || busy}>
-          <kbd>{SUBMIT_CHORD_LABEL}</kbd> Válasz elküldése
+          <kbd>{SUBMIT_CHORD_LABEL}</kbd> {t('question.submit')}
         </button>
       </div>
     </form>

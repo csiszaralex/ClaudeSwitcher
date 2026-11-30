@@ -149,6 +149,18 @@ export function t<K extends MessageKey>(key: K, ...args: MessageArgs<K>): string
 }
 
 /**
+ * A number with the digit grouping of the active language (`12 345` in Hungarian, `12,345` in
+ * English); English grouping for a code the runtime does not know.
+ */
+export function formatNumber(value: number): string {
+  try {
+    return value.toLocaleString(active.code)
+  } catch {
+    return value.toLocaleString('en')
+  }
+}
+
+/**
  * A language from IPC, checked: a code, a name, and messages that are each a text or a plural
  * mapping. `undefined` when any part is malformed.
  */
