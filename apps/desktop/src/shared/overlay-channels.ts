@@ -103,6 +103,10 @@ export const OVERLAY_CHANNELS = {
   settings: 'settings:get',
   /** This app's version (main `app.getVersion()`); the renderer reads it with a check (`readAppVersion`). */
   appVersion: 'app:version',
+  /** The active language (`shared/i18n.ts` `Language`); the renderer reads it with a check (`readLanguage`). */
+  language: 'i18n:language',
+  /** Pushed by the main process with the new language when the active one changed, as `language` answers. */
+  languageChanged: 'i18n:language-changed',
   /**
    * Pushed by the main process when the overlay window is shown. The optional argument is the
    * session id to select (a clicked notification); the renderer reads it with a check.

@@ -14,6 +14,15 @@ export const SETUP_CHANNELS = {
   changed: 'setup:changed',
   /** Pushed when a hotkey capture ended, with a `CapturedPayload` (`main/setup-window.ts`). */
   captured: 'setup:captured',
+  /** The active language (`shared/i18n.ts` `Language`); the renderer reads it with `readLanguage`. */
+  language: 'setup:language',
+  /** Pushed with the new language when the active one changed (`main/index.ts` `applyLanguage`). */
+  languageChanged: 'setup:language-changed',
+  /**
+   * Opens the languages folder (`main/languages.ts` `languagesDir`) in the file manager, creating it
+   * first; answers `''`, or the reason it did not open.
+   */
+  openLanguages: 'setup:open-languages',
 } as const
 
 /** The reply to `install` and `uninstall`. */

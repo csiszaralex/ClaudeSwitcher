@@ -1,4 +1,5 @@
 import { isRecord } from '@claudeswitcher/core/browser'
+import { t, type LanguageChoice } from '../shared/i18n.js'
 import type { HotkeyRegistration, HotkeyStatus } from '../shared/hotkey-status.js'
 import { isIntegrationKind, type IntegrationKind } from '../shared/integration.js'
 import {
@@ -37,14 +38,25 @@ function readKeys(raw: unknown): SettingKey[] | undefined {
   return keys.length === raw.length ? keys : undefined
 }
 
+function readLanguageChoices(raw: unknown): LanguageChoice[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const choices: LanguageChoice[] = []
+  for (const item of raw) {
+    if (!isRecord(item) || typeof item['code'] !== 'string' || typeof item['name'] !== 'string') return undefined
+    choices.push({ code: item['code'], name: item['name'] })
+  }
+  return choices
+}
+
 /** The setup state from IPC, or `undefined` if any part of it is malformed. */
 export function readSetupState(raw: unknown): SetupState | undefined {
   if (!isRecord(raw)) return undefined
   const values = parseSettingValues(raw['values'])
   const ask = readKeys(raw['ask'])
   const hotkey = readHotkeyRegistration(raw['hotkey'])
+  const languages = readLanguageChoices(raw['languages'])
   const { installed, integration, integrationAdvice, showAll } = raw
-  if (values === undefined || ask === undefined || hotkey === undefined) return undefined
+  if (values === undefined || ask === undefined || hotkey === undefined || languages === undefined) return undefined
   if (typeof installed !== 'boolean' || typeof showAll !== 'boolean' || !isIntegrationKind(integration)) {
     return undefined
   }
@@ -57,6 +69,7 @@ export function readSetupState(raw: unknown): SetupState | undefined {
     integration,
     ...(integrationAdvice === undefined ? {} : { integrationAdvice }),
     showAll,
+    languages,
   }
 }
 
@@ -86,7 +99,7 @@ export function mergeExternal(
 export function readSaveReply(raw: unknown): { ok: true } | { ok: false; reason: string } {
   if (isRecord(raw) && raw['ok'] === true) return { ok: true }
   if (isRecord(raw) && raw['ok'] === false && typeof raw['reason'] === 'string') return { ok: false, reason: raw['reason'] }
-  return { ok: false, reason: MALFORMED_REPLY }
+  return { ok: false, reason: t('setup.malformedReply') }
 }
 
 /** The answer to `setup:install`; anything malformed is a failure. */
@@ -94,26 +107,24 @@ export function readInstallReply(raw: unknown): InstallReply {
   if (isRecord(raw) && typeof raw['ok'] === 'boolean' && typeof raw['message'] === 'string') {
     return { ok: raw['ok'], message: raw['message'] }
   }
-  return { ok: false, message: MALFORMED_REPLY }
+  return { ok: false, message: t('setup.malformedReply') }
 }
-
-const MALFORMED_REPLY = 'A ClaudeSwitcher érvénytelen választ adott.'
 
 /**
  * The integration row's text. A missing integration never adds to `ask`: it is an action. A stale
  * one shows what to do and why (`SetupState.integrationAdvice`, the tray notice's text); without it
- * only "Elavult", beside the install button.
+ * only the bare state, beside the install button.
  */
 export function integrationLabel(kind: IntegrationKind, advice?: string): string {
   switch (kind) {
     case 'current':
-      return 'Telepítve'
+      return t('setup.integration.current')
     case 'stale':
-      return advice === undefined ? 'Elavult' : `Elavult, ${advice}`
+      return advice === undefined ? t('setup.integration.stale') : t('setup.integration.staleAdvice', { advice })
     case 'not-installed':
-      return 'Nincs telepítve'
+      return t('setup.integration.notInstalled')
     case 'unknown':
-      return 'Ismeretlen, a settings.json nem olvasható'
+      return t('setup.integration.unknown')
   }
 }
 
@@ -133,6 +144,15 @@ export function integrationActions(kind: IntegrationKind): IntegrationAction[] {
     case 'unknown':
       return ['install', 'uninstall']
   }
+}
+
+/**
+ * The answer to `setup:open-languages`: `undefined` when the folder opened, else the text to show
+ * (the main process's reason, or the malformed reply's).
+ */
+export function readFolderReply(raw: unknown): string | undefined {
+  if (raw === '') return undefined
+  return typeof raw === 'string' ? raw : t('setup.malformedReply')
 }
 
 /** The `setup:captured` payload: the captured accelerator, or `undefined` for a cancelled capture. */

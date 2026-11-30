@@ -72,6 +72,13 @@ export interface ClaudeSwitcherApi {
   settings: () => Promise<unknown>
   /** The main process gives this app's version as a string; the renderer reads it with a check (`readAppVersion`). */
   appVersion: () => Promise<unknown>
+  /** The active language; the renderer reads it with a check (`readLanguage`). */
+  language: () => Promise<unknown>
+  /**
+   * Subscribes to the main process's push of a new active language (answered like `language`); the
+   * returned function unsubscribes. As with `onShown`, the callback gets only the payload.
+   */
+  onLanguageChanged: (callback: (raw: unknown) => void) => () => void
   /**
    * Subscribes to the overlay's appearance; the returned function unsubscribes. The renderer gets
    * only its own callback, not the `IpcRendererEvent`: through that `ipcRenderer` would be reachable.

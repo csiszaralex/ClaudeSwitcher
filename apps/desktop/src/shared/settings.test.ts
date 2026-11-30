@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_HOTKEY, DEFAULT_SETTINGS, SETTINGS, isInstalledOnly, isSettingKey, parseSettingValues, pickSettings, settingsToAsk } from './settings.js'
+import { DEFAULT_HOTKEY, DEFAULT_SETTINGS, SETTINGS, SYSTEM_LANGUAGE, isInstalledOnly, isLanguageValue, isSettingKey, parseSettingValues, pickSettings, settingLabel, settingsToAsk } from './settings.js'
 import type { BooleanSettingKey, SettingKey, SettingValues } from './settings.js'
 
 describe('SETTINGS', () => {
   it('lists the settings in window order with the tray labels', () => {
-    expect(SETTINGS.map((setting) => setting.key)).toEqual(['autostart', 'hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates', 'hotkey'])
-    expect(SETTINGS.map((setting) => setting.label)).toEqual([
+    expect(SETTINGS.map((setting) => setting.key)).toEqual(['autostart', 'hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates', 'hotkey', 'language'])
+    expect(SETTINGS.map((setting) => settingLabel(setting.key))).toEqual([
       'Induljon el bejelentkezéskor',
       'Elrejtés az utolsó döntés után',
       'Ugrás a pontos Claude-tabra',
@@ -13,6 +13,7 @@ describe('SETTINGS', () => {
       'Értesítés, ha egy session végzett',
       'Frissítések keresése',
       'Gyorsbillentyű',
+      'Nyelv',
     ])
   })
 
@@ -24,6 +25,22 @@ describe('SETTINGS', () => {
   it('notifies on a request by default and on a finished session only when asked', () => {
     expect(DEFAULT_SETTINGS.notifyOnRequest).toBe(true)
     expect(DEFAULT_SETTINGS.notifyOnFinish).toBe(false)
+  })
+
+  it('follows the system language by default', () => {
+    expect(DEFAULT_SETTINGS.language).toBe(SYSTEM_LANGUAGE)
+  })
+})
+
+describe('isLanguageValue', () => {
+  it('takes system and a language code, the name of a language file', () => {
+    for (const value of ['system', 'hu', 'en', 'fr', 'pt-BR', 'zh-Hant', 'fil']) expect(isLanguageValue(value), value).toBe(true)
+  })
+
+  it('refuses anything else', () => {
+    for (const value of ['', 'System', 'x', 'abcd', 'fr_FR', 'fr-', '../fr', 'fr.yml', 3, undefined, null]) {
+      expect(isLanguageValue(value), String(value)).toBe(false)
+    }
   })
 })
 
@@ -45,7 +62,7 @@ describe('isSettingKey', () => {
 })
 
 describe('settingsToAsk', () => {
-  it('asks everything on a first start', () => {
+  it('asks everything but the language on a first start', () => {
     expect(settingsToAsk(new Set(), { installed: true })).toEqual([
       'autostart',
       'hideAfterLastDecision',
@@ -55,6 +72,11 @@ describe('settingsToAsk', () => {
       'checkForUpdates',
       'hotkey',
     ])
+  })
+
+  it('never asks the language, so an update that adds it opens no window', () => {
+    const confirmed = new Set<SettingKey>(['autostart', 'hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates', 'hotkey'])
+    expect(settingsToAsk(confirmed, { installed: true })).toEqual([])
   })
 
   it('asks only the new setting after an update', () => {
@@ -110,6 +132,14 @@ describe('parseSettingValues', () => {
     expect(parseSettingValues({ ...DEFAULT_SETTINGS, hotkey: 7 })).toBeUndefined()
   })
 
+  it('takes a language code and rejects a value that is none', () => {
+    expect(parseSettingValues({ ...DEFAULT_SETTINGS, language: 'fr' })?.language).toBe('fr')
+    expect(parseSettingValues({ ...DEFAULT_SETTINGS, language: 'fr.yml' })).toBeUndefined()
+    const withoutLanguage: Partial<SettingValues> = { ...DEFAULT_SETTINGS }
+    delete withoutLanguage.language
+    expect(parseSettingValues(withoutLanguage)).toBeUndefined()
+  })
+
   it('rejects extra keys and inputs that are not objects', () => {
     expect(parseSettingValues({ ...DEFAULT_SETTINGS, extra: 1 })).toBeUndefined()
     for (const bad of [null, undefined, 'x', 3, [], true]) expect(parseSettingValues(bad)).toBeUndefined()
@@ -123,5 +153,6 @@ describe('pickSettings', () => {
     expect(pickSettings(values, [])).toEqual({})
     expect(pickSettings({ ...values, checkForUpdates: false }, ['checkForUpdates'])).toEqual({ checkForUpdates: false })
     expect(pickSettings({ ...values, notifyOnFinish: true }, ['notifyOnFinish'])).toEqual({ notifyOnFinish: true })
+    expect(pickSettings({ ...values, language: 'fr' }, ['language'])).toEqual({ language: 'fr' })
   })
 })

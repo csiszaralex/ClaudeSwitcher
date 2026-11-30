@@ -1,7 +1,9 @@
+import { t } from './i18n.js'
+
 /**
- * What a hotkey registration ended in, and the Hungarian text for it. The tray menu and the setup
- * window both show it, so it lives here: compiled by the main and the renderer projects alike, it
- * imports no `node:` module. The registration itself is in `main/hotkey.ts`.
+ * What a hotkey registration ended in, and the text for it. The tray menu and the setup window both
+ * show it, so it lives here: compiled by the main and the renderer projects alike, it imports no
+ * `node:` module. The registration itself is in `main/hotkey.ts`.
  */
 
 /**
@@ -24,12 +26,11 @@ export interface HotkeyRegistration {
 /** The tray menu's hotkey line: what holds, and if something does not, what to fix. */
 export function hotkeyLabel(registration: HotkeyRegistration): string {
   const { requested, status, fallback } = registration
-  if (status === 'registered') return `Gyorsbillentyű: ${requested}`
-  if (status === 'taken') return `Gyorsbillentyű: ${requested}, FOGLALT, nem működik`
-  const invalid = `ÉRVÉNYTELEN gyorsbillentyű: ${requested}`
-  if (fallback?.status === 'registered') return `${invalid}, alapérték él (${fallback.accelerator})`
-  if (fallback?.status === 'taken') return `${invalid}, az alapérték (${fallback.accelerator}) is FOGLALT`
-  return `${invalid}, nincs működő gyorsbillentyű`
+  if (status === 'registered') return t('hotkey.registered', { hotkey: requested })
+  if (status === 'taken') return t('hotkey.taken', { hotkey: requested })
+  if (fallback?.status === 'registered') return t('hotkey.invalidDefaultHolds', { hotkey: requested, fallback: fallback.accelerator })
+  if (fallback?.status === 'taken') return t('hotkey.invalidDefaultTaken', { hotkey: requested, fallback: fallback.accelerator })
+  return t('hotkey.invalidNone', { hotkey: requested })
 }
 
 /**
@@ -37,13 +38,10 @@ export function hotkeyLabel(registration: HotkeyRegistration): string {
  * hotkey registered again; normally it holds, but another application may have taken it meanwhile.
  */
 export function hotkeyRefusal(tried: string, attempted: Exclude<HotkeyStatus, 'registered'>, kept: HotkeyRegistration): string {
-  const why =
-    attempted === 'taken'
-      ? `Ez a gyorsbillentyű foglalt, egy másik alkalmazás használja: ${tried}.`
-      : `Ez nem érvényes gyorsbillentyű: ${tried}.`
+  const why = attempted === 'taken' ? t('hotkey.refusedTaken', { hotkey: tried }) : t('hotkey.refusedInvalid', { hotkey: tried })
   const old =
     kept.status === 'registered'
-      ? `Marad a régi: ${kept.requested}.`
-      : `A régit (${kept.requested}) sem sikerült visszavenni, most nincs működő gyorsbillentyű.`
+      ? t('hotkey.keptOld', { hotkey: kept.requested })
+      : t('hotkey.lostOld', { hotkey: kept.requested })
   return `${why} ${old}`
 }

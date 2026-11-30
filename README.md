@@ -216,6 +216,14 @@ In the mode the app allows the session's requests by itself, the moment they arr
 
 A request the mode allows never shows in the list, raises no toast and does not colour the tray. A row in the mode is green and carries an **"auto N"** tag: N is how many requests the mode has allowed since your last own prompt to the session (or since it was turned on, if that was later). It starts again at 0 whenever you send the session a new prompt, also while the list is closed. A message another session sent it, a tool result and a slash command do not count as your prompt. The app reads your prompts from the session's transcript, so the reset shows within a few seconds (the app scans the transcripts every 3 seconds). The log (**"Napló megnyitása"** in the tray) gets a line for each, with the session and the tool's name, never the command or the file. The mode is kept in memory only: it ends when the app quits, and for a session that has been gone (not listed, with nothing waiting) for 30 seconds while the app sees other sessions.
 
+### Languages
+
+The settings window's **"Nyelv"** (language) row chooses the language of the GUI. **"A rendszer nyelve"** (the system language, the default) takes the first of Windows' preferred display languages that the app has (`hu-HU` gives Hungarian), and Hungarian when it has none of them. A change takes effect at once, without a restart: the list, the settings window, the tray menu and its tooltip, and every later notification and dialog. The built-in language is Hungarian.
+
+You can add a language of your own. **"Nyelvi mappa megnyitása"** (open the languages folder), beside the select, opens `%APPDATA%\@claudeswitcher\desktop\languages`. The app writes `example.yml` there at every start: every text of the app in English, with a header that says how to use it. Copy it in the same folder to a file named after the language code, for example `fr.yml`, set its `name:` (the name the select shows, such as `Français`), and translate the texts, keeping every `{placeholder}`. The next time the settings window opens, the language is in the select. A text your file leaves out is shown in English, and a key the app does not know is ignored and logged once. A file that cannot be read (not valid YAML, a malformed entry) is left out of the select, and the log (**"Napló megnyitása"**) says why. Do not edit `example.yml` itself: the app writes it again at the next start.
+
+What you type stays as you type it: a reason sent to a session is not translated, nor the time phrases of [Excluding a session until a time](#excluding-a-session-until-a-time). The log is always in English.
+
 ## Uninstall
 
 1. Open the settings window from the tray (**"Beállítások…"**) and click **"Eltávolítás"** in the **"Claude Code-integráció"** section. The window shows **"Nincs telepítve"** (not installed) once the hooks are gone from `settings.json`.

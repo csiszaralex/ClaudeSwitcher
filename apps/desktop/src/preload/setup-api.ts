@@ -32,4 +32,10 @@ export interface SetupApi {
    * `ipcRenderer`.
    */
   onChanged: (callback: () => void) => () => void
+  /** The active language; the renderer reads it with `readLanguage`. */
+  language: () => Promise<unknown>
+  /** Subscribes to `setup:language-changed` (answered like `language`); the returned function unsubscribes. */
+  onLanguageChanged: (callback: (raw: unknown) => void) => () => void
+  /** Opens the languages folder; the answer is `''` or the reason it failed (`readFolderReply`). */
+  openLanguagesFolder: () => Promise<unknown>
 }

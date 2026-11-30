@@ -16,6 +16,7 @@ import { onTestFinished, vi, type Mock } from 'vitest'
 import type { ClaudeSwitcherApi } from '../preload/api.js'
 import type { AutoAcceptEntry } from '../shared/auto-accept.js'
 import type { DueEntry, ExcludedReply, WeeklyReset } from '../shared/excluded-sessions.js'
+import { activeLanguage } from '../shared/i18n.js'
 import type { ConversationReply } from '../shared/overlay-channels.js'
 import { clearFinish, seenFinishesReply, type SeenFinish } from '../shared/session-finished.js'
 import { App } from './App.js'
@@ -190,6 +191,9 @@ function fakeApi(
     decide: vi.fn(() => Promise.resolve({ ok: true })),
     settings: vi.fn(() => Promise.resolve({ hideAfterLastDecision: true })),
     appVersion: vi.fn(() => Promise.resolve('0.0.0-test')),
+    // The tests' language is the process's, `hu` (`main/i18n-test-setup.ts`); a switch is `language.test.ts`'s.
+    language: vi.fn(() => Promise.resolve(activeLanguage())),
+    onLanguageChanged: vi.fn(() => () => undefined),
     onShown: vi.fn((callback: (preferred: string | undefined) => void) => {
       shown.add(callback)
       return () => {

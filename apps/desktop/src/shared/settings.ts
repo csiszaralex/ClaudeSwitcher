@@ -5,6 +5,7 @@
  */
 
 import { isRecord } from '@claudeswitcher/core/browser'
+import { t } from './i18n.js'
 
 /**
  * The default of the overlay hotkey.
@@ -24,6 +25,7 @@ export type SettingKey =
   | 'notifyOnFinish'
   | 'checkForUpdates'
   | 'hotkey'
+  | 'language'
 
 export interface SettingValues {
   /** Start at login. The OS login item is the source of truth; the config only records the answer. */
@@ -40,26 +42,56 @@ export interface SettingValues {
   checkForUpdates: boolean
   /** Electron accelerator, e.g. `Shift+Alt+Space`. */
   hotkey: string
+  /**
+   * The GUI's language: `system` (`SYSTEM_LANGUAGE`) or a language code, the name of its file
+   * (`hu`, or `fr` for the user's own `fr.yml`). Which language it means: `main/languages.ts`
+   * `resolveLanguageCode`.
+   */
+  language: string
 }
 
-export type BooleanSettingKey = Exclude<SettingKey, 'hotkey'>
+export type BooleanSettingKey = Exclude<SettingKey, 'hotkey' | 'language'>
 
 export interface SettingDefinition {
   key: SettingKey
-  kind: 'boolean' | 'hotkey'
-  label: string
+  kind: 'boolean' | 'hotkey' | 'language'
 }
 
-/** Window order. */
+/** Window order. A setting's label is its `setting.<key>` message (`settingLabel`). */
 export const SETTINGS: readonly SettingDefinition[] = [
-  { key: 'autostart', kind: 'boolean', label: 'Induljon el bejelentkezéskor' },
-  { key: 'hideAfterLastDecision', kind: 'boolean', label: 'Elrejtés az utolsó döntés után' },
-  { key: 'jumpToTab', kind: 'boolean', label: 'Ugrás a pontos Claude-tabra' },
-  { key: 'notifyOnRequest', kind: 'boolean', label: 'Értesítés engedélykérésnél' },
-  { key: 'notifyOnFinish', kind: 'boolean', label: 'Értesítés, ha egy session végzett' },
-  { key: 'checkForUpdates', kind: 'boolean', label: 'Frissítések keresése' },
-  { key: 'hotkey', kind: 'hotkey', label: 'Gyorsbillentyű' },
+  { key: 'autostart', kind: 'boolean' },
+  { key: 'hideAfterLastDecision', kind: 'boolean' },
+  { key: 'jumpToTab', kind: 'boolean' },
+  { key: 'notifyOnRequest', kind: 'boolean' },
+  { key: 'notifyOnFinish', kind: 'boolean' },
+  { key: 'checkForUpdates', kind: 'boolean' },
+  { key: 'hotkey', kind: 'hotkey' },
+  { key: 'language', kind: 'language' },
 ]
+
+/** A setting's label in the active language; the tray and the setup window both show it. */
+export function settingLabel(key: SettingKey): string {
+  return t(`setting.${key}`)
+}
+
+/** The `language` value that follows the system's preferred languages. */
+export const SYSTEM_LANGUAGE = 'system'
+
+/**
+ * A language code as the name of a language file gives it (`main/languages.ts`): a language of 2 or 3
+ * letters, then optional subtags (`fr`, `pt-BR`).
+ */
+export function isLanguageCode(value: string): boolean {
+  return /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/.test(value)
+}
+
+/**
+ * A usable `language` value: `system` or a language code. A code whose file is gone still counts: it
+ * then reads as `system` (`resolveLanguageCode`), and comes back with its file.
+ */
+export function isLanguageValue(value: unknown): value is string {
+  return typeof value === 'string' && (value === SYSTEM_LANGUAGE || isLanguageCode(value))
+}
 
 export const DEFAULT_SETTINGS: SettingValues = {
   autostart: true,
@@ -69,6 +101,7 @@ export const DEFAULT_SETTINGS: SettingValues = {
   notifyOnFinish: false,
   checkForUpdates: true,
   hotkey: DEFAULT_HOTKEY,
+  language: SYSTEM_LANGUAGE,
 }
 
 /**
@@ -78,8 +111,11 @@ export const DEFAULT_SETTINGS: SettingValues = {
  */
 const INSTALLED_ONLY_SETTINGS: ReadonlySet<SettingKey> = new Set<SettingKey>(['autostart', 'checkForUpdates'])
 
-/** Why an installed-only row is read-only in a repo build; the tray and the setup window both show it. */
-export const INSTALLED_ONLY_NOTE = 'csak a telepített appban'
+/**
+ * The settings the setup window never asks by itself: the language follows the system until the user
+ * picks one, so an update that adds it does not open the window.
+ */
+const NEVER_ASKED: ReadonlySet<SettingKey> = new Set<SettingKey>(['language'])
 
 /** True when `key` is read-only unless the app runs as the installed app. */
 export function isInstalledOnly(key: SettingKey): boolean {
@@ -101,7 +137,7 @@ export function isHotkeyValue(value: unknown): value is string {
 export function parseSettingValues(raw: unknown): SettingValues | undefined {
   if (!isRecord(raw)) return undefined
   if (Object.keys(raw).length !== SETTINGS.length) return undefined
-  const { autostart, hideAfterLastDecision, jumpToTab, notifyOnRequest, notifyOnFinish, checkForUpdates, hotkey } = raw
+  const { autostart, hideAfterLastDecision, jumpToTab, notifyOnRequest, notifyOnFinish, checkForUpdates, hotkey, language } = raw
   if (
     typeof autostart !== 'boolean' ||
     typeof hideAfterLastDecision !== 'boolean' ||
@@ -112,17 +148,17 @@ export function parseSettingValues(raw: unknown): SettingValues | undefined {
   ) {
     return undefined
   }
-  if (!isHotkeyValue(hotkey)) return undefined
-  return { autostart, hideAfterLastDecision, jumpToTab, notifyOnRequest, notifyOnFinish, checkForUpdates, hotkey }
+  if (!isHotkeyValue(hotkey) || !isLanguageValue(language)) return undefined
+  return { autostart, hideAfterLastDecision, jumpToTab, notifyOnRequest, notifyOnFinish, checkForUpdates, hotkey, language }
 }
 
-/** The settings the user has not confirmed yet, in window order. */
+/** The settings the user has not confirmed yet, in window order; never one of `NEVER_ASKED`. */
 export function settingsToAsk(
   confirmed: ReadonlySet<SettingKey>,
   options: { installed: boolean },
 ): SettingKey[] {
   return SETTINGS.map((setting) => setting.key).filter(
-    (key) => !confirmed.has(key) && (options.installed || !isInstalledOnly(key)),
+    (key) => !confirmed.has(key) && !NEVER_ASKED.has(key) && (options.installed || !isInstalledOnly(key)),
   )
 }
 
@@ -153,6 +189,9 @@ export function pickSettings(values: SettingValues, keys: Iterable<SettingKey>):
         break
       case 'hotkey':
         picked.hotkey = values.hotkey
+        break
+      case 'language':
+        picked.language = values.language
         break
     }
   }
