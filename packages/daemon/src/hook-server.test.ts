@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { serve } from '@hono/node-server'
-import { HOOK_CONTRACT, hookPath } from '@claudeswitcher/core'
+import { HOOK_CONTRACT, STATUS_LINE_PATH, hookPath } from '@claudeswitcher/core'
 import { hookPayload, tempDir } from '@claudeswitcher/core/testing'
 import { describe, expect, it, vi, type Mock } from 'vitest'
-import { createHookApp, type HookEvents } from './hook-server.js'
+import { STATUS_LINE_MAX_BYTES, createHookApp, type HookEvents } from './hook-server.js'
 import { waitFor } from './test-helpers.js'
 
 const TOKEN = 'test-token'
@@ -234,8 +234,95 @@ describe('POST /hooks/lifecycle/:kind', () => {
 })
 
 describe('POST /statusline', () => {
-  it('is gone with the retired rate-limit feature', async () => {
-    expect((await post(createHookApp(TOKEN, events()), '/statusline', { rate_limits: {} })).status).toBe(404)
+  /** An invented statusLine input in the measured shape. */
+  const INPUT = {
+    session_id: '0d3b7e52-41a6-4f0c-8e29-6c1a5b9d2f47',
+    model: { id: 'claude-opus-5-5', display_name: 'Opus 5.5' },
+    rate_limits: { five_hour: { used_percentage: 7, resets_at: 1_893_456_000 } },
+  }
+
+  it('hands the input to onStatusLine and answers its line as plain text', async () => {
+    const onStatusLine = vi.fn(() => 'Opus 5.5 · 5h 7%')
+    const app = createHookApp(TOKEN, { ...events(), onStatusLine })
+    const res = await post(app, STATUS_LINE_PATH, INPUT)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toMatch(/^text\/plain/)
+    expect(await res.text()).toBe('Opus 5.5 · 5h 7%')
+    expect(onStatusLine).toHaveBeenCalledWith(INPUT)
+  })
+
+  it('refuses a report without the right token, and never calls onStatusLine then', async () => {
+    const onStatusLine = vi.fn(() => 'line')
+    const app = createHookApp(TOKEN, { ...events(), onStatusLine })
+    expect((await post(app, STATUS_LINE_PATH, INPUT, 'nope')).status).toBe(401)
+    expect((await app.request(STATUS_LINE_PATH, { method: 'POST', body: '{}' })).status).toBe(401)
+    expect(onStatusLine).not.toHaveBeenCalled()
+  })
+
+  it('does not count a report as a hook for the last hook time', async () => {
+    const onReceived = vi.fn()
+    const app = createHookApp(TOKEN, { ...events(), onReceived, onStatusLine: () => '' })
+    await post(app, STATUS_LINE_PATH, INPUT)
+    expect(onReceived).not.toHaveBeenCalled()
+  })
+
+  it('answers a body over the limit with a 413 and reads none of it', async () => {
+    const onStatusLine = vi.fn(() => 'line')
+    const app = createHookApp(TOKEN, { ...events(), onStatusLine })
+    const res = await post(app, STATUS_LINE_PATH, { ...INPUT, padding: 'x'.repeat(STATUS_LINE_MAX_BYTES) })
+    expect(res.status).toBe(413)
+    expect(await res.text()).toBe('')
+    expect(onStatusLine).not.toHaveBeenCalled()
+  })
+
+  it('takes a body just under the limit', async () => {
+    const onStatusLine = vi.fn(() => 'line')
+    const app = createHookApp(TOKEN, { ...events(), onStatusLine })
+    const body = JSON.stringify({ padding: 'x'.repeat(STATUS_LINE_MAX_BYTES - 100) })
+    const res = await app.request(STATUS_LINE_PATH, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
+      body,
+    })
+    expect(res.status).toBe(200)
+    expect(onStatusLine).toHaveBeenCalledTimes(1)
+  })
+
+  it('hands an empty record on for a body that is not a JSON object', async () => {
+    const onStatusLine = vi.fn(() => 'line')
+    const app = createHookApp(TOKEN, { ...events(), onStatusLine })
+    const res = await app.request(STATUS_LINE_PATH, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${TOKEN}` },
+      body: '{not json',
+    })
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe('line')
+    expect(onStatusLine).toHaveBeenCalledWith({})
+  })
+
+  it('puts the line on one line and drops the control characters', async () => {
+    const app = createHookApp(TOKEN, { ...events(), onStatusLine: () => ' Opus\n5.5\t·\u001b[31m 5h\u0007 7% \r\n' })
+    expect(await (await post(app, STATUS_LINE_PATH, INPUT)).text()).toBe('Opus 5.5 ·[31m 5h 7%')
+  })
+
+  it('answers an empty line when onStatusLine throws or is missing', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const failure = new Error('format failed')
+    const throwing = createHookApp(TOKEN, {
+      ...events(),
+      onStatusLine: () => {
+        throw failure
+      },
+    })
+    const res = await post(throwing, STATUS_LINE_PATH, INPUT)
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe('')
+    expect(logged).toHaveBeenCalledWith('[hook] statusline handler failed', failure)
+    logged.mockRestore()
+    const missing = await post(createHookApp(TOKEN, events()), STATUS_LINE_PATH, INPUT)
+    expect(missing.status).toBe(200)
+    expect(await missing.text()).toBe('')
   })
 })
 

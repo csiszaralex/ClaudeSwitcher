@@ -1,5 +1,7 @@
 import { appendFile } from 'node:fs/promises'
 import {
+  STATUS_LINE_PATH,
+  flatText,
   hookPath,
   isLifecycleKind,
   isRecord,
@@ -12,6 +14,7 @@ import {
   type PermissionRequestInfo,
 } from '@claudeswitcher/core'
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import type { ToolUseEvent } from './decision-broker.js'
 import { matchesSecret } from './token-compare.js'
 
@@ -39,8 +42,32 @@ export interface HookEvents {
   onPreToolUse(event: ToolUseEvent): void
   onPostToolUse(event: { sessionId: string; toolUseId: string }): void
   onSubagentStop(event: { sessionId: string; agentId: string }): void
-  /** Called once for every request that passed the token check, before its route (the diagnostics' last hook time). */
+  /**
+   * The statusLine command's report (`STATUS_LINE_PATH`): Claude Code's statusLine input as the
+   * command posted it, an empty record when the body was not a JSON object. Returns the line the
+   * command prints. Without it the route answers an empty line.
+   */
+  onStatusLine?(input: Record<string, unknown>): string
+  /**
+   * Called once for every hook request that passed the token check, before its route (the
+   * diagnostics' last hook time). Not for the statusLine report: it is not a hook.
+   */
   onReceived?(): void
+}
+
+/**
+ * The largest statusLine body the route reads. The measured input was 953 to 1609 bytes (design
+ * doc, "The plan usage from the statusLine"); a bound, not a measurement. A larger one gets a 413.
+ */
+export const STATUS_LINE_MAX_BYTES = 64 * 1024
+
+/**
+ * The reply line on one line: the line breaks and the runs of whitespace collapsed (`flatText`)
+ * and every other control character dropped, so nothing in it can move the terminal's cursor or
+ * colour its footer.
+ */
+function oneLine(text: string): string {
+  return (flatText(text) ?? '').replace(/\p{Cc}/gu, '')
 }
 
 /**
@@ -104,7 +131,7 @@ export function createHookApp(token: string, events: HookEvents, rawLogPath?: st
       return c.text('unauthorized', 401)
     }
     try {
-      events.onReceived?.()
+      if (c.req.path !== STATUS_LINE_PATH) events.onReceived?.()
     } catch (error) {
       console.error('[hook] receive handler failed', error)
     }
@@ -215,6 +242,23 @@ export function createHookApp(token: string, events: HookEvents, rawLogPath?: st
     const agentId = nonEmptyString(b['agent_id'])
     if (sessionId !== undefined && agentId !== undefined) events.onSubagentStop({ sessionId, agentId })
   })
+
+  // The statusLine command's report. Token-checked like the hooks (the middleware above), its body
+  // bounded, its answer the line the command prints, as plain text. Any error answers an empty line:
+  // the command then prints nothing, and the session goes on. The raw hook log does not record it:
+  // it is not a hook body, and the command runs on every refresh of the footer.
+  app.post(
+    STATUS_LINE_PATH,
+    bodyLimit({ maxSize: STATUS_LINE_MAX_BYTES, onError: (c) => c.text('', 413) }),
+    async (c) => {
+      try {
+        return c.text(oneLine(events.onStatusLine?.(await body(c)) ?? ''), 200)
+      } catch (error) {
+        console.error('[hook] statusline handler failed', error)
+        return c.text('', 200)
+      }
+    },
+  )
 
   return app
 }
