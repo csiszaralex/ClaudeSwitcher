@@ -81,6 +81,14 @@ function hasValidSenders(activity: unknown): boolean {
 }
 
 /**
+ * Whether a session's `activity.model` and `activity.effort` are absent or strings: the source line
+ * shows them as text (`agent-label.ts` `agentLabel`). A bad one drops the session, like a bad sender.
+ */
+function hasValidAgent(activity: unknown): boolean {
+  return !isRecord(activity) || (optionalString(activity['model']) && optionalString(activity['effort']))
+}
+
+/**
  * Cleans a state payload, or returns `undefined`. Never throws.
  *
  * Every state the overlay gets goes through this: the reply to its request and every push
@@ -114,6 +122,8 @@ export function sanitizeState(payload: unknown): DaemonState | undefined {
         optionalString(view['messagingSocketPath']) &&
         // Optional: the senders the session works for. If present, a list of senders with a string pipe.
         hasValidSenders(view['activity']) &&
+        // Optional: the main agent's model and effort. If present, strings.
+        hasValidAgent(view['activity']) &&
         // Optional: present only with an active subagent. If present, every element has the shape
         // the row summary reads.
         (view['subagents'] === undefined || (Array.isArray(view['subagents']) && view['subagents'].every(isSubagent))),

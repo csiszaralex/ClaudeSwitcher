@@ -46,6 +46,21 @@ describe('sanitizeState sessions', () => {
     expect(sessionsOf(payload)).toEqual([good, { sessionId: 'f', activity: {} }])
   })
 
+  it('keeps a session with a string model and effort, and drops one whose model or effort is not a string', () => {
+    const good = { sessionId: 'a', activity: { model: 'claude-opus-5-5', effort: 'medium' } }
+    const onlyModel = { sessionId: 'b', activity: { model: 'claude-opus-5-5' } }
+    const payload = {
+      sessions: [
+        good,
+        onlyModel,
+        { sessionId: 'c', activity: { model: 5 } },
+        { sessionId: 'd', activity: { model: 'claude-opus-5-5', effort: { level: 'high' } } },
+        { sessionId: 'e', activity: { effort: null } },
+      ],
+    }
+    expect(sessionsOf(payload)).toEqual([good, onlyModel])
+  })
+
   it('keeps a session carrying an entrypoint string, and drops one whose entrypoint is not a string', () => {
     // Optional in `SessionView` (it comes from the registry record when there is one). If present it must be a string.
     const payload = {

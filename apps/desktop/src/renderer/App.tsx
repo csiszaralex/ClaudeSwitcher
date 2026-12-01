@@ -50,6 +50,7 @@ import { moveSelection, nextAfterDecision, resolveSelectedIndex, selectOnShow, t
 import { isSearchChord, isSearchKey, searchKeysLabel } from './session-search.js'
 import { hasRemoteControl, outsideAppMessage } from './session-marker.js'
 import { SourceLabel } from './SourceLabel.js'
+import { agentLabel, type AgentLabel } from './agent-label.js'
 import { UntilBar } from './UntilBar.js'
 import { sessionUsageLimit, usageLimitStatusText } from './usage-limit.js'
 import { useAppVersion, withAppVersion } from './useAppVersion.js'
@@ -74,13 +75,13 @@ function JumpNotice({
   text: string
   host: SessionHost
   sessionId: string
-  origin?: { source: RequestSource; folder: string | undefined } | undefined
+  origin?: { source: RequestSource; agent: AgentLabel | undefined; folder: string | undefined } | undefined
 }): JSX.Element {
   return (
     <section className="decision">
       {origin !== undefined && (
         <p className="decision-source">
-          <SourceLabel source={origin.source} />
+          <SourceLabel source={origin.source} agent={origin.agent} />
           {origin.folder !== undefined && (
             <span className="muted" title={origin.folder}>
               {origin.folder}
@@ -191,6 +192,8 @@ export function App({
   // The status bar's left part, when no panel names them: where the selected session comes from,
   // and its folder. The source also names the host in the panel's and the notices' texts.
   const selectedSource = requestSource(selectedRowView?.session?.entrypoint)
+  // The model and the effort of the selected session's main agent, after its source wherever that shows.
+  const selectedAgent = agentLabel(selectedRowView?.session?.activity)
   const selectedFolder = selectedRowView === undefined ? undefined : rowFolder(selectedRowView)
   // The account's usage limit for the status bar, on the overlay's one-second clock (`now`).
   const limitNote = usageLimitStatusText(sessions, now)
@@ -640,6 +643,8 @@ export function App({
     // The source tag shows only on a row with a request and only when it stands out (shared/request-source.ts).
     const source = requestSource(row.session?.entrypoint)
     const flagged = source.standsOut && row.decisions.length > 0
+    // The tag names the session's main agent too, as the source line does (agent-label.ts).
+    const agent = flagged ? agentLabel(row.session?.activity) : undefined
     const note = promptedByNote(row.promptedBy)
     const isSelected = !headerSelected && row.sessionId === selectedItem
     // In the auto-accept mode: the green row and the `auto` tag with the mode's count.
@@ -675,8 +680,9 @@ export function App({
               </span>
             )}
             {flagged && (
-              <span className="source-tag" title={source.title}>
+              <span className="source-tag" title={agent === undefined ? source.title : `${source.title}\n${agent.title}`}>
                 {source.label}
+                {agent !== undefined && ` ${t('source.agent', { agent: agent.text })}`}
               </span>
             )}
             {badge !== undefined && (
@@ -818,13 +824,14 @@ export function App({
                   text={t('decision.unrenderable')}
                   host={selectedSource.host}
                   sessionId={panel.row.sessionId}
-                  origin={{ source: selectedSource, folder: selectedFolder }}
+                  origin={{ source: selectedSource, agent: selectedAgent, folder: selectedFolder }}
                 />
               )}
             >
               <DecisionPanel
                 decision={panel.decision}
                 source={selectedSource}
+                sourceAgent={selectedAgent}
                 agentLabel={subagentLabel(panel.decision, panel.row.session?.subagents)}
                 remoteControl={panel.row.session !== undefined && hasRemoteControl(panel.row.session)}
                 keyHistory={keyHistory}
@@ -866,7 +873,7 @@ export function App({
         */}
         {selectedRowView !== undefined && panel === undefined && peekRow === undefined && (
           <span className="status-session">
-            <SourceLabel source={selectedSource} />
+            <SourceLabel source={selectedSource} agent={selectedAgent} />
             {selectedFolder !== undefined && (
               <span className="status-folder" title={selectedFolder}>
                 {shortenPath(selectedFolder)}

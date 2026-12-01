@@ -192,6 +192,11 @@ messages:
   source.standsOutTitle: "A session not started interactively."
   source.interactiveTitle: "A session started from this environment."
   source.mode: "mode: {mode}"
+  # The model and the effort of the session's main agent after its source label: the model's short
+  # name and Claude Code's own effort word, untranslated.
+  source.agent: "· {agent}"
+  source.modelEffort: "{model} · {effort}"
+  source.agentTitle: "The model ({model}) and the thinking level of the session's main agent."
 
   # The list, the search and the status bar.
   search.keys: "/ or Ctrl+K"

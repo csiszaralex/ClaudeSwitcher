@@ -292,8 +292,11 @@ export interface MessageParams {
   'setup.title.all': undefined
   'setup.title.first': undefined
   'setup.windowTitle': undefined
+  'source.agent': { agent: string | number }
+  'source.agentTitle': { model: string | number }
   'source.interactiveTitle': undefined
   'source.mode': { mode: string | number }
+  'source.modelEffort': { effort: string | number; model: string | number }
   'source.standsOutTitle': undefined
   'source.unknown': undefined
   'source.unknownTitle': undefined

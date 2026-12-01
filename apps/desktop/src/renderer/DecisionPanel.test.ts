@@ -1,7 +1,9 @@
+import type { SessionActivity } from '@claudeswitcher/core'
 import type { PendingDecisionView } from '@claudeswitcher/daemon'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { agentLabel } from './agent-label.js'
 import { ACTION_BUTTONS, DENY_BUTTON, SUBMIT_CHORD_LABEL, shortcutFor } from './decision-actions.js'
 import { DecisionPanel } from './DecisionPanel.js'
 import { requestSource, sessionHost } from '../shared/request-source.js'
@@ -32,11 +34,12 @@ function bashDecision(overrides: Partial<PendingDecisionView> = {}): PendingDeci
 }
 
 /** The panel's first render, without effects: what the user sees at the moment it appears. */
-function render(decision: PendingDecisionView, shownArmedAt = 0, entrypoint?: string): string {
+function render(decision: PendingDecisionView, shownArmedAt = 0, entrypoint?: string, activity?: SessionActivity): string {
   return renderToStaticMarkup(
     createElement(DecisionPanel, {
       decision,
       source: requestSource(entrypoint),
+      sourceAgent: agentLabel(activity),
       agentLabel: undefined,
       remoteControl: false,
       keyHistory: { current: { shownArmedAt, lastTypedAt: undefined } },
@@ -192,6 +195,22 @@ describe('request source', () => {
     const html = render(bashDecision())
     expect(html).toContain('source-label stands-out')
     expect(html).toContain('>ismeretlen</span>')
+  })
+
+  /** The source line's text, tags removed: what the user reads under the request. */
+  const sourceLine = (html: string): string => /<p class="decision-source">(.*?)<\/p>/.exec(html)?.[1]?.replace(/<[^>]*>/g, '') ?? ''
+
+  it("names the main agent's model and effort after the source, outside its emphasis", () => {
+    const html = render(bashDecision(), 0, 'sdk-cli', { model: 'claude-opus-5-5', effort: 'medium' })
+    expect(sourceLine(html)).toBe('claude -p· Opus 5.5 · mediump:\\proj\\alpha')
+    expect(html).toContain('<span class="source-label stands-out" title="Nem interaktívan indított session.">claude -p</span>')
+    expect(html).toContain('<span class="source-agent" title="A session fő agentjének modellje (claude-opus-5-5) és gondolkodási szintje.">· Opus 5.5 · medium</span>')
+  })
+
+  it('names only the model when the transcript gave no effort, and nothing more without a model', () => {
+    expect(sourceLine(render(bashDecision(), 0, 'claude-vscode', { model: 'claude-opus-5-5' }))).toBe('VS Code· Opus 5.5p:\\proj\\alpha')
+    expect(sourceLine(render(bashDecision(), 0, 'claude-vscode', { effort: 'medium' }))).toBe('VS Codep:\\proj\\alpha')
+    expect(render(bashDecision(), 0, 'claude-vscode', {})).not.toContain('source-agent')
   })
 })
 

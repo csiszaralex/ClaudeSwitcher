@@ -270,6 +270,30 @@ The app reads it in core `usage-limit.ts` `usageLimitOf` (the field names) and `
 non-error `assistant` record). The limit record's text does not become the row's text; the text of
 the other error records still does.
 
+#### The model and the effort (measured 2026-12-01, Claude Code 2.1.259 to 2.1.332)
+
+Every `assistant` record of a transcript names the model that wrote it in `message.model`
+(`claude-opus-5-5`, `claude-opus-5`, `claude-fable-5-2`; in subagent files also
+`claude-sonnet-5-5` and `claude-haiku-4-5-20251001`) and its thinking level in a top-level `effort`
+(`medium`, `high` and `xhigh` seen). Read only, keys and these values only, on the owner's 40 most
+recently written main transcripts (67 781 `assistant` records) and 95 subagent files (3 431):
+
+- Every non-synthetic record had a string `effort`. The 56 synthetic records
+  (`message.model: "<synthetic>"`) had none.
+- `perTurnEffort` is missing or `null` on some records up to 2.1.291, and equalled `effort` wherever
+  both were set. `requestedModel` is on every record from 2.1.296 on and on none up to 2.1.294, and
+  may carry a `[1m]` suffix (`claude-opus-5-5[1m]`) where `message.model` does not; apart from that
+  suffix it equalled `message.model`. So the app reads `message.model` and `effort`: present on every
+  version seen, and `message.model` is the model that answered.
+- No record of a main transcript had `isSidechain: true`; every record of a subagent file had it.
+  The subagents' models differ from the main agent's (Sonnet and Haiku among them), so the main
+  agent's model is read from the main transcript only, and a side chain record is skipped there too.
+
+The app reads them in core `agent-settings.ts` `agentSettingsOf` (the field names, the synthetic
+model) and `transcript.ts` `readActivityFromLines` (`SessionActivity.model` and `effort`, both from
+the latest such record of the tail). The overlay shows them after the source label, the model by a
+short name from its id (desktop `renderer/agent-label.ts` `shortModelName`).
+
 #### Cross-session messages (measured 2026-11-19, Claude Code 2.1.325)
 
 One session can prompt another with Claude Code's `SendMessage` tool. The owner talks to one

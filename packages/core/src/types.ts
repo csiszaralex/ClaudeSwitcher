@@ -84,6 +84,17 @@ export interface SessionActivity {
    * from the transcript tail. Absent while the tail holds none: a turn can outgrow the tail.
    */
   lastOwnPromptAt?: number | undefined
+  /**
+   * The model of the session's main agent, raw (`message.model`, for example `claude-opus-5-5`): the
+   * latest `assistant` record of the transcript tail that is neither synthetic nor a subagent's
+   * (`agent-settings.ts` `agentSettingsOf`). Absent while the tail holds none.
+   */
+  model?: string | undefined
+  /**
+   * The thinking level of the session's main agent, raw (the record's `effort`, for example
+   * `medium`), from the same record as `model`. Absent when that record has none.
+   */
+  effort?: string | undefined
 }
 
 /** The sender of a cross-session message, as the recipient's transcript names it (`cross-session.ts`). */

@@ -309,6 +309,67 @@ describe('readActivityFromLines: the tab title', () => {
   })
 })
 
+// Invented records in the measured shape (Claude Code 2.1.325, design doc "The model and the
+// effort"): the texts and times are made up.
+describe('readActivityFromLines: the model and the effort', () => {
+  const answer = (model: unknown, extra: Record<string, unknown> = {}): string =>
+    JSON.stringify({
+      type: 'assistant',
+      isSidechain: false,
+      timestamp: '2026-09-04T10:00:00.000Z',
+      message: { model, role: 'assistant', content: [{ type: 'text', text: 'Kész.' }] },
+      ...extra,
+    })
+
+  it('reads the model and the effort of an answer, raw', () => {
+    const a = readActivityFromLines([answer('claude-opus-5-5', { effort: 'medium', perTurnEffort: 'medium' })])
+    expect(a.model).toBe('claude-opus-5-5')
+    expect(a.effort).toBe('medium')
+  })
+
+  it('takes both from the latest answer', () => {
+    const a = readActivityFromLines([
+      answer('claude-opus-5-5', { effort: 'high' }),
+      answer('claude-sonnet-5-5', { effort: 'low' }),
+    ])
+    expect(a.model).toBe('claude-sonnet-5-5')
+    expect(a.effort).toBe('low')
+  })
+
+  it('skips a synthetic record, so the usage limit keeps the model', () => {
+    const a = readActivityFromLines([answer('claude-opus-5-5', { effort: 'medium' }), answer('<synthetic>', { isApiErrorMessage: true })])
+    expect(a.model).toBe('claude-opus-5-5')
+    expect(a.effort).toBe('medium')
+  })
+
+  it("skips a subagent's side chain record", () => {
+    const a = readActivityFromLines([answer('claude-opus-5-5', { effort: 'xhigh' }), answer('claude-haiku-5-5', { effort: 'low', isSidechain: true })])
+    expect(a.model).toBe('claude-opus-5-5')
+    expect(a.effort).toBe('xhigh')
+  })
+
+  it('leaves the effort out when the latest answer has none, without keeping an older one', () => {
+    const a = readActivityFromLines([answer('claude-opus-5-5', { effort: 'high' }), answer('claude-opus-5')])
+    expect(a.model).toBe('claude-opus-5')
+    expect(a.effort).toBeUndefined()
+  })
+
+  it('has neither without an answer that names a model', () => {
+    for (const model of [undefined, '', 42, null]) {
+      const a = readActivityFromLines([answer(model, { effort: 'medium' })])
+      expect(a.model).toBeUndefined()
+      expect(a.effort).toBeUndefined()
+    }
+    expect('model' in readActivityFromLines([assistantText])).toBe(false)
+  })
+
+  it('ignores an effort that is not a non-empty string', () => {
+    for (const effort of ['', 3, null, { level: 'high' }]) {
+      expect(readActivityFromLines([answer('claude-opus-5-5', { effort })]).effort).toBeUndefined()
+    }
+  })
+})
+
 // Invented records in the measured shapes (Claude Code 2.1.325, design doc "Cross-session
 // messages"): the pipes, ids, names and texts are made up.
 const PIPE_A = String.raw`\\.\pipe\LOCAL\cc-msg-0a1b2c3d4e5f60718293a4b5c6d7e8f9`
