@@ -1,3 +1,4 @@
+import { isSidechainRecord } from './agent-settings.js'
 import { deliveryOf, mayBeQueuedDelivery, peerMessageOf } from './cross-session.js'
 import { flatText, isRecord, parseRecordLine, truncate } from './guards.js'
 import { toolDetail } from './tool-detail.js'
@@ -42,7 +43,6 @@ const RECORD = {
   origin: 'origin',
   human: 'human',
   isMeta: 'isMeta',
-  isSidechain: 'isSidechain',
   isCompactSummary: 'isCompactSummary',
   toolUseResult: 'toolUseResult',
   commandName: 'command-name',
@@ -165,7 +165,7 @@ function answerEntries(rec: Record<string, unknown>): ConversationEntry[] {
 
 /** The entries one record gives (see `RECORD`); none for a record the view leaves out. Never throws. */
 function conversationEntriesOf(rec: Record<string, unknown>): ConversationEntry[] {
-  if (rec[RECORD.isSidechain] === true) return []
+  if (isSidechainRecord(rec)) return []
   if (rec['type'] === RECORD.assistant) return answerEntries(rec)
 
   const peer = peerMessageOf(rec)

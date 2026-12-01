@@ -1,5 +1,6 @@
 import { open, readdir, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
+import { agentSettingsOf } from './agent-settings.js'
 import {
   conversationFromLines,
   countTurnStarts,
@@ -75,6 +76,13 @@ export function readActivityFromLines(lines: readonly string[], earlierLines: re
     }
 
     if (rec['type'] === 'assistant') {
+      // The main agent's latest model and effort, both from the same record; a synthetic record
+      // (the usage limit among them) and a subagent's record leave them as they were.
+      const settings = agentSettingsOf(rec)
+      if (settings !== undefined) {
+        activity.model = settings.model
+        activity.effort = settings.effort
+      }
       const limit = usageLimitOf(rec)
       if (limit !== undefined) {
         // Claude Code's synthetic limit record. Its English text ("You've hit your 5-hour limit …")

@@ -1,3 +1,4 @@
+import { SYNTHETIC_MODEL } from './agent-settings.js'
 import { isRecord } from './guards.js'
 import type { PromptSender } from './types.js'
 
@@ -40,7 +41,7 @@ const RECORD = {
   peer: 'peer',
   body: 'body',
   endTurn: 'end_turn',
-  synthetic: '<synthetic>',
+  synthetic: SYNTHETIC_MODEL,
 } as const
 
 /**

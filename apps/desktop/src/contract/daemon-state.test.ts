@@ -69,6 +69,8 @@ const ACTIVITY_FIELDS = {
   tabTitle: true,
   promptedBy: true,
   lastOwnPromptAt: true,
+  model: true,
+  effort: true,
 } satisfies FieldList<SessionActivity>
 
 const USAGE_LIMIT_FIELDS = { kind: true, resetsAt: true } satisfies FieldList<UsageLimit>
@@ -162,13 +164,18 @@ async function claudeDir(): Promise<string> {
   const project = path.join(projectsDir(dir), PROJECT)
   await mkdir(project, { recursive: true })
   const limitInfo = { status: 'rejected', resetsAt: 1_795_000_000, rateLimitType: 'five_hour' }
-  // The finished session: its tab title, an answer, the usage limit, then a message from the other
-  // session waiting in its queue.
+  // The finished session: its tab title, an answer with its model and effort, the usage limit, then
+  // a message from the other session waiting in its queue.
   await writeFile(
     path.join(project, `${FINISHED}.jsonl`),
     [
       line({ type: 'custom-title', customTitle: 'Kiadás előkészítése', sessionId: FINISHED }),
-      line({ type: 'assistant', timestamp: '2026-11-21T09:00:00.000Z', message: { content: [{ type: 'text', text: 'Megnéztem a naplót.' }] } }),
+      line({
+        type: 'assistant',
+        timestamp: '2026-11-21T09:00:00.000Z',
+        effort: 'medium',
+        message: { model: 'claude-opus-5-5', content: [{ type: 'text', text: 'Megnéztem a naplót.' }] },
+      }),
       line({
         type: 'assistant',
         timestamp: '2026-11-21T09:01:00.000Z',

@@ -54,6 +54,17 @@ describe('createTranscriptCache', () => {
     expect((await cache.read(dir, 'sid-100'))?.activity.runningTool).toBe('Bash')
   })
 
+  it('reads the model and the effort of a changed transcript again', async () => {
+    const { dir, file } = await fixture()
+    const answer = (model: string, effort: string): string =>
+      JSON.stringify({ type: 'assistant', timestamp: '2026-09-04T10:00:00.000Z', effort, message: { model, content: [] } })
+    const cache = createTranscriptCache()
+    await writeFile(file, `${answer('claude-opus-5-5', 'medium')}\n`)
+    expect((await cache.read(dir, 'sid-100'))?.activity).toMatchObject({ model: 'claude-opus-5-5', effort: 'medium' })
+    await writeFile(file, `${answer('claude-opus-5-5', 'medium')}\n${answer('claude-sonnet-5-5', 'high')}\n`)
+    expect((await cache.read(dir, 'sid-100'))?.activity).toMatchObject({ model: 'claude-sonnet-5-5', effort: 'high' })
+  })
+
   it('finds a moved transcript again', async () => {
     const { dir, file } = await fixture()
     const cache = createTranscriptCache()
