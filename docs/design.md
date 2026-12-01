@@ -291,7 +291,8 @@ recently written main transcripts (67 781 `assistant` records) and 95 subagent f
 
 The app reads them in core `agent-settings.ts` `agentSettingsOf` (the field names, the synthetic
 model) and `transcript.ts` `readActivityFromLines` (`SessionActivity.model` and `effort`, both from
-the latest such record of the tail).
+the latest such record of the tail). The overlay shows them after the source label, the model by a
+short name from its id (desktop `renderer/agent-label.ts` `shortModelName`).
 
 #### Cross-session messages (measured 2026-11-19, Claude Code 2.1.325)
 

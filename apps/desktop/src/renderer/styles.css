@@ -291,7 +291,10 @@ body {
 /* The source and the folder under the request: one line, the folder truncated, its full text in the tooltip. */
 .decision-source { flex: none; display: flex; gap: 8px; align-items: baseline; margin: 6px 0 0; }
 .decision-source .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.source-label { flex: none; color: var(--text-dim); }
+/* The source label and the main agent's model and effort after it: never shrunk, the folder beside them truncates instead. */
+.source { flex: none; white-space: nowrap; }
+.source-label { color: var(--text-dim); }
+.source-agent { margin-left: 0.3em; color: var(--text-faint); }
 .source-label.stands-out { padding: 0 4px; border-radius: 3px; background: var(--danger-tint); color: var(--danger); font-weight: 600; }
 .decision-warning { margin: 8px 0 0; color: var(--danger); font-weight: 600; }
 /* The escape of an invisible character (summary-view.ts): it stands out from the command text. */

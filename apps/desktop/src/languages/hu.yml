@@ -186,6 +186,11 @@ messages:
   source.standsOutTitle: "Nem interaktívan indított session."
   source.interactiveTitle: "Ebből a környezetből indított session."
   source.mode: "mód: {mode}"
+  # The model and the effort of the session's main agent after its source label: the model's short
+  # name and Claude Code's own effort word, untranslated.
+  source.agent: "· {agent}"
+  source.modelEffort: "{model} · {effort}"
+  source.agentTitle: "A session fő agentjének modellje ({model}) és gondolkodási szintje."
 
   # The list, the search and the status bar.
   search.keys: "/ vagy Ctrl+K"

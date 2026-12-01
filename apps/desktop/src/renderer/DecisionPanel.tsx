@@ -27,6 +27,7 @@ import { PlanPanel } from './PlanPanel.js'
 import { QuestionForm, type QuestionFocus } from './QuestionForm.js'
 import { RuleEditor } from './RuleEditor.js'
 import { SourceLabel } from './SourceLabel.js'
+import type { AgentLabel } from './agent-label.js'
 import { ruleEditorSeed, suggestionTooltip } from './rule-editor.js'
 import { requestFacts, type RequestSource } from '../shared/request-source.js'
 import { releasedMessage, unreadableMessage } from './session-marker.js'
@@ -38,6 +39,8 @@ interface Props {
   decision: PendingDecisionView
   /** Where the request comes from (shared/request-source.ts `requestSource`); emphasised when it stands out. */
   source: RequestSource
+  /** The model and the effort of the session's main agent after the source (agent-label.ts `agentLabel`), whichever agent asks. */
+  sourceAgent: AgentLabel | undefined
   /** The requesting subagent's label in the header (format.ts `subagentLabel`); absent for the main session. */
   agentLabel: string | undefined
   /** Whether the session has a Remote Control connection (session-marker.ts `hasRemoteControl`): it picks the released request's text. */
@@ -59,6 +62,7 @@ interface Props {
 export function DecisionPanel({
   decision,
   source,
+  sourceAgent,
   agentLabel,
   remoteControl,
   keyHistory,
@@ -348,7 +352,7 @@ export function DecisionPanel({
       </header>
       <DecisionContent decision={decision} summary={summary} host={source.host} />
       <p className="decision-source">
-        <SourceLabel source={source} />
+        <SourceLabel source={source} agent={sourceAgent} />
         {facts !== undefined && <span className="muted" title={facts}>{facts}</span>}
       </p>
       <div className={fill ? 'decision-actions fill' : 'decision-actions'}>

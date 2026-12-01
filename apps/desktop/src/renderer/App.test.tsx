@@ -603,6 +603,29 @@ describe('the language', () => {
   })
 })
 
+describe("the main agent's model and effort", () => {
+  const OPUS = { model: 'claude-opus-5-5', effort: 'medium' }
+
+  it('follows the source in the status bar, and only the source without a model', async () => {
+    const { user } = await renderOverlay({
+      sessions: [session(1, 'alpha', { entrypoint: 'claude-vscode', activity: OPUS }), session(2, 'beta', { entrypoint: 'cli' })],
+    })
+    const statusSource = (): string => document.querySelector('.status-session .source')?.textContent ?? ''
+    expect(statusSource()).toBe('VS Code· Opus 5.5 · medium')
+    await user.keyboard('{ArrowDown}')
+    expect(statusSource()).toBe('CLI')
+  })
+
+  it('follows the source on the panel and in the tag of a row whose source stands out', async () => {
+    await renderOverlay({
+      sessions: [session(1, 'alpha', { entrypoint: 'sdk-cli', status: 'waiting', activity: OPUS })],
+      decisions: [bashRequest(1, 'pnpm test')],
+    })
+    expect(row('alpha').querySelector('.source-tag')?.textContent).toBe('claude -p · Opus 5.5 · medium')
+    expect(document.querySelector('.decision-source .source')?.textContent).toBe('claude -p· Opus 5.5 · medium')
+  })
+})
+
 describe('the state and the showing', () => {
   it('keeps the selection on its session when a live state from the daemon reorders the list', async () => {
     const { user, sendState } = await renderOverlay({ sessions: LIST })
