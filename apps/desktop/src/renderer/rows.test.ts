@@ -108,7 +108,7 @@ describe('buildRows', () => {
 describe('buildRows order', () => {
   const ids = (rows: { sessionId: string }[]): string[] => rows.map((r) => r.sessionId)
 
-  it('orders the groups by marker: yes/no, choice, released, unseen done, working, seen done, usage limit, idle', () => {
+  it('orders the groups by marker: yes/no, choice, released, unseen done, usage limit, working, seen done, idle', () => {
     // The daemon's order is the reverse on purpose: the rows must not keep it.
     const sessions = [
       session('idle', 'idle'),
@@ -126,8 +126,8 @@ describe('buildRows order', () => {
       decision('dy', 'yesno', 45),
     ]
     const rows = buildRows(sessions, decisions, new Map([['seen', { stoppedAt: 50, cleared: false }]]))
-    expect(rows.map((r) => r.marker.tone)).toEqual(['waiting', 'choice', 'released', 'done', 'working', 'seen', 'limit', 'idle'])
-    expect(ids(rows)).toEqual(['yesno', 'choice', 'released', 'done', 'working', 'seen', 'limit', 'idle'])
+    expect(rows.map((r) => r.marker.tone)).toEqual(['waiting', 'choice', 'released', 'done', 'limit', 'working', 'seen', 'idle'])
+    expect(ids(rows)).toEqual(['yesno', 'choice', 'released', 'done', 'limit', 'working', 'seen', 'idle'])
   })
 
   it('puts a session that waits on the sessions it prompted right after the working ones, naming them', () => {

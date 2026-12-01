@@ -120,13 +120,13 @@ const TONE_RANK: Readonly<Record<MarkerTone, number>> = {
   choice: 1,
   released: 2,
   done: 3,
-  working: 4,
+  // A session the usage limit stopped: its turn ended too, so right after the unseen finishes (the
+  // green ✓), above the working ones, the ones waiting on others and the seen finishes.
+  limit: 4,
+  working: 5,
   // Not done yet: the sessions it prompted still work. Next to the working ones, after them.
-  'waits-on': 5,
-  seen: 6,
-  // A session the usage limit stopped: nothing to do in it until the reset, so below every finish,
-  // but above the plainly idle ones, because its text tells when it can go on.
-  limit: 7,
+  'waits-on': 6,
+  seen: 7,
   idle: 8,
 }
 
