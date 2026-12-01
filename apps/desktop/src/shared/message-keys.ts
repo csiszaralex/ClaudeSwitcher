@@ -305,6 +305,15 @@ export interface MessageParams {
   'status.daemonStopped': undefined
   'status.notChecked': undefined
   'status.reconnecting': undefined
+  'statusLine.failed': { error: string | number }
+  'statusLine.fiveHour': { percent: string | number; time: string | number }
+  'statusLine.foreign': undefined
+  'statusLine.hint': undefined
+  'statusLine.installed': undefined
+  'statusLine.label': undefined
+  'statusLine.needsIntegration': undefined
+  'statusLine.removed': undefined
+  'statusLine.sevenDay': { percent: string | number }
   'time.date': { day: string | number; month: string | number; year: string | number }
   'time.dayAndTime': { day: string | number; time: string | number }
   'time.seconds': { seconds: string | number }
@@ -376,6 +385,12 @@ export interface MessageParams {
   'update.failed': undefined
   'update.install': { version: string | number }
   'update.latest': { version: string | number }
+  'usage.fiveHour': { percent: string | number; time: string | number }
+  'usage.sevenDay': { percent: string | number }
+  'usage.stale': { usage: string | number }
+  'usage.title': { time: string | number }
+  'usage.titleStale': { count: number }
+  'usage.titleWeek': { when: string | number }
 }
 
 export type MessageKey = keyof MessageParams

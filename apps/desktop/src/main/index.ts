@@ -77,9 +77,12 @@ import { createStateRelay, type StateSource } from './state-relay.js'
 import {
   DAEMON_PORT,
   installIntegration,
+  installStatusLine,
   integrationNotice,
   readHookInstallState,
+  readStatusLineKind,
   uninstallIntegration,
+  uninstallStatusLine,
   type HookInstallState,
 } from './claude-integration.js'
 import { createDiagnostics } from './diagnostics.js'
@@ -504,6 +507,7 @@ async function startApp(): Promise<void> {
   const running = await startDaemonClient({
     fork: () => forkDaemonHost(DAEMON_HOST_ENTRY),
     start: { claudeDir: resolveClaudeDir(), port: DAEMON_PORT, token },
+    language: languages.current(),
     isQuitting: quitSequence.isQuitting,
     onTimed: (job, ms, chars) => {
       perf.add(job, ms, chars)
@@ -927,10 +931,32 @@ async function startApp(): Promise<void> {
   }
 
   /**
+   * Turns our statusLine on or off for the setup window's checkbox (`installStatusLine`,
+   * `uninstallStatusLine`) and answers it with a short text. Turning it on needs the integration:
+   * the command reports with the token its install writes into `env`. A foreign status line keeps it
+   * off. Never rejects.
+   */
+  async function statusLineFromUi(on: boolean): Promise<InstallReply> {
+    try {
+      if (!on) {
+        await uninstallStatusLine(resolveClaudeDir())
+        return { ok: true, message: t('statusLine.removed') }
+      }
+      const hooks = await readIntegration()
+      if (hooks.kind !== 'current' && hooks.kind !== 'stale') return { ok: false, message: t('statusLine.needsIntegration') }
+      const conflict = await installStatusLine(resolveClaudeDir(), DAEMON_PORT)
+      return conflict === undefined ? { ok: true, message: t('statusLine.installed') } : { ok: false, message: conflict }
+    } catch (error) {
+      return { ok: false, message: t('statusLine.failed', { error: errorMessage(error) }) }
+    }
+  }
+
+  /**
    * Makes the language the setting means the active one again (`languages.apply`) and, when it
    * differs from the one shown, shows it at once: pushed to the overlay and the setup window, the
    * tray menu rebuilt (its tooltip follows on the next tick, `syncTray`), the tray notice written
-   * again. Later texts, the toasts and the dialogs, use it by themselves. Runs after a settings
+   * again, and handed to the daemon host for the statusLine's line. Later texts, the toasts and the
+   * dialogs, use it by themselves. Runs after a settings
    * change and after a rescan of the user's files (the setup window's load), so an edited file
    * shows too.
    */
@@ -942,6 +968,7 @@ async function startApp(): Promise<void> {
     console.log(`[claudeswitcher] language: ${next.code}`)
     overlay.send(OVERLAY_CHANNELS.languageChanged, next)
     setupWindow.sendLanguage(next)
+    running.setLanguage(next)
     tray.refresh()
     syncIntegrationNotice()
   }
@@ -958,12 +985,14 @@ async function startApp(): Promise<void> {
   // Every setup handler first checks that the setup page sent it (`handleFrom`).
   handleFrom(SETUP_PAGE, SETUP_CHANNELS.load, async () => {
     const hookState = await readIntegration()
+    const statusLine = await readStatusLineKind(resolveClaudeDir())
     // A language file copied or edited since shows in the select, and in the window if it is the active one.
     await languages.rescan()
     applyLanguage()
     return setupState(settings.snapshot(), {
       hotkey: hotkeyController.registration(),
       integration: hookState,
+      statusLine,
       showAll: setupWindow.showAll(),
       languages: languages.choices(),
     })
@@ -1012,6 +1041,13 @@ async function startApp(): Promise<void> {
     SETUP_PAGE,
     SETUP_CHANNELS.uninstall,
     () => uninstallFromUi(),
+    (reason) => ({ ok: false, message: reason }),
+  )
+  handleFrom(
+    SETUP_PAGE,
+    SETUP_CHANNELS.statusLine,
+    // IPC input: only a literal `true` turns it on.
+    (on: unknown) => statusLineFromUi(on === true),
     (reason) => ({ ok: false, message: reason }),
   )
   handleFrom(SETUP_PAGE, SETUP_CHANNELS.capture, (active: unknown) => {

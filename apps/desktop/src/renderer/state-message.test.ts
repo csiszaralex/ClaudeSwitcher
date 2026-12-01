@@ -206,3 +206,43 @@ describe('readTickAt', () => {
     }
   })
 })
+
+describe('sanitizeState usage', () => {
+  /** Invented reset times (epoch ms) and the report's arrival. */
+  const FIVE = { usedPercentage: 7, resetsAt: 1_893_456_000_000 }
+  const WEEK = { usedPercentage: 1.5, resetsAt: 1_894_060_800_000 }
+  const REPORTED_AT = 1_893_450_000_000
+
+  it('keeps a well-formed usage with both windows or with one', () => {
+    const both = { fiveHour: FIVE, sevenDay: WEEK, reportedAt: REPORTED_AT }
+    expect(sanitizeState({ sessions: [], decisions: [], usage: both })?.usage).toEqual(both)
+    expect(sanitizeState({ sessions: [], decisions: [], usage: { sevenDay: WEEK, reportedAt: REPORTED_AT } })?.usage).toEqual({
+      sevenDay: WEEK,
+      reportedAt: REPORTED_AT,
+    })
+  })
+
+  it('has no usage key when the daemon sent none', () => {
+    expect('usage' in sanitizeState({ sessions: [], decisions: [] })!).toBe(false)
+  })
+
+  it('drops a malformed window, and the usage without a window or a valid time, but never the sessions', () => {
+    const sessions = [{ sessionId: 'a' }]
+    expect(sanitizeState({ sessions, usage: { fiveHour: { usedPercentage: '7', resetsAt: 1 }, sevenDay: WEEK, reportedAt: REPORTED_AT } })?.usage).toEqual({
+      sevenDay: WEEK,
+      reportedAt: REPORTED_AT,
+    })
+    for (const usage of [
+      { fiveHour: { usedPercentage: 7 }, reportedAt: REPORTED_AT },
+      { fiveHour: FIVE },
+      { fiveHour: FIVE, reportedAt: Number.NaN },
+      { reportedAt: REPORTED_AT },
+      'usage',
+      null,
+    ]) {
+      const clean = sanitizeState({ sessions, usage })
+      expect(clean?.usage).toBeUndefined()
+      expect(clean?.sessions).toEqual(sessions)
+    }
+  })
+})

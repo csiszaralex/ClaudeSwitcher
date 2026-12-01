@@ -18,6 +18,9 @@ const TOKEN = 'invented-token-0000'
 const ALPHA = '6f1c2a3e-0000-4000-8000-0000000000a1'
 const BETA = '6f1c2a3e-0000-4000-8000-0000000000a2'
 const START = { claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN }
+/** Invented languages: what the host gets for the statusLine's line. */
+const ENGLISH = { code: 'en', name: 'English', messages: {} }
+const HUNGARIAN = { code: 'hu', name: 'Magyar', messages: {} }
 
 /** An invented state with one session and one held request of it. */
 const HELD: DaemonState = {
@@ -86,6 +89,7 @@ function harness(overrides: Partial<DaemonClientOptions> = {}) {
       return host.process
     },
     start: START,
+    language: ENGLISH,
     isQuitting: () => quitting,
     onTimed: vi.fn(),
     onAutoDecided: vi.fn(),
@@ -138,7 +142,7 @@ describe('startDaemonClient: the start', () => {
   it('sends the start options and the empty auto-accept set, and resolves with the port and the probe', async () => {
     const h = harness()
     const client = await started(h)
-    expect(h.hosts[0]!.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [] })
+    expect(h.hosts[0]!.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [], language: ENGLISH })
     expect(client.port).toBe(47821)
     expect(client.probe).toBe('native')
     expect(client.pid()).toBe(1000)
@@ -284,6 +288,15 @@ describe('startDaemonClient: the auto-accept set', () => {
   })
 })
 
+describe('startDaemonClient: the language', () => {
+  it('sends every new language to the running host', async () => {
+    const h = harness()
+    const client = await started(h)
+    client.setLanguage(HUNGARIAN)
+    expect(lastPosted(h.hosts[0]!, 'language')).toEqual({ kind: 'language', language: HUNGARIAN })
+  })
+})
+
 describe('startDaemonClient: a lost host', () => {
   it('marks the daemon down, drops the lost requests, refuses what waited, and restarts with the same token, port and set', async () => {
     vi.useFakeTimers()
@@ -292,6 +305,7 @@ describe('startDaemonClient: a lost host', () => {
     const h = harness()
     const client = await started(h)
     client.setAutoAccept([ALPHA])
+    client.setLanguage(HUNGARIAN)
     h.hosts[0]!.send({ kind: 'update', update: { kind: 'state', state: HELD } })
     const connection: DaemonConnection[] = []
     client.onConnection((next) => connection.push(next))
@@ -314,7 +328,7 @@ describe('startDaemonClient: a lost host', () => {
     await vi.advanceTimersByTimeAsync(1)
     expect(h.hosts).toHaveLength(2)
     const restarted = h.hosts[1]!
-    expect(restarted.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [ALPHA] })
+    expect(restarted.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [ALPHA], language: HUNGARIAN })
 
     // Up only after the restarted host scanned once.
     restarted.send({ kind: 'started', port: 47821, probe: 'native' })

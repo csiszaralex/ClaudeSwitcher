@@ -12,6 +12,7 @@ const api: SetupApi = {
   save: (request) => ipcRenderer.invoke(SETUP_CHANNELS.save, request),
   installIntegration: () => ipcRenderer.invoke(SETUP_CHANNELS.install),
   uninstallIntegration: () => ipcRenderer.invoke(SETUP_CHANNELS.uninstall),
+  setStatusLine: (on) => ipcRenderer.invoke(SETUP_CHANNELS.statusLine, on),
   setCapture: (active) => ipcRenderer.invoke(SETUP_CHANNELS.capture, active),
   onCaptured: (callback) => {
     const listener = (_event: unknown, payload: unknown): void => {

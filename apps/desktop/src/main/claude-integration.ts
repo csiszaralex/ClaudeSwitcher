@@ -4,6 +4,7 @@ import {
   HOOK_CONTRACT,
   LEGACY_HOOK_CONTRACT,
   OUR_HOOK_PATHS,
+  STATUS_LINE_PATH,
   hookPath,
   isNotFoundError,
   isRecord,
@@ -12,7 +13,7 @@ import {
   type HookContractEntry,
 } from '@claudeswitcher/core'
 import { t } from '../shared/i18n.js'
-import type { IntegrationKind } from '../shared/integration.js'
+import type { IntegrationKind, StatusLineKind } from '../shared/integration.js'
 import { DAEMON_PORT } from './daemon-port.js'
 
 export { DAEMON_PORT } from './daemon-port.js'
@@ -40,7 +41,8 @@ const TOKEN_ENV = 'CLAUDESWITCHER_TOKEN'
 
 /**
  * Written by an earlier version, retired since. Only the retired status line script read it; the
- * hook URLs contain the port directly. Removed on both install and uninstall.
+ * hook URLs contain the port directly, and so does today's statusLine command. Removed on both
+ * install and uninstall.
  */
 const LEGACY_PORT_ENV = 'CLAUDESWITCHER_PORT'
 
@@ -119,21 +121,79 @@ function stripEvents(hooks: Record<string, unknown>, events: readonly string[]):
 }
 
 /**
- * The marker at the end of our retired status line command. An earlier version installed the status
- * line (the VSCode extension does not run it); today it is only needed to recognise the old entry:
- * it is removed on both install and uninstall.
+ * The marker at the end of our retired status line command. An earlier version installed a status
+ * line that ran a Node script of the repo (`packages/statusline/dist/main.js`, removed in
+ * `ca9f528`); today it is only needed to recognise that old entry: the hook install and the
+ * uninstall remove it.
  *
  * The path alone does not identify it: the `packages/statusline/dist/main.js` layout is not ours
  * but common, and the same kind of status line from another repo would be taken for ours and then
  * deleted. So a status line without the marker is never ours.
  */
-const STATUS_LINE_MARKER = '--claudeswitcher'
+const RETIRED_STATUS_LINE_MARKER = '--claudeswitcher'
 
-/** True if the status line is our own retired entry: by our marker, not by its path. */
-function isOurStatusLine(statusLine: unknown): boolean {
-  if (!isRecord(statusLine)) return false
+/**
+ * The bash comment at the end of today's statusLine command (`statusLineCommand`), by which it is
+ * recognised. It does not contain the retired marker.
+ */
+const STATUS_LINE_TAG = '# claudeswitcher-statusline'
+
+/**
+ * How long the statusLine command waits for the daemon (curl's `--max-time`, in seconds). Claude
+ * Code showed the line of a probe that ran 3.3 to 4.4 s (design doc, "The plan usage from the
+ * statusLine"), so this stays well below that; the daemon answers from memory.
+ */
+const STATUS_LINE_TIMEOUT_S = 2
+
+/**
+ * How long the statusLine command waits for the connection (curl's `--connect-timeout`, in
+ * seconds). With nothing listening on the port, the command took 2.2 s without this limit, as a
+ * refused loopback connection takes that long on Windows; against a listening local server the
+ * whole command took 0.13 to 0.22 s (design doc, "The plan usage from the statusLine").
+ */
+const STATUS_LINE_CONNECT_TIMEOUT_S = 0.5
+
+function statusLineCommandOf(statusLine: unknown): string | undefined {
+  if (!isRecord(statusLine)) return undefined
   const command = statusLine['command']
-  return typeof command === 'string' && command.includes(STATUS_LINE_MARKER)
+  return typeof command === 'string' ? command : undefined
+}
+
+/** True if the status line is our own retired entry: by its marker, not by its path. */
+function isRetiredStatusLine(statusLine: unknown): boolean {
+  return statusLineCommandOf(statusLine)?.includes(RETIRED_STATUS_LINE_MARKER) === true
+}
+
+/** True if the status line is today's of ours, any version of its command: by its tag. */
+function isOurStatusLine(statusLine: unknown): boolean {
+  return statusLineCommandOf(statusLine)?.includes(STATUS_LINE_TAG) === true
+}
+
+/**
+ * The statusLine command, in Git Bash syntax: Claude Code runs it with `bash -c` on Windows
+ * (measured, design doc, "The plan usage from the statusLine"). It posts Claude Code's input from
+ * stdin to the daemon's `STATUS_LINE_PATH` with the hooks' token (`$CLAUDESWITCHER_TOKEN`, from the
+ * `env` the hook install writes) and prints the daemon's reply as the line. When the daemon does
+ * not take the connection within `STATUS_LINE_CONNECT_TIMEOUT_S` or answer within
+ * `STATUS_LINE_TIMEOUT_S`, or answers an error (`-f`: a wrong token, a body too
+ * large), it prints the model's name from the input instead (`model.display_name`, cut out with
+ * sed, since Git Bash has no JSON tool), or nothing; it exits 0 either way. `curl` is on that
+ * shell's PATH (measured: Git's own and Windows' `curl.exe`). The tag at the end is a bash comment.
+ */
+export function statusLineCommand(port: number): string {
+  const url = `http://${DAEMON_HOST}:${String(port)}${STATUS_LINE_PATH}`
+  const post =
+    `printf '%s' "$input" | curl -sf --connect-timeout ${String(STATUS_LINE_CONNECT_TIMEOUT_S)} -m ${String(STATUS_LINE_TIMEOUT_S)} ` +
+    `-H "Authorization: Bearer $${TOKEN_ENV}" -H 'Content-Type: application/json' --data-binary @- ${url}`
+  const model =
+    `printf '%s' "$input" | sed -n ` +
+    `'s/.*"model"[[:space:]]*:[[:space:]]*{[^}]*"display_name"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p'`
+  return `input=$(cat); ${post} || ${model}; exit 0 ${STATUS_LINE_TAG}`
+}
+
+/** Our statusLine entry of `settings.json`. */
+function ourStatusLine(port: number): Record<string, unknown> {
+  return { type: 'command', command: statusLineCommand(port) }
 }
 
 /** The hook's URL. Both the install and the staleness check take it from here. */
@@ -156,11 +216,25 @@ function ourHookEntry(port: number, hook: HookContractEntry): Record<string, unk
 }
 
 /**
- * A new object without our retired status line, if it is still ours. It does not touch a foreign
- * one. Always returns a copy: the callers keep writing to the returned object.
+ * A new object without a status line of ours, the retired one or today's. It does not touch a
+ * foreign one. Always returns a copy: the callers keep writing to the returned object.
  */
 function withoutOurStatusLine(settings: Record<string, unknown>): Record<string, unknown> {
-  return isOurStatusLine(settings['statusLine']) ? without(settings, ['statusLine']) : { ...settings }
+  const statusLine = settings['statusLine']
+  return isRetiredStatusLine(statusLine) || isOurStatusLine(statusLine) ? without(settings, ['statusLine']) : { ...settings }
+}
+
+/**
+ * The hook install's handling of the status line: the retired one removed, today's of ours written
+ * again as the current command (so an earlier version's command is updated), a foreign one or none
+ * left as it is. The hook install never adds a status line: the setup window's checkbox does
+ * (`applyStatusLine`). Always returns a copy.
+ */
+function withCurrentStatusLine(settings: Record<string, unknown>, port: number): Record<string, unknown> {
+  const statusLine = settings['statusLine']
+  if (isRetiredStatusLine(statusLine)) return without(settings, ['statusLine'])
+  if (isOurStatusLine(statusLine)) return { ...settings, statusLine: ourStatusLine(port) }
+  return { ...settings }
 }
 
 /**
@@ -169,13 +243,14 @@ function withoutOurStatusLine(settings: Record<string, unknown>): Record<string,
  * It deletes and overwrites nothing that is not ours: foreign hooks stay in their event's array,
  * and a foreign or malformed value is reported as a conflict. The retired entries of the earlier
  * version (the `SessionStart` hook, the status line, the port env variable) are removed, so a
- * reinstall migrates as well.
+ * reinstall migrates as well. Today's statusLine of ours stays, as the current command
+ * (`withCurrentStatusLine`); the install does not add one.
  */
 export function applyIntegration(
   existing: Record<string, unknown>,
   options: IntegrationOptions,
 ): IntegrationResult {
-  const settings: Record<string, unknown> = withoutOurStatusLine(existing)
+  const settings: Record<string, unknown> = withCurrentStatusLine(existing, options.port)
   const conflicts: string[] = []
 
   const rawHooks = existing['hooks']
@@ -210,8 +285,9 @@ export function applyIntegration(
 
 /**
  * The pure transformation of the uninstall: it removes only our own entries (the earlier version's
- * retired entries too) and deletes a `hooks` / `env` key left empty, so an uninstall after an
- * install gives back exactly the original settings.
+ * retired entries too, and today's statusLine, which without the token in `env` could only print
+ * its fallback) and deletes a `hooks` / `env` key left empty, so an uninstall after an install gives
+ * back exactly the original settings.
  */
 export function removeIntegration(existing: Record<string, unknown>): Record<string, unknown> {
   let settings: Record<string, unknown> = withoutOurStatusLine(existing)
@@ -311,15 +387,44 @@ export function integrationNotice(state: HookInstallState): string | undefined {
 }
 
 /**
- * Only reads: it looks for settings.json where the install writes it (`userSettingsPath`), but never
- * writes it. A missing file: not installed. Every other read or parse error is `unknown`.
+ * Where the status line of `settings.json` stands, for the setup window's checkbox
+ * (`StatusLineKind`): today's of ours is `on`; none, or only the retired one, is `off` (turning it
+ * on replaces the retired one); any other is `foreign`, which the checkbox never replaces.
  */
-export async function readHookInstallState(claudeDir: string, token: string): Promise<HookInstallState> {
+export function statusLineKind(settings: Record<string, unknown>): Exclude<StatusLineKind, 'unknown'> {
+  const statusLine = settings['statusLine']
+  if (isOurStatusLine(statusLine)) return 'on'
+  if (statusLine === undefined || isRetiredStatusLine(statusLine)) return 'off'
+  return 'foreign'
+}
+
+/**
+ * The pure transformation of turning our statusLine on: written as the current command, unless a
+ * foreign status line is there, which stays untouched and is reported as the conflict.
+ */
+export function applyStatusLine(
+  existing: Record<string, unknown>,
+  port: number,
+): { settings: Record<string, unknown>; conflict?: string } {
+  if (statusLineKind(existing) === 'foreign') return { settings: { ...existing }, conflict: t('statusLine.foreign') }
+  return { settings: { ...existing, statusLine: ourStatusLine(port) } }
+}
+
+/** The pure transformation of turning our statusLine off: only ours goes (the retired one too). */
+export function removeStatusLine(existing: Record<string, unknown>): Record<string, unknown> {
+  return withoutOurStatusLine(existing)
+}
+
+/** settings.json as read: missing, unreadable or unparsable (`unknown`), or its object. */
+type SettingsRead = { kind: 'missing' } | { kind: 'unknown' } | { kind: 'read'; settings: Record<string, unknown> }
+
+/** Only reads: it looks for settings.json where the install writes it (`userSettingsPath`), and never writes it. */
+async function readSettings(claudeDir: string): Promise<SettingsRead> {
   let raw: string
   try {
     raw = await readFile(userSettingsPath(claudeDir), 'utf8')
   } catch (error) {
-    return isNotFoundError(error) ? { kind: 'not-installed' } : { kind: 'unknown' }
+    return isNotFoundError(error) ? { kind: 'missing' } : { kind: 'unknown' }
   }
   let parsed: unknown
   try {
@@ -327,7 +432,21 @@ export async function readHookInstallState(claudeDir: string, token: string): Pr
   } catch {
     return { kind: 'unknown' }
   }
-  return isRecord(parsed) ? hookInstallState(parsed, token) : { kind: 'unknown' }
+  return isRecord(parsed) ? { kind: 'read', settings: parsed } : { kind: 'unknown' }
+}
+
+/** Only reads (`readSettings`). A missing file: not installed. Every other read or parse error is `unknown`. */
+export async function readHookInstallState(claudeDir: string, token: string): Promise<HookInstallState> {
+  const read = await readSettings(claudeDir)
+  if (read.kind === 'missing') return { kind: 'not-installed' }
+  return read.kind === 'unknown' ? { kind: 'unknown' } : hookInstallState(read.settings, token)
+}
+
+/** Only reads (`readSettings`). A missing file: `off`. Every other read or parse error is `unknown`. */
+export async function readStatusLineKind(claudeDir: string): Promise<StatusLineKind> {
+  const read = await readSettings(claudeDir)
+  if (read.kind === 'missing') return 'off'
+  return read.kind === 'unknown' ? 'unknown' : statusLineKind(read.settings)
 }
 
 /** Installs into the user's settings.json. Returns the descriptions of the conflicts. */
@@ -347,4 +466,23 @@ export async function installIntegration(
 /** Removes our own entries from the user's settings.json. */
 export function uninstallIntegration(claudeDir: string): Promise<void> {
   return transformSettingsFile(userSettingsPath(claudeDir), removeIntegration)
+}
+
+/**
+ * Turns our statusLine on in the user's settings.json (`applyStatusLine`). Returns the conflict's
+ * text when a foreign status line kept it off, else `undefined`.
+ */
+export async function installStatusLine(claudeDir: string, port: number): Promise<string | undefined> {
+  let conflict: string | undefined
+  await transformSettingsFile(userSettingsPath(claudeDir), (existing) => {
+    const result = applyStatusLine(existing, port)
+    conflict = result.conflict
+    return result.settings
+  })
+  return conflict
+}
+
+/** Turns our statusLine off in the user's settings.json (`removeStatusLine`). */
+export function uninstallStatusLine(claudeDir: string): Promise<void> {
+  return transformSettingsFile(userSettingsPath(claudeDir), removeStatusLine)
 }

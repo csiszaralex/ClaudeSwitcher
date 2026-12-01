@@ -5,6 +5,8 @@ import type { ConsoleTarget } from '../main/log-file.js'
 import { ALLOW_DECISION, autoAcceptTakes } from '../shared/auto-accept.js'
 import { errorMessage } from '../shared/error-message.js'
 import { hostRefusal } from '../shared/decision-refusal.js'
+import { setLanguage } from '../shared/i18n.js'
+import { statusLineText } from '../shared/plan-usage.js'
 import {
   describeMessage,
   readMainToHost,
@@ -78,6 +80,7 @@ export interface HostDeps {
 
 /**
  * The daemon host: runs the daemon on main's `start` and answers main's messages (`MainToHost`),
+ * keeping the GUI language main sends (`start`, `language`) for the statusLine's line,
  * forwarding the daemon's updates, timings, diagnostic events and auto-accept outcomes
  * (`HostToMain`), and after a scan the time of the last hook when it changed (`last-hook`). A message it
  * cannot read is logged by its kind only and dropped. One `start` per process: main forks a new host
@@ -95,6 +98,7 @@ export function runDaemonHost(deps: HostDeps): void {
 
   async function start(message: StartMessage): Promise<void> {
     auto.setSessions(message.autoAccept)
+    setLanguage(message.language)
     try {
       const { probe, kind } = deps.createProbe()
       const running = await deps.startDaemon({
@@ -109,6 +113,8 @@ export function runDaemonHost(deps: HostDeps): void {
         onDiagnostic: (event) => {
           port.post({ kind: 'diagnostic', event })
         },
+        // The statusLine's line in the GUI language this process got from main (`setLanguage`).
+        statusLineText: (report) => statusLineText(report),
       })
       daemon = running
       // At most one message per scan, only when a hook came since the last one.
@@ -171,6 +177,9 @@ export function runDaemonHost(deps: HostDeps): void {
       }
       case 'auto-accept':
         auto.setSessions(message.sessions)
+        return
+      case 'language':
+        setLanguage(message.language)
         return
       case 'stop':
         void stop()

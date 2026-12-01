@@ -4,13 +4,20 @@ import { tempDir } from '@claudeswitcher/core/testing'
 import { describe, expect, it } from 'vitest'
 import {
   applyIntegration,
+  applyStatusLine,
   hookInstallState,
   installIntegration,
+  installStatusLine,
   integrationNotice,
   staleAdvice,
   readHookInstallState,
+  readStatusLineKind,
   removeIntegration,
+  removeStatusLine,
+  statusLineCommand,
+  statusLineKind,
   uninstallIntegration,
+  uninstallStatusLine,
 } from './claude-integration.js'
 
 function without<T>(source: Record<string, T>, keys: readonly string[]): Record<string, T> {
@@ -423,5 +430,90 @@ describe('installIntegration and uninstallIntegration on a real file', () => {
     await uninstallIntegration(dir)
 
     expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(USER_SETTINGS)
+  })
+})
+
+describe('the statusLine of terminal sessions', () => {
+  const ours = (): Record<string, unknown> => ({ type: 'command', command: statusLineCommand(OPTIONS.port) })
+
+  it('builds a Git Bash command that posts stdin to the daemon with the hooks token and falls back to the model', () => {
+    const command = statusLineCommand(OPTIONS.port)
+    expect(command).toContain('input=$(cat)')
+    expect(command).toContain('curl -sf --connect-timeout 0.5 -m 2 ')
+    expect(command).toContain('-H "Authorization: Bearer $CLAUDESWITCHER_TOKEN"')
+    expect(command).toContain('--data-binary @- http://127.0.0.1:47821/statusline')
+    // The fallback when curl fails, then a clean exit and the tag that recognises it.
+    expect(command).toMatch(/ \|\| printf '%s' "\$input" \| sed -n '.*display_name.*'; exit 0 # claudeswitcher-statusline$/)
+    // Never the token itself: Claude Code's env gives it to the shell.
+    expect(command).not.toContain(OPTIONS.token)
+  })
+
+  it('tells ours, none, the retired one and a foreign one apart', () => {
+    expect(statusLineKind({ statusLine: ours() })).toBe('on')
+    expect(statusLineKind({})).toBe('off')
+    expect(statusLineKind({ statusLine: OUR_OLD_STATUS_LINE })).toBe('off')
+    expect(statusLineKind({ statusLine: FOREIGN_STATUS_LINE })).toBe('foreign')
+    expect(statusLineKind({ statusLine: 'nonsense' })).toBe('foreign')
+  })
+
+  it('turns ours on where there is none, and replaces only the retired one', () => {
+    expect(applyStatusLine(USER_SETTINGS, OPTIONS.port)).toEqual({ settings: { ...USER_SETTINGS, statusLine: ours() } })
+    expect(applyStatusLine({ ...USER_SETTINGS, statusLine: OUR_OLD_STATUS_LINE }, OPTIONS.port)).toEqual({
+      settings: { ...USER_SETTINGS, statusLine: ours() },
+    })
+  })
+
+  it('never replaces a foreign status line, and says why', () => {
+    const existing = { ...USER_SETTINGS, statusLine: FOREIGN_STATUS_LINE }
+    const result = applyStatusLine(existing, OPTIONS.port)
+    expect(result.settings).toEqual(existing)
+    expect(result.conflict).toMatch(/másik statusLine/)
+  })
+
+  it('turns only ours off: a foreign one stays, and off after on gives back the settings', () => {
+    const on = applyStatusLine(USER_SETTINGS, OPTIONS.port).settings
+    expect(removeStatusLine(on)).toEqual(USER_SETTINGS)
+    expect(removeStatusLine({ ...USER_SETTINGS, statusLine: FOREIGN_STATUS_LINE })).toEqual({ ...USER_SETTINGS, statusLine: FOREIGN_STATUS_LINE })
+    expect(removeStatusLine({ ...USER_SETTINGS, statusLine: OUR_OLD_STATUS_LINE })).toEqual(USER_SETTINGS)
+  })
+
+  it('keeps ours through a hook reinstall, rewritten as the current command, and never adds one', () => {
+    const installed = applyIntegration(USER_SETTINGS, OPTIONS).settings
+    expect(installed['statusLine']).toBeUndefined()
+    const outdated = { ...installed, statusLine: { type: 'command', command: 'curl old # claudeswitcher-statusline' } }
+    expect(applyIntegration(outdated, OPTIONS).settings['statusLine']).toEqual(ours())
+  })
+
+  it('goes with the integration on uninstall, which gives back the settings', () => {
+    const installed = applyStatusLine(applyIntegration(USER_SETTINGS, OPTIONS).settings, OPTIONS.port).settings
+    expect(removeIntegration(installed)).toEqual(USER_SETTINGS)
+  })
+
+  it('turns on and off in a real file, with a foreign status line present and absent', async () => {
+    const dir = await tempDir('cs-statusline-')
+    const file = path.join(dir, 'settings.json')
+    await writeFile(file, JSON.stringify(USER_SETTINGS, null, 2))
+    expect(await readStatusLineKind(dir)).toBe('off')
+
+    expect(await installStatusLine(dir, OPTIONS.port)).toBeUndefined()
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ ...USER_SETTINGS, statusLine: ours() })
+    expect(await readStatusLineKind(dir)).toBe('on')
+    await uninstallStatusLine(dir)
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(USER_SETTINGS)
+
+    const foreign = { ...USER_SETTINGS, statusLine: FOREIGN_STATUS_LINE }
+    await writeFile(file, JSON.stringify(foreign, null, 2))
+    expect(await readStatusLineKind(dir)).toBe('foreign')
+    expect(await installStatusLine(dir, OPTIONS.port)).toMatch(/másik statusLine/)
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(foreign)
+    await uninstallStatusLine(dir)
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(foreign)
+  })
+
+  it('reads a missing file as off, and an unreadable one as unknown', async () => {
+    const dir = await tempDir('cs-statusline-')
+    expect(await readStatusLineKind(dir)).toBe('off')
+    await writeFile(path.join(dir, 'settings.json'), '{ not json')
+    expect(await readStatusLineKind(dir)).toBe('unknown')
   })
 })

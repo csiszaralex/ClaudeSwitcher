@@ -1,45 +1,28 @@
 import type { SessionStatus, UsageLimit } from '@claudeswitcher/core'
 import { isRecord, USAGE_LIMIT_KIND } from '@claudeswitcher/core/browser'
 import { t } from '../shared/i18n.js'
+import { wallClock } from '../shared/wall-clock.js'
 import { weekdayName } from './until-time.js'
 
-/**
- * The `en-US` short weekdays `Intl.DateTimeFormat` gives, in `Date.getDay` order. The shown name is
- * the language file's (`weekdayName`), not the locale's, so the text does not depend on which locale
- * data the runtime carries.
- */
-const SHORT_WEEKDAYS: readonly string[] = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-
 interface Clock {
-  /** `H:mm`: the hour without a leading zero (`1:05`, `22:20`). */
+  /** `H:mm` (`shared/wall-clock.ts`). */
   time: string
+  /** The weekday's name in the GUI language (`weekdayName`). */
   weekday: string
-  /** The calendar day (`YYYY-MM-DD`), to tell whether two times fall on the same day. */
+  /** The calendar day (`YYYY-MM-DD`). */
   day: string
 }
 
-/**
- * The wall clock of a moment. `timeZone` is for the tests (an IANA name); the app leaves it out, so
- * the machine's own zone applies.
- */
+/** The wall clock of a moment (`wallClock`), its weekday named from the language file. */
 function clockOf(at: number, timeZone: string | undefined): Clock {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    ...(timeZone === undefined ? {} : { timeZone }),
-    weekday: 'short',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: 'numeric',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(at)
-  const part = (type: Intl.DateTimeFormatPartTypes): string => parts.find((p) => p.type === type)?.value ?? ''
-  const weekday = part('weekday')
-  return {
-    time: `${String(Number(part('hour')))}:${part('minute')}`,
-    weekday: SHORT_WEEKDAYS.includes(weekday) ? weekdayName(SHORT_WEEKDAYS.indexOf(weekday)) : weekday,
-    day: `${part('year')}-${part('month')}-${part('day')}`,
-  }
+  const clock = wallClock(at, timeZone)
+  return { ...clock, weekday: typeof clock.weekday === 'number' ? weekdayName(clock.weekday) : clock.weekday }
+}
+
+/** A moment as its weekday and its time, `csütörtök 7:00` (`time.dayAndTime`). */
+export function dayAndTime(at: number, timeZone?: string): string {
+  const clock = clockOf(at, timeZone)
+  return t('time.dayAndTime', { day: clock.weekday, time: clock.time })
 }
 
 /** A reset time of the generic limit: the time alone on the same day, else with the weekday. */
@@ -97,11 +80,8 @@ export function usageLimitRowText(limit: UsageLimit, now: number, timeZone?: str
   switch (limitKind(kind)) {
     case 'fiveHour':
       return resetsAt === undefined ? t('limit.fiveHour') : t('limit.fiveHourUntil', { when: clockOf(resetsAt, timeZone).time })
-    case 'sevenDay': {
-      if (resetsAt === undefined) return t('limit.sevenDay')
-      const clock = clockOf(resetsAt, timeZone)
-      return t('limit.sevenDayUntil', { when: t('time.dayAndTime', { day: clock.weekday, time: clock.time }) })
-    }
+    case 'sevenDay':
+      return resetsAt === undefined ? t('limit.sevenDay') : t('limit.sevenDayUntil', { when: dayAndTime(resetsAt, timeZone) })
     case 'other':
       return resetsAt === undefined ? t('limit.other') : t('limit.otherUntil', { when: laterTime(resetsAt, now, timeZone) })
   }
@@ -131,7 +111,7 @@ export function usageLimitStatusText(
     case 'fiveHour':
       return t('limit.status.fiveHour', { when: clock.time })
     case 'sevenDay':
-      return t('limit.status.sevenDay', { when: t('time.dayAndTime', { day: clock.weekday, time: clock.time }) })
+      return t('limit.status.sevenDay', { when: dayAndTime(latest.resetsAt, timeZone) })
     case 'other':
       return t('limit.status.other', { when: laterTime(latest.resetsAt, now, timeZone) })
   }

@@ -1342,3 +1342,27 @@ describe('the daemon connection in the status bar', () => {
     expect(rowNames()).toEqual(['alpha', 'beta', 'gamma'])
   })
 })
+
+describe('the plan usage in the status bar', () => {
+  /** Invented: a terminal session, and a usage reported now whose windows reset in 3 hours and 3 days. */
+  const TERMINAL = session(1, 'alpha', { entrypoint: 'cli' })
+  const usage = (fiveHour: number) => ({
+    fiveHour: { usedPercentage: fiveHour, resetsAt: START + 3 * 3_600_000 },
+    sevenDay: { usedPercentage: 1, resetsAt: START + 3 * 86_400_000 },
+    reportedAt: START,
+  })
+  const note = (): HTMLElement | null => document.querySelector('.status-usage')
+
+  it('shows nothing before a report, then the live values, and grey with its mark once no terminal session runs', async () => {
+    const overlay = await renderOverlay({ sessions: [TERMINAL] })
+    expect(note()).toBeNull()
+
+    overlay.sendState({ sessions: [TERMINAL], decisions: [], usage: usage(7) })
+    expect(note()?.textContent).toMatch(/^5 óra: 7%, \d+:\d\d-kor nullázódik · hét: 1%$/)
+    expect(note()?.classList.contains('stale')).toBe(false)
+
+    overlay.sendState({ sessions: [session(1, 'alpha', { entrypoint: 'claude-vscode' })], decisions: [], usage: usage(7) })
+    expect(note()?.textContent).toMatch(/ \(régi adat\)$/)
+    expect(note()?.classList.contains('stale')).toBe(true)
+  })
+})

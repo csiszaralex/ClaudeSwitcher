@@ -142,13 +142,14 @@ describe('setupState', () => {
   it('asks for the unconfirmed settings and passes the rest through', () => {
     const snapshot: SettingsSnapshot = { values: VALUES, confirmed: new Set(['jumpToTab']), installed: true }
     const integration: HookInstallState = { kind: 'stale', missing: ['Stop'], tokenMismatch: false, envMalformed: false }
-    expect(setupState(snapshot, { hotkey, integration, showAll: true, languages: LANGUAGES })).toEqual({
+    expect(setupState(snapshot, { hotkey, statusLine: 'on', integration, showAll: true, languages: LANGUAGES })).toEqual({
       values: VALUES,
       ask: ['autostart', 'hideAfterLastDecision', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates', 'hotkey'],
       installed: true,
       hotkey,
       integration: 'stale',
       integrationAdvice: 'telepítsd újra (1 hiányzó hook)',
+      statusLine: 'on',
       showAll: true,
       languages: LANGUAGES,
     })
@@ -156,7 +157,7 @@ describe('setupState', () => {
 
   it('sends no advice for an integration that is not stale', () => {
     const snapshot: SettingsSnapshot = { values: VALUES, confirmed: new Set(), installed: true }
-    const state = setupState(snapshot, { hotkey, integration: { kind: 'current' }, showAll: true, languages: LANGUAGES })
+    const state = setupState(snapshot, { hotkey, statusLine: 'on', integration: { kind: 'current' }, showAll: true, languages: LANGUAGES })
     expect('integrationAdvice' in state).toBe(false)
   })
 
@@ -166,7 +167,7 @@ describe('setupState', () => {
       confirmed: new Set(['jumpToTab']),
       installed: true,
     }
-    const state = setupState(snapshot, { hotkey, integration: { kind: 'not-installed' }, showAll: false, languages: LANGUAGES })
+    const state = setupState(snapshot, { hotkey, statusLine: 'on', integration: { kind: 'not-installed' }, showAll: false, languages: LANGUAGES })
     expect(state.values.autostart).toBe(DEFAULT_SETTINGS.autostart)
     expect(state.values.autostart).toBe(true)
   })
@@ -177,7 +178,7 @@ describe('setupState', () => {
       confirmed: new Set(['autostart']),
       installed: true,
     }
-    const state = setupState(snapshot, { hotkey, integration: { kind: 'not-installed' }, showAll: true, languages: LANGUAGES })
+    const state = setupState(snapshot, { hotkey, statusLine: 'on', integration: { kind: 'not-installed' }, showAll: true, languages: LANGUAGES })
     expect(state.values.autostart).toBe(false)
   })
 
@@ -187,7 +188,7 @@ describe('setupState', () => {
       confirmed: new Set(),
       installed: false,
     }
-    const state = setupState(snapshot, { hotkey, integration: { kind: 'not-installed' }, showAll: true, languages: LANGUAGES })
+    const state = setupState(snapshot, { hotkey, statusLine: 'on', integration: { kind: 'not-installed' }, showAll: true, languages: LANGUAGES })
     expect(state.values.autostart).toBe(false)
   })
 
@@ -197,7 +198,7 @@ describe('setupState', () => {
       confirmed: new Set(['hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'hotkey']),
       installed: false,
     }
-    const state = setupState(snapshot, { hotkey, integration: { kind: 'not-installed' }, showAll: false, languages: LANGUAGES })
+    const state = setupState(snapshot, { hotkey, statusLine: 'on', integration: { kind: 'not-installed' }, showAll: false, languages: LANGUAGES })
     expect(state.ask).toEqual([])
     expect(state.integration).toBe('not-installed')
   })

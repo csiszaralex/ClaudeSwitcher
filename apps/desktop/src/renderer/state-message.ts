@@ -1,4 +1,4 @@
-import type { SessionView, SubagentView } from '@claudeswitcher/core'
+import type { PlanUsage, PlanUsageWindow, SessionView, SubagentView } from '@claudeswitcher/core'
 import type { DaemonState, PendingDecisionView } from '@claudeswitcher/daemon'
 import { isDecisionKind, isRecord } from '@claudeswitcher/core/browser'
 
@@ -88,6 +88,34 @@ function hasValidAgent(activity: unknown): boolean {
   return !isRecord(activity) || (optionalString(activity['model']) && optionalString(activity['effort']))
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+/** A window of the plan usage, or `undefined` unless both numbers are finite (the daemon checked the range). */
+function readUsageWindow(value: unknown): PlanUsageWindow | undefined {
+  if (!isRecord(value)) return undefined
+  const { usedPercentage, resetsAt } = value
+  return isFiniteNumber(usedPercentage) && isFiniteNumber(resetsAt) ? { usedPercentage, resetsAt } : undefined
+}
+
+/**
+ * The state's plan usage (`DaemonState.usage`), checked: a finite `reportedAt` and the windows that
+ * read (`readUsageWindow`). `undefined` when it is absent or malformed, or has no window left: the
+ * status bar then shows no usage, and the sessions are unaffected.
+ */
+function readPlanUsage(value: unknown): PlanUsage | undefined {
+  if (!isRecord(value) || !isFiniteNumber(value['reportedAt'])) return undefined
+  const fiveHour = readUsageWindow(value['fiveHour'])
+  const sevenDay = readUsageWindow(value['sevenDay'])
+  if (fiveHour === undefined && sevenDay === undefined) return undefined
+  return {
+    ...(fiveHour === undefined ? {} : { fiveHour }),
+    ...(sevenDay === undefined ? {} : { sevenDay }),
+    reportedAt: value['reportedAt'],
+  }
+}
+
 /**
  * Cleans a state payload, or returns `undefined`. Never throws.
  *
@@ -105,6 +133,7 @@ export function sanitizeState(payload: unknown): DaemonState | undefined {
   const sessions = payload['sessions']
   const decisions = payload['decisions']
   if (!Array.isArray(sessions)) return undefined
+  const usage = readPlanUsage(payload['usage'])
 
   return {
     sessions: sessions.filter(
@@ -130,6 +159,8 @@ export function sanitizeState(payload: unknown): DaemonState | undefined {
     ),
     // The daemon always sends it; its absence does not drop the sessions either, it means "no pending decision".
     decisions: Array.isArray(decisions) ? decisions.filter(isDecision) : [],
+    // Optional: the plan usage from the statusLine. A malformed one is dropped alone.
+    ...(usage === undefined ? {} : { usage }),
   }
 }
 

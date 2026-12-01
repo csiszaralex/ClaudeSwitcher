@@ -10,6 +10,7 @@ import {
   type SettingValues,
 } from '../shared/settings.js'
 import type { LanguageChoice } from '../shared/i18n.js'
+import type { StatusLineKind } from '../shared/integration.js'
 import type { SetupState } from '../shared/setup-state.js'
 import type { HotkeySwitch } from './hotkey.js'
 import type { SettingsService, SettingsSnapshot } from './settings-service.js'
@@ -27,7 +28,13 @@ import { staleAdvice, type HookInstallState } from './claude-integration.js'
  */
 export function setupState(
   snapshot: SettingsSnapshot,
-  extra: { hotkey: HotkeyRegistration; integration: HookInstallState; showAll: boolean; languages: LanguageChoice[] },
+  extra: {
+    hotkey: HotkeyRegistration
+    integration: HookInstallState
+    statusLine: StatusLineKind
+    showAll: boolean
+    languages: LanguageChoice[]
+  },
 ): SetupState {
   const { values, confirmed, installed } = snapshot
   const presentDefault = installed && !confirmed.has('autostart')
@@ -38,6 +45,7 @@ export function setupState(
     hotkey: extra.hotkey,
     integration: extra.integration.kind,
     ...(extra.integration.kind === 'stale' ? { integrationAdvice: staleAdvice(extra.integration) } : {}),
+    statusLine: extra.statusLine,
     showAll: extra.showAll,
     languages: extra.languages,
   }

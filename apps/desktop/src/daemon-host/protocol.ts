@@ -1,6 +1,7 @@
 import { isRecord, parseUserDecision, type UserDecision } from '@claudeswitcher/core'
 import type { DaemonJob, DaemonState, DaemonUpdate, DiagnosticEvent } from '@claudeswitcher/daemon'
 import { isRefusalCode, type HostDecideResult } from '../shared/decision-refusal.js'
+import { readLanguage, type Language } from '../shared/i18n.js'
 
 /**
  * The messages between the main process and the daemon host (`daemon-host/index.ts`, an Electron
@@ -14,13 +15,18 @@ import { isRefusalCode, type HostDecideResult } from '../shared/decision-refusal
  * message it received, and main logs only the kind of a malformed one (`describeMessage`).
  */
 
-/** Main to host: run the daemon on `port` with `token` over `claudeDir`, with these sessions in the auto-accept mode. */
+/**
+ * Main to host: run the daemon on `port` with `token` over `claudeDir`, with these sessions in the
+ * auto-accept mode, and with the GUI `language` for the statusLine's line (`shared/plan-usage.ts`
+ * `statusLineText`).
+ */
 export interface StartMessage {
   kind: 'start'
   claudeDir: string
   port: number
   token: string
   autoAccept: string[]
+  language: Language
 }
 
 /** Main to host. `id` correlates the reply (`RefreshedMessage`, `DecidedMessage`). */
@@ -32,6 +38,8 @@ export type MainToHost =
   | { kind: 'decide'; id: number; requestId: string; decision: UserDecision }
   /** The sessions in the auto-accept mode now, the whole set (main `auto-accept.ts`). */
   | { kind: 'auto-accept'; sessions: string[] }
+  /** The GUI language changed (main `index.ts` `applyLanguage`): the statusLine's line follows it. */
+  | { kind: 'language'; language: Language }
   /** Stop the daemon (`Daemon.stop`, which releases every held request), answer `stopped`, and exit. */
   | { kind: 'stop' }
 
@@ -162,8 +170,11 @@ export function readMainToHost(raw: unknown): MainToHost | undefined {
   switch (raw['kind']) {
     case 'start': {
       const { claudeDir, port, token, autoAccept } = raw
-      if (!isString(claudeDir) || !isPort(port) || !isString(token) || !isStringArray(autoAccept)) return undefined
-      return { kind: 'start', claudeDir, port, token, autoAccept: [...autoAccept] }
+      const language = readLanguage(raw['language'])
+      if (!isString(claudeDir) || !isPort(port) || !isString(token) || !isStringArray(autoAccept) || language === undefined) {
+        return undefined
+      }
+      return { kind: 'start', claudeDir, port, token, autoAccept: [...autoAccept], language }
     }
     case 'refresh':
       return isId(raw['id']) ? { kind: 'refresh', id: raw['id'] } : undefined
@@ -175,6 +186,10 @@ export function readMainToHost(raw: unknown): MainToHost | undefined {
     }
     case 'auto-accept':
       return isStringArray(raw['sessions']) ? { kind: 'auto-accept', sessions: [...raw['sessions']] } : undefined
+    case 'language': {
+      const language = readLanguage(raw['language'])
+      return language === undefined ? undefined : { kind: 'language', language }
+    }
     case 'stop':
       return { kind: 'stop' }
     default:
