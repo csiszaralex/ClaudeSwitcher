@@ -139,7 +139,7 @@ export function App({
   autoAccept: ReadonlyMap<string, number>
   trackAutoAccept: (reply: Promise<unknown>) => void
 }): JSX.Element {
-  const { sessions, connected, checkedAt, decisions } = overlay
+  const { sessions, connected, stopped, checkedAt, decisions } = overlay
   const excluded = exclusion.excluded
   // A session id, not an index: when the list reorders, the selection moves with the session.
   // See the selection.ts documentation.
@@ -902,7 +902,8 @@ export function App({
               checkedAt === undefined ? t('status.notChecked') : t('status.checked', { ago: formatDuration(now - checkedAt) }),
             )}
           </span>
-          {!connected && <span className="muted">{t('status.reconnecting')}</span>}
+          {/* A daemon that stopped for good needs an app restart; reconnecting would promise what will not come. */}
+          {!connected && <span className="muted">{stopped ? t('status.daemonStopped') : t('status.reconnecting')}</span>}
         </span>
       </div>
     </div>

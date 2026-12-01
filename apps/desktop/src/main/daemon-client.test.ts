@@ -1,6 +1,7 @@
 import type { DaemonState, DaemonUpdate } from '@claudeswitcher/daemon'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MainToHost } from '../daemon-host/protocol.js'
+import type { DaemonConnection } from '../shared/daemon-connection.js'
 import {
   DECIDE_TIMEOUT_MS,
   HOST_RESTART_DELAY_MS,
@@ -141,6 +142,7 @@ describe('startDaemonClient: the start', () => {
     expect(client.probe).toBe('native')
     expect(client.pid()).toBe(1000)
     expect(client.isUp()).toBe(true)
+    expect(client.connection()).toBe('up')
   })
 
   it('rejects with the reason of a failed start, and ends that host', async () => {
@@ -290,15 +292,16 @@ describe('startDaemonClient: a lost host', () => {
     const client = await started(h)
     client.setAutoAccept([ALPHA])
     h.hosts[0]!.send({ kind: 'update', update: { kind: 'state', state: HELD } })
-    const connection: boolean[] = []
-    client.onConnection((up) => connection.push(up))
+    const connection: DaemonConnection[] = []
+    client.onConnection((next) => connection.push(next))
     const updates: DaemonUpdate[] = []
     client.subscribe((update) => updates.push(update))
     const waiting = client.decide('r1', { type: 'allow' })
 
     h.hosts[0]!.exit(1)
     expect(client.isUp()).toBe(false)
-    expect(connection).toEqual([false])
+    expect(client.connection()).toBe('down')
+    expect(connection).toEqual(['down'])
     expect(client.state()).toEqual({ sessions: HELD.sessions, decisions: [] })
     expect(updates).toEqual([{ kind: 'state', state: { sessions: HELD.sessions, decisions: [] } }])
     expect(await waiting).toEqual({ ok: false, code: 'host-exited', reason: 'The daemon stopped before it answered.' })
@@ -319,7 +322,8 @@ describe('startDaemonClient: a lost host', () => {
     restarted.send({ kind: 'refreshed', id: lastPosted(restarted, 'refresh').id })
     await vi.advanceTimersByTimeAsync(0)
     expect(client.isUp()).toBe(true)
-    expect(connection).toEqual([false, true])
+    expect(client.connection()).toBe('up')
+    expect(connection).toEqual(['down', 'up'])
     expect(client.pid()).toBe(1001)
 
     // The old host's messages no longer count.
@@ -333,6 +337,8 @@ describe('startDaemonClient: a lost host', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined)
     const h = harness()
     const client = await started(h)
+    const connection: DaemonConnection[] = []
+    client.onConnection((next) => connection.push(next))
     for (let restart = 1; restart <= HOST_RESTART_LIMIT; restart++) {
       h.hosts.at(-1)!.exit(1)
       await vi.advanceTimersByTimeAsync(HOST_RESTART_DELAY_MS)
@@ -344,6 +350,9 @@ describe('startDaemonClient: a lost host', () => {
     await vi.advanceTimersByTimeAsync(HOST_RESTART_WINDOW_MS)
     expect(h.hosts).toHaveLength(HOST_RESTART_LIMIT + 1)
     expect(client.isUp()).toBe(false)
+    // Down, then stopped for good: no restart follows, and the overlay and the tray say so.
+    expect(client.connection()).toBe('stopped')
+    expect(connection.slice(-2)).toEqual(['down', 'stopped'])
     expect(errors).toHaveBeenCalledWith(
       `[claudeswitcher] the daemon host was restarted ${String(HOST_RESTART_LIMIT)} times within ${String(HOST_RESTART_WINDOW_MS / 1000)} s; it stays down until the app restarts`,
     )
@@ -383,17 +392,33 @@ describe('startDaemonClient: a lost host', () => {
     await vi.advanceTimersByTimeAsync(HOST_RESTART_WINDOW_MS)
     expect(h.hosts).toHaveLength(HOST_RESTART_LIMIT + 1)
     expect(client.isUp()).toBe(false)
+    expect(client.connection()).toBe('stopped')
   })
 
-  it('does not restart while the app quits', async () => {
+  it('is down, not stopped, while a restart may still follow', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const h = harness()
+    const client = await started(h)
+    h.hosts[0]!.exit(1)
+    for (let restart = 1; restart < HOST_RESTART_LIMIT; restart++) {
+      await vi.advanceTimersByTimeAsync(HOST_RESTART_DELAY_MS)
+      h.hosts.at(-1)!.exit(1)
+      expect(client.connection()).toBe('down')
+    }
+  })
+
+  it('does not restart while the app quits, and is not stopped for good then', async () => {
     vi.useFakeTimers()
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const h = harness()
-    await started(h)
+    const client = await started(h)
     h.quit()
     h.hosts[0]!.exit(1)
     await vi.advanceTimersByTimeAsync(HOST_RESTART_WINDOW_MS)
     expect(h.hosts).toHaveLength(1)
+    expect(client.connection()).toBe('down')
   })
 
   it('cancels a pending restart when the quit begins during the delay', async () => {
@@ -413,13 +438,13 @@ describe('startDaemonClient: the stop', () => {
     vi.useFakeTimers()
     const h = harness()
     const client = await started(h)
-    const connection: boolean[] = []
-    client.onConnection((up) => connection.push(up))
+    const connection: DaemonConnection[] = []
+    client.onConnection((next) => connection.push(next))
     let done = false
     void client.stop().then(() => (done = true))
     expect(lastPosted(h.hosts[0]!, 'stop')).toEqual({ kind: 'stop' })
     expect(client.isUp()).toBe(false)
-    expect(connection).toEqual([false])
+    expect(connection).toEqual(['down'])
     await vi.advanceTimersByTimeAsync(0)
     expect(done).toBe(false)
     h.hosts[0]!.send({ kind: 'stopped' })

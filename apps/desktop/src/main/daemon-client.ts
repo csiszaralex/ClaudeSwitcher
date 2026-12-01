@@ -8,6 +8,7 @@ import {
   type MainToHost,
   type ProbeKind,
 } from '../daemon-host/protocol.js'
+import type { DaemonConnection } from '../shared/daemon-connection.js'
 import { hostRefusal, type HostDecideResult } from '../shared/decision-refusal.js'
 import type { StateSource } from './state-relay.js'
 
@@ -18,7 +19,7 @@ import type { StateSource } from './state-relay.js'
  * follows shows what became of the request. A bound, not a measurement.
  */
 export const DECIDE_TIMEOUT_MS = 5000
-/** At most this many restarts of a lost host within `HOST_RESTART_WINDOW_MS`; then it stays down. */
+/** At most this many restarts of a lost host within `HOST_RESTART_WINDOW_MS`; then it stays down (`stopped`). */
 export const HOST_RESTART_LIMIT = 3
 export const HOST_RESTART_WINDOW_MS = 60_000
 /**
@@ -68,8 +69,13 @@ export interface DaemonClient extends StateSource {
   readonly pid: () => number | undefined
   /** False while the host is lost (until a restart succeeded) and after the stop. */
   readonly isUp: () => boolean
-  /** Calls `listener` with every change of `isUp`; returns the function that unsubscribes. */
-  readonly onConnection: (listener: (up: boolean) => void) => () => void
+  /**
+   * `up` while `isUp`; `down` while the host is lost and a restart follows, and after the stop;
+   * `stopped` once the restarts ran out (`HOST_RESTART_LIMIT`): it stays down until the app restarts.
+   */
+  readonly connection: () => DaemonConnection
+  /** Calls `listener` with every change of `connection`; returns the function that unsubscribes. */
+  readonly onConnection: (listener: (connection: DaemonConnection) => void) => () => void
   /** Runs one scan in the host; resolves once it ended, or the host did (never rejects). */
   readonly refresh: () => Promise<void>
   /** The user's decision on a pending request; refused without a running host or a reply in time. Never rejects. */
@@ -97,8 +103,8 @@ interface Started {
  * pending requests from the mirror (their hook connections died with the host), refuses the
  * decisions waiting for a reply, and starts a new host with the same token and port after
  * `HOST_RESTART_DELAY_MS`, at most `HOST_RESTART_LIMIT` times within `HOST_RESTART_WINDOW_MS`; after
- * that, or while the app quits, it stays down. A restarted host scans once before the daemon counts
- * as up again.
+ * that it stays down and says so (`connection` `stopped`), and while the app quits it stays down
+ * too. A restarted host scans once before the daemon counts as up again.
  */
 export async function startDaemonClient(options: DaemonClientOptions): Promise<DaemonClient> {
   let phase: Phase = 'starting'
@@ -106,7 +112,7 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
   let child: HostProcess | undefined
   let mirror: DaemonState = { sessions: [], decisions: [] }
   const listeners = new Set<(update: DaemonUpdate) => void>()
-  const connectionListeners = new Set<(up: boolean) => void>()
+  const connectionListeners = new Set<(connection: DaemonConnection) => void>()
   let nextId = 1
   const pendingDecides = new Map<number, { resolve: (result: HostDecideResult) => void; timer: ReturnType<typeof setTimeout> }>()
   const pendingRefreshes = new Map<number, () => void>()
@@ -116,6 +122,8 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
   /** The times of the restarts within the window. */
   let restarts: number[] = []
   let restartTimer: ReturnType<typeof setTimeout> | undefined
+  /** True once the restarts ran out: no restart follows any more (`connection` is `stopped`). */
+  let gaveUp = false
   const stopWaiters: Array<() => void> = []
 
   function emit(update: DaemonUpdate): void {
@@ -129,10 +137,10 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
     }
   }
 
-  function setUp(up: boolean): void {
+  function announce(connection: DaemonConnection): void {
     for (const listener of connectionListeners) {
       try {
-        listener(up)
+        listener(connection)
       } catch (error) {
         console.error('[claudeswitcher] a daemon connection listener failed', error)
       }
@@ -253,7 +261,7 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
       mirror = { ...mirror, decisions: [] }
       emit({ kind: 'state', state: mirror })
     }
-    if (wasUp) setUp(false)
+    if (wasUp) announce('down')
     scheduleRestart()
   }
 
@@ -265,6 +273,8 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
       console.error(
         `[claudeswitcher] the daemon host was restarted ${String(HOST_RESTART_LIMIT)} times within ${String(HOST_RESTART_WINDOW_MS / 1000)} s; it stays down until the app restarts`,
       )
+      gaveUp = true
+      announce('stopped')
       return
     }
     restarts.push(now)
@@ -292,7 +302,7 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
     if (phaseNow() !== 'down' || child === undefined) return
     phase = 'up'
     console.log(`[claudeswitcher] the daemon host is running again (pid ${String(child.pid())})`)
-    setUp(true)
+    announce('up')
   }
 
   function refresh(): Promise<void> {
@@ -334,9 +344,10 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
     probe: started.probe,
     pid: () => child?.pid(),
     isUp: () => phase === 'up',
+    connection: () => (phase === 'up' ? 'up' : gaveUp ? 'stopped' : 'down'),
     onConnection: (listener) => {
-      const entry = (up: boolean): void => {
-        listener(up)
+      const entry = (connection: DaemonConnection): void => {
+        listener(connection)
       }
       connectionListeners.add(entry)
       return () => {
@@ -368,7 +379,7 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
       restartTimer = undefined
       const wasUp = phase === 'up'
       phase = phase === 'stopped' ? 'stopped' : 'stopping'
-      if (wasUp) setUp(false)
+      if (wasUp) announce('down')
       const host = child
       if (host === undefined) {
         phase = 'stopped'

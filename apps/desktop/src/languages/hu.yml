@@ -172,6 +172,7 @@ messages:
   status.notChecked: "ellenőrizve: még nem"
   status.checked: "ellenőrizve: {ago}"
   status.reconnecting: "kapcsolat megszakadt, újracsatlakozás…"
+  status.daemonStopped: "a daemon leállt, indítsd újra az appot"
   overlay.crashed: "Az overlay hibába futott: {error}"
   overlay.crashedRetries: "Az overlay hibába futott: {error}. A következő állapotfrissítéskor újrapróbálja."
   decision.unrenderable: "A kérés nem jeleníthető meg."

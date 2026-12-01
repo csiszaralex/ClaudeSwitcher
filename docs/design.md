@@ -900,9 +900,15 @@ host, with an event loop of its own. The decisions:
   state ("kapcsolat megszakadt, újracsatlakozás…" in the status bar) and keeps the session list.
   After `HOST_RESTART_DELAY_MS` (1 s) it starts a new host with the same token and port, at most
   `HOST_RESTART_LIMIT` (3) times within `HOST_RESTART_WINDOW_MS` (60 s); after that it stays down
-  until the app restarts, with one line in the log and nothing else (no toast, no tray change: a
-  quiet choice, since the native prompts work without the app). A restarted host counts as up after
-  its first scan, and then `daemon:connection` `true` reconnects an open overlay without a reopen.
+  until the app restarts, with one line in the log and no toast (a quiet choice, since the native
+  prompts work without the app). Since v0.30.0 the overlay kept its reconnecting text then, though
+  no attempt followed; now the client's `connection` turns `stopped`, main pushes
+  `daemon:connection` `'stopped'` (and again before every `shown` while it lasts, so a reloaded
+  page learns it too), and the status bar says that the daemon stopped and the app needs a restart
+  ("a daemon leállt, indítsd újra az appot"). The payload stays a boolean for the other two states,
+  so a reader that knows only the booleans stays at the `false` that came before
+  (`shared/daemon-connection.ts`). A restarted host counts as up after its first scan, and then
+  `daemon:connection` `true` reconnects an open overlay without a reopen.
   While the daemon is down the `daemon:state` request rejects, so a page loaded then waits for the
   daemon instead of showing the stale list as live. The renderer's `connected` follows only the
   connection push once a state came (`useDaemonState`).

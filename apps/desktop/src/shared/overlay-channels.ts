@@ -25,10 +25,12 @@ export const OVERLAY_CHANNELS = {
    */
   stateTick: 'daemon:state-tick',
   /**
-   * Pushed by the main process whenever the daemon goes down (`false`: its host process was lost)
-   * or comes back (`true`: a restarted host scanned once), `main/daemon-client.ts` `onConnection`.
-   * The renderer reads it with a check (only a boolean counts). While the daemon is down, `state`
-   * rejects, so a page loaded then stays disconnected until a state arrives.
+   * Pushed by the main process whenever the daemon goes down (`false`: its host process was lost),
+   * comes back (`true`: a restarted host scanned once) or stays down for good (`'stopped'`: the
+   * restarts ran out), `main/daemon-client.ts` `onConnection`; `'stopped'` once more before every
+   * `shown` while it lasts. The payload: `shared/daemon-connection.ts`, which the renderer reads it
+   * with (`readDaemonConnection`). While the daemon is down, `state` rejects, so a page loaded then
+   * stays disconnected until a state arrives.
    */
   daemonConnection: 'daemon:connection',
   /**

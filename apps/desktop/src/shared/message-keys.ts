@@ -299,6 +299,7 @@ export interface MessageParams {
   'source.unknownTitle': undefined
   'startup.failed': undefined
   'status.checked': { ago: string | number }
+  'status.daemonStopped': undefined
   'status.notChecked': undefined
   'status.reconnecting': undefined
   'time.date': { day: string | number; month: string | number; year: string | number }

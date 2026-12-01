@@ -36,6 +36,7 @@ import {
   tabFocusUri,
   type FocusOutcome,
 } from './focus-window.js'
+import { connectionMessage } from '../shared/daemon-connection.js'
 import { errorMessage } from '../shared/error-message.js'
 import { refusalText } from '../shared/decision-refusal.js'
 import { t, type Language } from '../shared/i18n.js'
@@ -733,9 +734,16 @@ async function startApp(): Promise<void> {
   // before the subscription and miss a change in between.
   const stateRelay = createStateRelay({ source: stateSource, send: overlay.send, isVisible: overlay.isVisible })
   overlay.beforeShown(stateRelay.beforeShown)
-  // The daemon going down (its host lost) and coming back: the overlay's "kapcsolat megszakadt".
-  const stopConnectionPush = running.onConnection((up) => {
-    overlay.send(OVERLAY_CHANNELS.daemonConnection, up)
+  // The daemon going down (its host lost), coming back, or staying down for good: the overlay's
+  // reconnecting or stopped text (`shared/daemon-connection.ts`).
+  const stopConnectionPush = running.onConnection((connection) => {
+    overlay.send(OVERLAY_CHANNELS.daemonConnection, connectionMessage(connection))
+  })
+  // A page loaded after the push (a reloaded overlay) would otherwise never learn that the daemon
+  // stopped for good: its state request is refused while the daemon is down, so it would show the
+  // reconnecting text. Once per `shown`, only then.
+  overlay.beforeShown(() => {
+    if (running.connection() === 'stopped') overlay.send(OVERLAY_CHANNELS.daemonConnection, connectionMessage('stopped'))
   })
   pushAutoAccept = () => {
     overlay.send(OVERLAY_CHANNELS.autoAcceptChanged, autoAccept.entries())

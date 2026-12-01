@@ -1,5 +1,6 @@
 import type { DaemonState } from '@claudeswitcher/daemon'
 import { useEffect, useState } from 'react'
+import { readDaemonConnection, type DaemonConnection } from '../shared/daemon-connection.js'
 import { readTickAt, sanitizeState } from './state-message.js'
 
 export interface OverlayState extends DaemonState {
@@ -9,6 +10,11 @@ export interface OverlayState extends DaemonState {
    * process was lost) until it says it is back: the list is not the daemon's live one then.
    */
   connected: boolean
+  /**
+   * True while the main process says the daemon stopped for good (`daemonConnection` `'stopped'`:
+   * its host's restarts ran out), so only an app restart brings it back; `connected` is false then.
+   */
+  stopped: boolean
   /**
    * When the daemon last signalled that it is alive (`Date.now()`): the time of its latest scan
    * (the heartbeat, `OVERLAY_CHANNELS.stateTick`), or the arrival of a pushed state. `undefined`
@@ -35,14 +41,14 @@ export function retryDelayMs(attempt: number): number {
 /**
  * The daemon's state from the main process: requested once when the page loads
  * (`OVERLAY_CHANNELS.state`), then every change as the main process pushes it (`stateChanged`),
- * the heartbeat (`stateTick`) and the daemon going down and back (`daemonConnection`). Every state
- * goes through `sanitizeState`, every heartbeat through `readTickAt`, and only a boolean counts as
- * a connection change: anything can come over the IPC.
+ * the heartbeat (`stateTick`) and the daemon going down, back, or down for good (`daemonConnection`).
+ * Every state goes through `sanitizeState`, every heartbeat through `readTickAt`, every connection
+ * through `readDaemonConnection`: anything can come over the IPC.
  */
 export function useDaemonState(): OverlayState {
   const [state, setState] = useState<DaemonState>({ sessions: [], decisions: [] })
   const [received, setReceived] = useState(false)
-  const [down, setDown] = useState(false)
+  const [connection, setConnection] = useState<DaemonConnection>('up')
   const [checkedAt, setCheckedAt] = useState<number | undefined>()
   const [stateVersion, setStateVersion] = useState(0)
 
@@ -86,8 +92,9 @@ export function useDaemonState(): OverlayState {
     // Only the main process's word starts or ends a loss of the connection: a state pushed while the
     // daemon is down (its lost requests taken off the list) does not make it connected.
     const stopConnection = api.onDaemonConnection((raw) => {
-      if (closed || typeof raw !== 'boolean') return
-      setDown(!raw)
+      if (closed) return
+      const next = readDaemonConnection(raw)
+      if (next !== undefined) setConnection(next)
     })
 
     // A failed request (or a reply of the wrong shape) is retried, or the overlay would show no
@@ -123,5 +130,5 @@ export function useDaemonState(): OverlayState {
     }
   }, [])
 
-  return { ...state, connected: received && !down, checkedAt, stateVersion }
+  return { ...state, connected: received && connection === 'up', stopped: connection === 'stopped', checkedAt, stateVersion }
 }
