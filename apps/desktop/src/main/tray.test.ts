@@ -181,6 +181,27 @@ describe('createTray menu', () => {
     tray.setUpdateItem(undefined)
     expect(labels(built.templates.at(-1) ?? [])).not.toContain('Frissítés erre a verzióra: 0.2.0')
   })
+  it('shows the status lines read only in the "Állapot" submenu, after the update item, rebuilt only on a change', () => {
+    const tray = newTray()
+    const submenu = (): MenuItemConstructorOptions[] => {
+      const item = (built.templates.at(-1) ?? []).find((entry) => entry.label === 'Állapot')
+      return (item?.submenu ?? []) as MenuItemConstructorOptions[]
+    }
+    expect(labels(built.templates.at(-1) ?? []).indexOf('Állapot')).toBe(labels(built.templates.at(-1) ?? []).indexOf('Napló megnyitása') + 1)
+    expect(submenu()).toEqual([])
+
+    tray.setStatus(['Daemon: fut', 'Folyamatfigyelés: natív'])
+    expect(submenu()).toEqual([
+      { label: 'Daemon: fut', enabled: false },
+      { label: 'Folyamatfigyelés: natív', enabled: false },
+    ])
+    const count = built.templates.length
+    tray.setStatus(['Daemon: fut', 'Folyamatfigyelés: natív'])
+    expect(built.templates).toHaveLength(count)
+    tray.setStatus(['Daemon: nem fut', 'Folyamatfigyelés: natív'])
+    expect(built.templates).toHaveLength(count + 1)
+    expect(submenu()[0]?.label).toBe('Daemon: nem fut')
+  })
 })
 
 describe('createTray icon', () => {

@@ -114,6 +114,7 @@ function fakeApi(
   statePush: Set<(raw: unknown) => void>,
   autoAcceptPush: Set<(raw: unknown) => void>,
   exclusion: FakeExclusion,
+  connectionPush: Set<(raw: unknown) => void>,
 ): FakeApi {
   const seen = new Map<string, SeenFinish>()
   const { excluded, until, returned, due } = exclusion
@@ -130,8 +131,13 @@ function fakeApi(
     }),
     // No test needs the heartbeat: it changes only the status bar's time (`useDaemonState.test.ts`).
     onStateTick: vi.fn(() => () => undefined),
-    // The daemon stays up in these tests; going down and back is `useDaemonState.test.ts`'s.
-    onDaemonConnection: vi.fn(() => () => undefined),
+    // Every reading of the push is `useDaemonState.test.ts`'s; here only what the status bar shows.
+    onDaemonConnection: vi.fn((callback: (raw: unknown) => void) => {
+      connectionPush.add(callback)
+      return () => {
+        connectionPush.delete(callback)
+      }
+    }),
     finishesSeen: vi.fn(() => Promise.resolve(seenFinishesReply(seen))),
     clearFinish: vi.fn((sessionId: string) => {
       const view = listed(sessionId)
@@ -242,6 +248,8 @@ export interface RenderedOverlay {
    * the fake main process sees the new state too.
    */
   sendState: (next: DaemonState) => void
+  /** The main process's push of the daemon's connection (`OVERLAY_CHANNELS.daemonConnection`), as it sends it. */
+  pushConnection: (raw: boolean | 'stopped') => void
   /** The main process's push of the auto-accept sessions (`OVERLAY_CHANNELS.autoAcceptChanged`). */
   pushAutoAccept: (entries: readonly AutoAcceptEntry[]) => void
   /**
@@ -266,10 +274,11 @@ export async function renderOverlay(setup: OverlaySetup = {}): Promise<RenderedO
   const shown = new Set<(preferred: string | undefined) => void>()
   const statePush = new Set<(raw: unknown) => void>()
   const autoAcceptPush = new Set<(raw: unknown) => void>()
+  const connectionPush = new Set<(raw: unknown) => void>()
   const exclusion = fakeExclusion(setup)
   // The daemon's state, which the fake main process reads too; a push replaces it.
   const state: DaemonState = { sessions: setup.sessions ?? [], decisions: setup.decisions ?? [] }
-  const api = fakeApi(setup, state, shown, statePush, autoAcceptPush, exclusion)
+  const api = fakeApi(setup, state, shown, statePush, autoAcceptPush, exclusion, connectionPush)
   window.claudeswitcher = api
   onTestFinished(() => {
     cleanup()
@@ -295,6 +304,11 @@ export async function renderOverlay(setup: OverlaySetup = {}): Promise<RenderedO
       state.decisions = next.decisions
       act(() => {
         for (const callback of statePush) callback(structuredClone(next))
+      })
+    },
+    pushConnection: (raw) => {
+      act(() => {
+        for (const callback of connectionPush) callback(raw)
       })
     },
     pushAutoAccept: (entries) => {

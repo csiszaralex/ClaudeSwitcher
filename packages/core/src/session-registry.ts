@@ -32,6 +32,7 @@ export function parseSessionRecord(raw: unknown): SessionRecord | null {
       : undefined,
     statusUpdatedAt: typeof raw['statusUpdatedAt'] === 'number' ? raw['statusUpdatedAt'] : undefined,
     messagingSocketPath: typeof raw['messagingSocketPath'] === 'string' ? raw['messagingSocketPath'] : undefined,
+    version: typeof raw['version'] === 'string' ? raw['version'] : undefined,
   }
 }
 

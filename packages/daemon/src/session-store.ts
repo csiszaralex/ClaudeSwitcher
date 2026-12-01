@@ -6,6 +6,7 @@ import {
   type SubagentView,
 } from '@claudeswitcher/core'
 import type { LifecycleEvent, NotificationEvent } from './hook-server.js'
+import { WAITING_TYPES } from './notification-types.js'
 
 /**
  * How long a wait is kept whose session is not in the snapshot yet. Well over one poll
@@ -22,8 +23,6 @@ const UNMATCHED_WAIT_GRACE_MS = 10_000
  * through the pending decision anyway.
  */
 const LATE_PROMPT_WINDOW_MS = 10_000
-
-const WAITING_TYPES = new Set(['permission_prompt', 'agent_needs_input', 'elicitation_dialog'])
 
 interface WaitState {
   since: number
@@ -259,6 +258,14 @@ export class SessionStore {
     }
     if (abortedByClient !== undefined) this.#clearWait(abortedByClient, now)
     this.#emit()
+  }
+
+  /**
+   * When the registry last saw the session's `status` change (`SessionRecord.statusUpdatedAt`, from
+   * the latest snapshot); `undefined` for a session it does not list or a record without it.
+   */
+  statusUpdatedAt(sessionId: string): number | undefined {
+    return this.#sessions.get(sessionId)?.record.statusUpdatedAt
   }
 
   views(): SessionView[] {

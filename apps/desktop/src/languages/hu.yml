@@ -90,6 +90,33 @@ messages:
   tray.tooltip.working:
     other: "{count} dolgozik"
 
+  # The tray's status submenu, read only (main/status-lines.ts).
+  tray.status: "Állapot"
+  tray.status.daemonUp: "Daemon: fut (pid {pid}), újraindítások eddig: {restarts}"
+  tray.status.daemonDown: "Daemon: nem fut, újraindítás következik (eddig {restarts})"
+  tray.status.daemonStopped:
+    other: "Daemon: leállt {count} újraindítás után, indítsd újra az appot"
+  tray.status.probeNative: "Folyamatfigyelés: natív"
+  tray.status.probePowerShell: "Folyamatfigyelés: PowerShell (tartalék)"
+  tray.status.integrationPending: "Integráció: ellenőrzés…"
+  tray.status.integrationCurrent: "Integráció: telepítve, a token egyezik"
+  tray.status.integrationToken: "Integráció: telepítve, de a token nem egyezik"
+  tray.status.integrationStale: "Integráció: elavult, telepítsd újra a beállításokban"
+  tray.status.integrationMissing: "Integráció: nincs telepítve"
+  tray.status.integrationUnknown: "Integráció: a settings.json nem olvasható"
+  tray.status.lastHook: "Utolsó hook: {ago}"
+  tray.status.noHook: "Utolsó hook: még nem jött"
+  tray.status.lastScan: "Utolsó beolvasás: {ago}"
+  tray.status.noScan: "Utolsó beolvasás: még nem volt"
+  tray.status.versions: "Claude Code: {versions}"
+  tray.status.noVersion: "Claude Code: még nem látott verzió"
+  tray.status.counters: "Indítás óta: eldobott rekord {dropped}, ismeretlen értesítés {unknown}, új verzió {versions}, nyugtázatlan döntés {unacked}, lezárt kérés {closed}, elengedett {released}"
+  tray.status.ago.now: "egy percen belül"
+  tray.status.ago.minutes:
+    other: "{count} perce"
+  tray.status.ago.hours:
+    other: "{count} órája"
+
   # The toasts.
   toast.request: "{name} engedélyt kér"
   toast.requestUnnamed: "Egy session engedélyt kér"
@@ -172,6 +199,7 @@ messages:
   status.notChecked: "ellenőrizve: még nem"
   status.checked: "ellenőrizve: {ago}"
   status.reconnecting: "kapcsolat megszakadt, újracsatlakozás…"
+  status.daemonStopped: "a daemon leállt, indítsd újra az appot"
   overlay.crashed: "Az overlay hibába futott: {error}"
   overlay.crashedRetries: "Az overlay hibába futott: {error}. A következő állapotfrissítéskor újrapróbálja."
   decision.unrenderable: "A kérés nem jeleníthető meg."

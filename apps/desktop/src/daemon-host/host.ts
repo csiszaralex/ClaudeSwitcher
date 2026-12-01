@@ -22,7 +22,7 @@ export interface HostPort {
 }
 
 /** The part of the running daemon the host uses; `startDaemon`'s `Daemon` fits it. */
-export type HostDaemon = Pick<Daemon, 'port' | 'subscribe' | 'refresh' | 'decide' | 'stop'>
+export type HostDaemon = Pick<Daemon, 'port' | 'subscribe' | 'refresh' | 'decide' | 'lastHookAt' | 'stop'>
 
 /** What one outcome of an auto-accept decision tells main (`HostToMain` `auto-decided`). */
 export type AutoDecidedOutcome = Omit<Extract<HostToMain, { kind: 'auto-decided' }>, 'kind'>
@@ -78,7 +78,8 @@ export interface HostDeps {
 
 /**
  * The daemon host: runs the daemon on main's `start` and answers main's messages (`MainToHost`),
- * forwarding the daemon's updates, timings and auto-accept outcomes (`HostToMain`). A message it
+ * forwarding the daemon's updates, timings, diagnostic events and auto-accept outcomes
+ * (`HostToMain`), and after a scan the time of the last hook when it changed (`last-hook`). A message it
  * cannot read is logged by its kind only and dropped. One `start` per process: main forks a new host
  * for a restart. On `stop` it stops the daemon (a stop that failed is logged), answers `stopped`
  * and exits; a `stop` during the start waits for it.
@@ -105,10 +106,20 @@ export function runDaemonHost(deps: HostDeps): void {
           port.post(chars === undefined ? { kind: 'timed', job, ms } : { kind: 'timed', job, ms, chars })
         },
         autoDecider: auto.decider,
+        onDiagnostic: (event) => {
+          port.post({ kind: 'diagnostic', event })
+        },
       })
       daemon = running
+      // At most one message per scan, only when a hook came since the last one.
+      let postedHookAt: number | undefined
       running.subscribe((update) => {
         port.post({ kind: 'update', update })
+        if (update.kind !== 'tick') return
+        const at = running.lastHookAt()
+        if (at === undefined || at === postedHookAt) return
+        postedHookAt = at
+        port.post({ kind: 'last-hook', at })
       })
       port.post({ kind: 'started', port: running.port, probe: kind })
     } catch (error) {

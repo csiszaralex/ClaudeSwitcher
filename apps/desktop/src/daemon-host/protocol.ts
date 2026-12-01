@@ -1,5 +1,5 @@
 import { isRecord, parseUserDecision, type UserDecision } from '@claudeswitcher/core'
-import type { DaemonJob, DaemonState, DaemonUpdate } from '@claudeswitcher/daemon'
+import type { DaemonJob, DaemonState, DaemonUpdate, DiagnosticEvent } from '@claudeswitcher/daemon'
 import { isRefusalCode, type HostDecideResult } from '../shared/decision-refusal.js'
 
 /**
@@ -54,6 +54,10 @@ export type HostToMain =
   | { kind: 'timed'; job: DaemonJob; ms: number; chars?: number }
   /** One `console` line of the host, formatted there (`util.formatWithOptions`), for main's log. */
   | { kind: 'log'; level: LogLevel; text: string }
+  /** One diagnostic event of the daemon (`DaemonOptions.onDiagnostic`), for main's counters (`main/diagnostics.ts`). */
+  | { kind: 'diagnostic'; event: DiagnosticEvent }
+  /** When the daemon's last hook arrived (`Daemon.lastHookAt`); sent after a scan, when it changed. */
+  | { kind: 'last-hook'; at: number }
   | { kind: 'stopped' }
 
 /** Which process probe the host runs: the koffi one, or the PowerShell fallback when koffi did not load. */
@@ -64,6 +68,29 @@ const DAEMON_JOBS: Record<DaemonJob, true> = { scan: true, broadcast: true }
 
 const LOG_LEVELS: Record<LogLevel, true> = { log: true, warn: true, error: true }
 
+/** Why the daemon says a held request ended (`DiagnosticEvent` `closed`). */
+export type DaemonCloseReason = Extract<DiagnosticEvent, { kind: 'closed' }>['reason']
+
+/**
+ * Every `DaemonCloseReason`, in the daemon's order (`diagnostics.ts` `CloseReason`), so a reason
+ * can be checked at run time; a reason added to the daemon fails the type check here.
+ */
+const DAEMON_CLOSE_REASONS: Record<DaemonCloseReason, true> = {
+  decided: true,
+  'auto-accepted': true,
+  'tool-ran': true,
+  'turn-ended': true,
+  'subagent-stopped': true,
+  'session-ended': true,
+  'client-closed': true,
+  released: true,
+  'session-gone': true,
+  shutdown: true,
+}
+
+/** The daemon's close reasons in their order, for the `[diag]` line (`main/diagnostics.ts`). */
+export const CLOSE_REASON_ORDER = Object.keys(DAEMON_CLOSE_REASONS) as DaemonCloseReason[]
+
 const isString = (value: unknown): value is string => typeof value === 'string'
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const isId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value)
@@ -71,6 +98,28 @@ const isPort = (value: unknown): value is number => isId(value) && value >= 0 &&
 const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every(isString)
 const isDaemonJob = (value: unknown): value is DaemonJob => isString(value) && Object.hasOwn(DAEMON_JOBS, value)
 const isLogLevel = (value: unknown): value is LogLevel => isString(value) && Object.hasOwn(LOG_LEVELS, value)
+const isCloseReason = (value: unknown): value is DaemonCloseReason => isString(value) && Object.hasOwn(DAEMON_CLOSE_REASONS, value)
+
+/** A `DiagnosticEvent` with exactly the fields of its kind, or `undefined`. */
+function readDiagnosticEvent(raw: unknown): DiagnosticEvent | undefined {
+  if (!isRecord(raw)) return undefined
+  switch (raw['kind']) {
+    case 'dropped-record':
+      return { kind: 'dropped-record' }
+    case 'unknown-notification':
+      return isString(raw['type']) ? { kind: 'unknown-notification', type: raw['type'] } : undefined
+    case 'version':
+      return isString(raw['version']) ? { kind: 'version', version: raw['version'] } : undefined
+    case 'unacknowledged': {
+      const { sessionId, toolName } = raw
+      return isString(sessionId) && isString(toolName) ? { kind: 'unacknowledged', sessionId, toolName } : undefined
+    }
+    case 'closed':
+      return isCloseReason(raw['reason']) ? { kind: 'closed', reason: raw['reason'] } : undefined
+    default:
+      return undefined
+  }
+}
 
 /**
  * A `HostDecideResult`: `{ ok: true }`, or `{ ok: false, code, reason }` with a known code and the
@@ -170,6 +219,12 @@ export function readHostToMain(raw: unknown): HostToMain | undefined {
       const { level, text } = raw
       return isLogLevel(level) && isString(text) ? { kind: 'log', level, text } : undefined
     }
+    case 'diagnostic': {
+      const event = readDiagnosticEvent(raw['event'])
+      return event === undefined ? undefined : { kind: 'diagnostic', event }
+    }
+    case 'last-hook':
+      return isFiniteNumber(raw['at']) ? { kind: 'last-hook', at: raw['at'] } : undefined
     case 'stopped':
       return { kind: 'stopped' }
     default:

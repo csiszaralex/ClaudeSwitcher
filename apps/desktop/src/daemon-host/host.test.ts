@@ -39,6 +39,7 @@ function harness(opts: { startFails?: string; startGate?: Promise<void> } = {}) 
   const listeners = new Set<(update: DaemonUpdate) => void>()
   const exits: number[] = []
   let options: DaemonOptions | undefined
+  let lastHookAt: number | undefined
   const daemon = {
     port: 47821,
     subscribe: vi.fn((l: (update: DaemonUpdate) => void) => {
@@ -47,6 +48,7 @@ function harness(opts: { startFails?: string; startGate?: Promise<void> } = {}) 
     }),
     refresh: vi.fn(() => Promise.resolve()),
     decide: vi.fn(() => ({ ok: true as const })),
+    lastHookAt: () => lastHookAt,
     stop: vi.fn(() => Promise.resolve()),
   } satisfies HostDaemon
   const startDaemon = vi.fn(async (given: DaemonOptions): Promise<HostDaemon> => {
@@ -77,6 +79,10 @@ function harness(opts: { startFails?: string; startGate?: Promise<void> } = {}) 
     },
     emit: (update: DaemonUpdate) => {
       for (const l of listeners) l(update)
+    },
+    /** A hook reached the daemon at `at` (`Daemon.lastHookAt`). */
+    hookAt: (at: number) => {
+      lastHookAt = at
     },
   }
 }
@@ -141,6 +147,37 @@ describe('runDaemonHost: forwarding', () => {
       { kind: 'timed', job: 'scan', ms: 12.5 },
       { kind: 'timed', job: 'broadcast', ms: 0.4, chars: 251 },
     ])
+  })
+
+  it('forwards every diagnostic event of the daemon', async () => {
+    const h = harness()
+    h.send(START)
+    await settle()
+    h.posted.length = 0
+    h.options().onDiagnostic?.({ kind: 'closed', reason: 'tool-ran' })
+    h.options().onDiagnostic?.({ kind: 'unknown-notification', type: 'brand_new_prompt' })
+    expect(h.posted).toEqual([
+      { kind: 'diagnostic', event: { kind: 'closed', reason: 'tool-ran' } },
+      { kind: 'diagnostic', event: { kind: 'unknown-notification', type: 'brand_new_prompt' } },
+    ])
+  })
+
+  it("sends the last hook's time after a scan, only when it changed", async () => {
+    const h = harness()
+    h.send(START)
+    await settle()
+    h.posted.length = 0
+    const lastHooks = (): HostToMain[] => h.posted.filter((message) => message.kind === 'last-hook')
+    h.emit({ kind: 'tick', at: 1_700_000_000_000 })
+    expect(lastHooks()).toEqual([])
+
+    h.hookAt(1_700_000_001_000)
+    h.emit({ kind: 'state', state: { sessions: [], decisions: [] } })
+    expect(lastHooks()).toEqual([])
+    h.emit({ kind: 'tick', at: 1_700_000_003_000 })
+    h.emit({ kind: 'tick', at: 1_700_000_006_000 })
+    expect(lastHooks()).toEqual([{ kind: 'last-hook', at: 1_700_000_001_000 }])
+    expect(h.posted.at(-1)).toEqual({ kind: 'update', update: { kind: 'tick', at: 1_700_000_006_000 } })
   })
 
   it('answers a refresh after the scan, with its id', async () => {

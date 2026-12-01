@@ -875,8 +875,9 @@ host, with an event loop of its own. The decisions:
   (`claudeDir`, `port`, `token` and the auto-accept set), `refresh` and `decide` (each with an id
   for its reply), `auto-accept` (the whole set) and `stop`. The host sends `started` (the port and
   the probe) or `start-failed` (the reason), `update` (the daemon's `DaemonUpdate`, as it came),
-  `refreshed`, `decided`, `auto-decided` (an auto-accept outcome), `timed` (`onTimed`), `log` and
-  `stopped`. Both sides receive `unknown` and read it through a guard; the daemon's state is
+  `refreshed`, `decided`, `auto-decided` (an auto-accept outcome), `timed` (`onTimed`), `log`,
+  `diagnostic` (`onDiagnostic`), `last-hook` (the last hook's time, after a scan that saw a new one)
+  and `stopped`. Both sides receive `unknown` and read it through a guard; the daemon's state is
   checked in outline (the arrays and each item's ids), because the host is our own code from the
   same build and the renderer checks every field anyway. The token goes only in `start`; neither
   side logs a message it received, and main logs only the kind of a malformed one.
@@ -900,9 +901,15 @@ host, with an event loop of its own. The decisions:
   state ("kapcsolat megszakadt, újracsatlakozás…" in the status bar) and keeps the session list.
   After `HOST_RESTART_DELAY_MS` (1 s) it starts a new host with the same token and port, at most
   `HOST_RESTART_LIMIT` (3) times within `HOST_RESTART_WINDOW_MS` (60 s); after that it stays down
-  until the app restarts, with one line in the log and nothing else (no toast, no tray change: a
-  quiet choice, since the native prompts work without the app). A restarted host counts as up after
-  its first scan, and then `daemon:connection` `true` reconnects an open overlay without a reopen.
+  until the app restarts, with one line in the log and no toast (a quiet choice, since the native
+  prompts work without the app). Since v0.30.0 the overlay kept its reconnecting text then, though
+  no attempt followed; now the client's `connection` turns `stopped`, main pushes
+  `daemon:connection` `'stopped'` (and again before every `shown` while it lasts, so a reloaded
+  page learns it too), and the status bar says that the daemon stopped and the app needs a restart
+  ("a daemon leállt, indítsd újra az appot"). The payload stays a boolean for the other two states,
+  so a reader that knows only the booleans stays at the `false` that came before
+  (`shared/daemon-connection.ts`). A restarted host counts as up after its first scan, and then
+  `daemon:connection` `true` reconnects an open overlay without a reopen.
   While the daemon is down the `daemon:state` request rejects, so a page loaded then waits for the
   daemon instead of showing the stale list as live. The renderer's `connected` follows only the
   connection push once a state came (`useDaemonState`).
@@ -960,7 +967,7 @@ the list; the ids are stored in `config.json`. The decisions:
   request, 2026-11-23). `exclude` reads the session's status from the daemon's state at the key
   press and stores it with the id (`whileRunning`, `shared/excluded-sessions.ts` `ExcludedEntry`;
   an older file's plain id reads as excluded while idle). Running means any status but `idle`:
-  `waiting` counts too (a pending request, a waiting Notification, daemon `session-store.ts`
+  `waiting` counts too (a pending request, a waiting Notification, daemon `notification-types.ts`
   `WAITING_TYPES`, or the registry's `waiting`): the session stands at a prompt of a turn it has
   not finished, so a session excluded there was excluded mid-turn. Excluding a session
   mid-turn says "not this one, even while it works", so its next runs do not undo the choice. The
@@ -1220,6 +1227,61 @@ collector's included.
   `loop` are the main process's only, so they no longer include the scan's CPU, "The daemon host".)
 
 The timing adds two `performance.now()` calls and a few additions per run.
+
+### Diagnostics (issue #11)
+
+When Claude Code renames a field, the app silently shows a wrong picture. The rest of issue #11
+makes that visible: counters, a `[diag]` line beside `[perf]`, and a status submenu in the tray.
+
+**The counters, each counted where it happens.** The daemon reports an event at its source
+(`DaemonOptions.onDiagnostic`, `packages/daemon/src/diagnostics.ts` `DiagnosticEvent`), its host
+sends it over (`diagnostic`), and main counts every event in one place, `main/diagnostics.ts`
+`createDiagnostics`:
+
+| Counter | Where it happens | Logged on its own |
+|---|---|---|
+| `dropped`: registry files the scan could not use | daemon `scanner.ts` `readRecords` (not JSON, or `parseSessionRecord` gave `null`; a file deleted between the listing and the read is not one), once per file while it stays unusable (`createRegistryWatch`) | no |
+| `unknownTypes`: `Notification` hooks of a type the app does not know | daemon `daemon.ts` `onNotification`, against `notification-types.ts` (every type Claude Code 2.1.332 sends, read from its bundled `claude.exe` on 2026-12-01) | each type once per run, by name |
+| `newVersions`: a Claude Code version seen first | daemon `createRegistryWatch`, from the live sessions' registry `version` after every scan; main counts a version once per run, across host restarts | each version once per run |
+| `unacked`: a decision of the app (the user's or auto-accept's) that Claude Code did not acknowledge within `ACK_TIMEOUT_MS` (10 s) | daemon `ack-watch.ts` `createAckWatch` | each one, with the session and the tool's name |
+| `closed`: why a held request ended | daemon `decision-broker.ts` `onClose` (`decided`, `auto-accepted`, `tool-ran`, `turn-ended`, `subagent-stopped`, `session-ended`, `client-closed`, `released`, `session-gone`, `shutdown`); main `daemon-client.ts` for `host-lost` (a request the mirror held when its host was lost) | no |
+
+- *Acknowledged.* The issue asked for "no `PostToolUse` or `Stop` within 10 s". A tool the app
+  allowed may run longer than that, and no hook comes until it ends, so that alone would count
+  every long command. The watch takes any hook of the session that comes only after the prompt was
+  answered (`PreToolUse`, `PermissionRequest`, `PostToolUse` and `PostToolUseFailure`, `Stop` and
+  `StopFailure`, `SubagentStop`, `SessionEnd`), and, when the time is up, a registry `status` that
+  changed after the decision (`statusUpdatedAt`, §3.1). Not the `Notification`: its
+  `permission_prompt` comes about 6 s late even for a request the app decided
+  (`LATE_PROMPT_WINDOW_MS`). Not measured live: that the registry's status changes once an allowed
+  tool starts, and how often a real decision ends up counted.
+- *A released request counts twice:* once as `released` (its hook got the empty 200), and again
+  when its row closes, by that reason. The status submenu shows the releases apart.
+- *No secret, no command.* An event carries kinds, reasons, Claude Code's own type and version
+  names (cut to 64 characters, `diagnosticText`), and at most a session id and a tool's name.
+
+**The `[diag]` line** (`formatDiagLine`): every `PERF_LOG_INTERVAL_MS`, right after `[perf]`, the
+counts of the period since the last one, for example `[diag] dropped=0 unknownTypes=1
+newVersions=1 unacked=0 closed=decided:3,tool-ran:2,released:1` (invented numbers). `closed`
+lists only the reasons with a count, in the order above, `0` when none. A period whose counts are
+all zero writes no line. The quit writes one more line, so the last period's counts are not lost.
+
+**The status submenu** (`main/status-lines.ts` `statusLines`, tray "Állapot"), read-only lines
+computed on the tray's one-second tick, the menu rebuilt only when a line changed (`tray.ts`
+`setStatus`):
+
+- the daemon host: running with its pid, down with a restart to follow, or stopped for good after
+  its restarts, which then needs an app restart (`DaemonClient.connection`), and the restarts so
+  far (`restarts`);
+- the process probe the host got: native, or the PowerShell fallback;
+- the integration (`readHookInstallState`, read only): installed with the token matching, the token
+  not matching, outdated (a hook missing), not installed, or `settings.json` unreadable; read again
+  every `INTEGRATION_RECHECK_MS` (60 s) from the tray tick, so a change made outside the app shows;
+- the age of the last hook that passed the token check (the daemon's `lastHookAt`, sent after a
+  scan) and of the last scan (the heartbeat), in whole minutes or hours, so the line, and with it
+  the menu, changes about once a minute;
+- the Claude Code versions seen since the start;
+- the counters since the start, the closed requests without the releases, and the releases.
 
 ## 8. Error handling
 

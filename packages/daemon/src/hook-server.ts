@@ -39,6 +39,8 @@ export interface HookEvents {
   onPreToolUse(event: ToolUseEvent): void
   onPostToolUse(event: { sessionId: string; toolUseId: string }): void
   onSubagentStop(event: { sessionId: string; agentId: string }): void
+  /** Called once for every request that passed the token check, before its route (the diagnostics' last hook time). */
+  onReceived?(): void
 }
 
 /**
@@ -100,6 +102,11 @@ export function createHookApp(token: string, events: HookEvents, rawLogPath?: st
   app.use('*', async (c, next) => {
     if (!matchesSecret(c.req.header('authorization'), expectedAuthorization)) {
       return c.text('unauthorized', 401)
+    }
+    try {
+      events.onReceived?.()
+    } catch (error) {
+      console.error('[hook] receive handler failed', error)
     }
     await next()
     return undefined

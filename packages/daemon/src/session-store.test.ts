@@ -604,3 +604,13 @@ describe('SessionStore: subagents', () => {
     expect(store.views()[0]?.status).toBe('idle')
   })
 })
+
+describe('SessionStore.statusUpdatedAt', () => {
+  it('gives the registry\'s status time of a listed session, and nothing for another', () => {
+    const store = new SessionStore()
+    store.applySnapshot([live('s1', { status: 'busy', statusUpdatedAt: 1_500 }), live('s2')], noActivity, 2_000)
+    expect(store.statusUpdatedAt('s1')).toBe(1_500)
+    expect(store.statusUpdatedAt('s2')).toBeUndefined()
+    expect(store.statusUpdatedAt('s3')).toBeUndefined()
+  })
+})

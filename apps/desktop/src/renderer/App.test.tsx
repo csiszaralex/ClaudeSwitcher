@@ -1303,3 +1303,19 @@ describe('the timed exclusion (Shift+Delete)', () => {
     expect(tags('alpha')).toEqual([])
   })
 })
+
+describe('the daemon connection in the status bar', () => {
+  it('says reconnecting while the daemon is down, and asks for an app restart once it stopped for good', async () => {
+    const overlay = await renderOverlay({ sessions: LIST })
+    expect(screen.queryByText('kapcsolat megszakadt, újracsatlakozás…')).toBeNull()
+
+    overlay.pushConnection(false)
+    expect(screen.getByText('kapcsolat megszakadt, újracsatlakozás…')).toBeTruthy()
+
+    overlay.pushConnection('stopped')
+    expect(screen.queryByText('kapcsolat megszakadt, újracsatlakozás…')).toBeNull()
+    expect(screen.getByText('a daemon leállt, indítsd újra az appot')).toBeTruthy()
+    // The list stays, as the daemon left it.
+    expect(rowNames()).toEqual(['alpha', 'beta', 'gamma'])
+  })
+})

@@ -93,6 +93,36 @@ messages:
   tray.tooltip.working:
     other: "{count} working"
 
+  # The tray's status submenu, read only (main/status-lines.ts).
+  tray.status: "Status"
+  tray.status.daemonUp: "Daemon: running (pid {pid}), restarts so far: {restarts}"
+  tray.status.daemonDown: "Daemon: down, a restart follows ({restarts} so far)"
+  tray.status.daemonStopped:
+    one: "Daemon: stopped after {count} restart, restart the app"
+    other: "Daemon: stopped after {count} restarts, restart the app"
+  tray.status.probeNative: "Process probe: native"
+  tray.status.probePowerShell: "Process probe: PowerShell (fallback)"
+  tray.status.integrationPending: "Integration: checking…"
+  tray.status.integrationCurrent: "Integration: installed, the token matches"
+  tray.status.integrationToken: "Integration: installed, but the token does not match"
+  tray.status.integrationStale: "Integration: outdated, install it again in the settings"
+  tray.status.integrationMissing: "Integration: not installed"
+  tray.status.integrationUnknown: "Integration: settings.json cannot be read"
+  tray.status.lastHook: "Last hook: {ago}"
+  tray.status.noHook: "Last hook: none yet"
+  tray.status.lastScan: "Last scan: {ago}"
+  tray.status.noScan: "Last scan: none yet"
+  tray.status.versions: "Claude Code: {versions}"
+  tray.status.noVersion: "Claude Code: no version seen yet"
+  tray.status.counters: "Since the start: dropped records {dropped}, unknown notifications {unknown}, new versions {versions}, unacknowledged decisions {unacked}, closed requests {closed}, released {released}"
+  tray.status.ago.now: "within a minute"
+  tray.status.ago.minutes:
+    one: "{count} minute ago"
+    other: "{count} minutes ago"
+  tray.status.ago.hours:
+    one: "{count} hour ago"
+    other: "{count} hours ago"
+
   # The toasts.
   toast.request: "{name} asks for permission"
   toast.requestUnnamed: "A session asks for permission"
@@ -175,6 +205,7 @@ messages:
   status.notChecked: "checked: not yet"
   status.checked: "checked: {ago}"
   status.reconnecting: "connection lost, reconnecting…"
+  status.daemonStopped: "the daemon stopped, restart the app"
   overlay.crashed: "The overlay ran into an error: {error}"
   overlay.crashedRetries: "The overlay ran into an error: {error}. It tries again at the next state update."
   decision.unrenderable: "The request cannot be shown."

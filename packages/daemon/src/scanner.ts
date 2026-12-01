@@ -43,13 +43,39 @@ async function listDir(dir: string): Promise<string[]> {
   }
 }
 
-async function readRecords(claudeDir: string): Promise<SessionRecord[]> {
+/**
+ * The session records of the registry, and the names of the files that were there but gave no
+ * record (not JSON, or a field core requires is missing: `parseSessionRecord`). A file deleted
+ * between the listing and the read (a session that just ended) is neither.
+ */
+async function readRecords(claudeDir: string): Promise<{ records: SessionRecord[]; dropped: string[] }> {
   const dir = sessionsDir(claudeDir)
   const names = (await listDir(dir)).filter((n) => n.endsWith('.json'))
-  const records = await Promise.all(
-    names.map(async (name) => parseSessionRecord(await readJson(path.join(dir, name)))),
+  const read = await Promise.all(
+    names.map(async (name): Promise<{ name: string; record: SessionRecord | null } | undefined> => {
+      let text: string
+      try {
+        text = await readFile(path.join(dir, name), 'utf8')
+      } catch {
+        return undefined
+      }
+      let raw: unknown
+      try {
+        raw = JSON.parse(text)
+      } catch {
+        return { name, record: null }
+      }
+      return { name, record: parseSessionRecord(raw) }
+    }),
   )
-  return records.filter((r): r is SessionRecord => r !== null)
+  const records: SessionRecord[] = []
+  const dropped: string[] = []
+  for (const entry of read) {
+    if (entry === undefined) continue
+    if (entry.record === null) dropped.push(entry.name)
+    else records.push(entry.record)
+  }
+  return { records, dropped }
 }
 
 /** The file's last write (ms), or `undefined` when it cannot be read. Never throws. */
@@ -210,13 +236,15 @@ export async function scanSessions(
   transcripts: TranscriptReader = uncachedTranscripts,
 ): Promise<{
   sessions: LiveSession[]
+  /** The registry files that gave no record (`readRecords`), by name (`<pid>.json`). */
+  droppedRecords: string[]
   activities: Map<string, SessionActivity>
   /** Holds only the sessions with at least one active subagent. */
   subagents: Map<string, SubagentView[]>
 }> {
   // The probe's synchronous answers come from its latest snapshot, so it is refreshed first, in
   // parallel with the file reads. The refresh does not block and never rejects.
-  const [records, locks] = await Promise.all([readRecords(claudeDir), readLocks(claudeDir), probe.refresh()])
+  const [{ records, dropped }, locks] = await Promise.all([readRecords(claudeDir), readLocks(claudeDir), probe.refresh()])
   const sessions = resolveLiveSessions(records, locks, probe)
 
   const entries = await Promise.all(
@@ -242,6 +270,7 @@ export async function scanSessions(
 
   return {
     sessions,
+    droppedRecords: dropped,
     activities: new Map(entries.map(([id, reading]) => [id, reading.activity])),
     subagents: new Map(
       entries.filter(([, reading]) => reading.subagents.length > 0).map(([id, reading]) => [id, reading.subagents]),

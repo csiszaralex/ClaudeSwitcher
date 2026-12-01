@@ -24,6 +24,11 @@ export interface SessionRecord {
    * (`cross-session.ts`), so it links a recipient to the session that prompted it.
    */
   messagingSocketPath?: string | undefined
+  /**
+   * The version of the Claude Code that runs the session, as raw text (measured: `"2.1.259"` and
+   * `"2.1.301"`, `docs/design.md` "The live session registry"). Read for diagnostics only.
+   */
+  version?: string | undefined
 }
 
 /** A raw record from the `~/.claude/ide/<port>.lock` file. An undocumented format. */

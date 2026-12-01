@@ -7,6 +7,7 @@ import {
   type PermissionRequestInfo,
   type UserDecision,
 } from '@claudeswitcher/core'
+import type { CloseReason } from './diagnostics.js'
 
 /**
  * A RELEASED request is kept this long after its session dropped out of the registry snapshot: ten
@@ -110,7 +111,8 @@ export interface BrokerClock {
   clearTimeout(handle: unknown): void
 }
 
-const systemClock: BrokerClock = {
+/** The real clock, with timers that do not keep the process alive. */
+export const systemClock: BrokerClock = {
   now: () => Date.now(),
   setTimeout: (callback, ms) => {
     const handle = setTimeout(callback, ms)
@@ -174,6 +176,7 @@ export class DecisionBroker {
   readonly #releaseAfterMs: number
   readonly #pending = new Map<string, Pending>()
   readonly #listeners: Array<(change: DecisionChange) => void> = []
+  readonly #closeListeners: Array<(view: PendingDecisionView, reason: CloseReason) => void> = []
   #recentPre: Array<{ key: string; toolUseId: string; at: number }> = []
   /** True after `releaseAll`: the daemon is shutting down and no new request is held. */
   #closed = false
@@ -187,6 +190,15 @@ export class DecisionBroker {
 
   onChange(listener: (change: DecisionChange) => void): void {
     this.#listeners.push(listener)
+  }
+
+  /**
+   * Calls `listener` whenever a held request ends, with why (`CloseReason`): once when its row
+   * closes, and once more when the release answers it (`released`). For the diagnostics only; a
+   * throw is logged.
+   */
+  onClose(listener: (view: PendingDecisionView, reason: CloseReason) => void): void {
+    this.#closeListeners.push(listener)
   }
 
   /** Asks `decider` about every request held from now on (`AutoDecider`); `undefined` stops asking. */
@@ -212,7 +224,7 @@ export class DecisionBroker {
     return new Promise<HookDecisionBody | undefined>((resolve) => {
       let settled = false
       const onAbort = (): void => {
-        this.#finish(id, undefined, { abortedSessionId: request.sessionId })
+        this.#finish(id, undefined, 'client-closed', { abortedSessionId: request.sessionId })
       }
       const pending: Pending = {
         view: { ...request, id, createdAt: this.#clock.now(), released: false },
@@ -253,7 +265,7 @@ export class DecisionBroker {
       return false
     }
     if (decision === undefined) return false
-    const result = this.decide(view.id, decision)
+    const result = this.#decide(view.id, decision, 'auto-accepted')
     try {
       decider.decided(view, result)
     } catch (error) {
@@ -264,12 +276,17 @@ export class DecisionBroker {
 
   /** The user's decision from the app. On an invalid decision the request stays pending. */
   decide(id: string, decision: UserDecision): DecideResult {
+    return this.#decide(id, decision, 'decided')
+  }
+
+  /** `decide`, for the user's decision or the auto-accept mode's (`reason`). */
+  #decide(id: string, decision: UserDecision, reason: 'decided' | 'auto-accepted'): DecideResult {
     const pending = this.#pending.get(id)
     if (pending === undefined) return brokerRefusal('request-closed')
     if (pending.view.released) return brokerRefusal('request-released')
     const result = buildHookResponse(pending.view, decision)
     if (!result.ok) return result
-    this.#finish(id, result.body, { abortedSessionId: undefined, resolvedSessionId: pending.view.sessionId })
+    this.#finish(id, result.body, reason, { abortedSessionId: undefined, resolvedSessionId: pending.view.sessionId })
     return { ok: true }
   }
 
@@ -300,7 +317,7 @@ export class DecisionBroker {
    */
   postToolUse(event: { sessionId: string; toolUseId: string }): void {
     this.#recentPre = this.#recentPre.filter((entry) => entry.toolUseId !== event.toolUseId)
-    this.#closeWhere((pending) => pending.toolUseId === event.toolUseId)
+    this.#closeWhere((pending) => pending.toolUseId === event.toolUseId, 'tool-ran')
   }
 
   /**
@@ -310,17 +327,17 @@ export class DecisionBroker {
    * the client disconnecting or the SessionEnd.
    */
   sessionStopped(sessionId: string): void {
-    this.#closeWhere((pending) => pending.view.sessionId === sessionId && pending.view.agentId === undefined)
+    this.#closeWhere((pending) => pending.view.sessionId === sessionId && pending.view.agentId === undefined, 'turn-ended')
   }
 
   /** The session ended (SessionEnd): nothing is pending for it any more, its subagents included. */
   sessionEnded(sessionId: string): void {
-    this.#closeWhere((pending) => pending.view.sessionId === sessionId)
+    this.#closeWhere((pending) => pending.view.sessionId === sessionId, 'session-ended')
   }
 
   /** A subagent stopped. It runs under the parent's session_id, so the agent_id decides. */
   subagentStopped(sessionId: string, agentId: string): void {
-    this.#closeWhere((pending) => pending.view.sessionId === sessionId && pending.view.agentId === agentId)
+    this.#closeWhere((pending) => pending.view.sessionId === sessionId && pending.view.agentId === agentId, 'subagent-stopped')
   }
 
   /**
@@ -338,7 +355,7 @@ export class DecisionBroker {
       }
       pending.absentSince ??= now
       return pending.view.released && now - pending.absentSince >= ABSENT_SESSION_GRACE_MS
-    })
+    }, 'session-gone')
   }
 
   /** Releases every held request when the daemon shuts down, BEFORE `server.close()`. */
@@ -348,6 +365,7 @@ export class DecisionBroker {
       this.#clock.clearTimeout(pending.timer)
       pending.detach()
       pending.respond(undefined)
+      this.#reportClose(pending.view, 'shutdown')
     }
     this.#pending.clear()
     this.#emit()
@@ -391,22 +409,37 @@ export class DecisionBroker {
     // The row stays, as the native prompt does. It is closed by the PostToolUse, the Stop / SessionEnd /
     // SubagentStop, or (if the session vanished from the registry) by pruneAbsent.
     pending.view = { ...pending.view, released: true }
+    this.#reportClose(pending.view, 'released')
     this.#emit()
   }
 
-  #finish(id: string, body: HookDecisionBody | undefined, change: DecisionChange = NO_ABORT): void {
+  #finish(id: string, body: HookDecisionBody | undefined, reason: CloseReason, change: DecisionChange = NO_ABORT): void {
     const pending = this.#pending.get(id)
     if (pending === undefined) return
     this.#clock.clearTimeout(pending.timer)
     pending.detach()
     pending.respond(body)
     this.#pending.delete(id)
+    // Before the change: a listener of the change (the daemon's broadcast) sees the request gone,
+    // and the diagnostics hear why first.
+    this.#reportClose(pending.view, reason)
     this.#emit(change)
   }
 
-  #closeWhere(predicate: (pending: Pending) => boolean): void {
+  #closeWhere(predicate: (pending: Pending) => boolean, reason: CloseReason): void {
     for (const [id, pending] of [...this.#pending]) {
-      if (predicate(pending)) this.#finish(id, undefined)
+      if (predicate(pending)) this.#finish(id, undefined, reason)
+    }
+  }
+
+  /** Tells the `onClose` listeners why a request ended. */
+  #reportClose(view: PendingDecisionView, reason: CloseReason): void {
+    for (const listener of this.#closeListeners) {
+      try {
+        listener(view, reason)
+      } catch (error) {
+        console.error('[decisions] close listener failed', error)
+      }
     }
   }
 

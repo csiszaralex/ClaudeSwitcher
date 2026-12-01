@@ -36,6 +36,7 @@ import {
   tabFocusUri,
   type FocusOutcome,
 } from './focus-window.js'
+import { connectionMessage } from '../shared/daemon-connection.js'
 import { errorMessage } from '../shared/error-message.js'
 import { refusalText } from '../shared/decision-refusal.js'
 import { t, type Language } from '../shared/i18n.js'
@@ -79,12 +80,15 @@ import {
   integrationNotice,
   readHookInstallState,
   uninstallIntegration,
+  type HookInstallState,
 } from './claude-integration.js'
+import { createDiagnostics } from './diagnostics.js'
 import { stopWithin } from './shutdown.js'
 import { loadOrCreateToken } from './token.js'
 import { createToaster } from './toast.js'
 import { createTray } from './tray.js'
 import { trayState } from './tray-state.js'
+import { INTEGRATION_RECHECK_MS, statusLines } from './status-lines.js'
 import {
   CONSOLE_UPDATER_LOG,
   createUpdateController,
@@ -468,6 +472,11 @@ async function startApp(): Promise<void> {
   // The counters of the `[perf]` line (`perf-log.ts`), from before the daemon starts, so its scans
   // and broadcasts count from the first one.
   const perf = createPerfCounters()
+  // The diagnostic counters of the `[diag]` line and the tray's status submenu (`diagnostics.ts`),
+  // from before the daemon starts too, so its first scan's events count.
+  const diagnostics = createDiagnostics((line) => {
+    console.log(line)
+  })
   // The per-session auto-accept mode (Shift+A on a row, held to turn it on), in memory only. The
   // daemon host's decider sees every new request before the daemon's state does, so a request it
   // allows never reaches the overlay, the toasts or the tray (`auto-accept.ts`). Its changes (a
@@ -502,6 +511,7 @@ async function startApp(): Promise<void> {
     onAutoDecided: (outcome) => {
       autoAccept.decided(outcome)
     },
+    onDiagnostic: diagnostics.record,
   })
   quitSequence.setDaemon(running)
   // A quit began while the daemon started: `before-quit` saw no daemon then, so stop this one here.
@@ -733,9 +743,16 @@ async function startApp(): Promise<void> {
   // before the subscription and miss a change in between.
   const stateRelay = createStateRelay({ source: stateSource, send: overlay.send, isVisible: overlay.isVisible })
   overlay.beforeShown(stateRelay.beforeShown)
-  // The daemon going down (its host lost) and coming back: the overlay's "kapcsolat megszakadt".
-  const stopConnectionPush = running.onConnection((up) => {
-    overlay.send(OVERLAY_CHANNELS.daemonConnection, up)
+  // The daemon going down (its host lost), coming back, or staying down for good: the overlay's
+  // reconnecting or stopped text (`shared/daemon-connection.ts`).
+  const stopConnectionPush = running.onConnection((connection) => {
+    overlay.send(OVERLAY_CHANNELS.daemonConnection, connectionMessage(connection))
+  })
+  // A page loaded after the push (a reloaded overlay) would otherwise never learn that the daemon
+  // stopped for good: its state request is refused while the daemon is down, so it would show the
+  // reconnecting text. Once per `shown`, only then.
+  overlay.beforeShown(() => {
+    if (running.connection() === 'stopped') overlay.send(OVERLAY_CHANNELS.daemonConnection, connectionMessage('stopped'))
   })
   pushAutoAccept = () => {
     overlay.send(OVERLAY_CHANNELS.autoAcceptChanged, autoAccept.entries())
@@ -832,12 +849,28 @@ async function startApp(): Promise<void> {
   )
 
   /**
+   * The integration as last read (`readIntegration`), for the status submenu's line; `undefined`
+   * until the first read ended. Read at startup, after every install or uninstall, on a language
+   * change, on every load of the setup window, and every `INTEGRATION_RECHECK_MS` from the tray tick
+   * (`syncTray`).
+   */
+  let integration: HookInstallState | undefined
+  let integrationReadAt = Number.NEGATIVE_INFINITY
+  function readIntegration(): Promise<HookInstallState> {
+    integrationReadAt = Date.now()
+    return readHookInstallState(resolveClaudeDir(), token).then((state) => {
+      integration = state
+      return state
+    })
+  }
+
+  /**
    * Whether the installed integration is stale. An install by an earlier version lacks a hook added
    * since, and that does not show by itself: the new hook simply does not fire. Runs at startup and
    * after every install or uninstall; it only reads settings.json.
    */
   function syncIntegrationNotice(): void {
-    readHookInstallState(resolveClaudeDir(), token)
+    readIntegration()
       .then((state) => {
         console.log(
           `[claudeswitcher] hook install state: ${state.kind}` +
@@ -924,13 +957,13 @@ async function startApp(): Promise<void> {
 
   // Every setup handler first checks that the setup page sent it (`handleFrom`).
   handleFrom(SETUP_PAGE, SETUP_CHANNELS.load, async () => {
-    const integration = await readHookInstallState(resolveClaudeDir(), token)
+    const hookState = await readIntegration()
     // A language file copied or edited since shows in the select, and in the window if it is the active one.
     await languages.rescan()
     applyLanguage()
     return setupState(settings.snapshot(), {
       hotkey: hotkeyController.registration(),
-      integration,
+      integration: hookState,
       showAll: setupWindow.showAll(),
       languages: languages.choices(),
     })
@@ -1061,6 +1094,31 @@ async function startApp(): Promise<void> {
     autoAccept.observe(state, now)
     const excluded = excludedSessions.quietFinishes(state.sessions)
     tray.setState(trayState({ ...state, acknowledged: finishesSeen, excluded, now }))
+    // Reads only; the notice follows a change made outside the app too. The line shows the last read.
+    if (now - integrationReadAt >= INTEGRATION_RECHECK_MS) {
+      readIntegration().then(
+        (read) => {
+          tray.setNotice(integrationNotice(read))
+        },
+        (error: unknown) => {
+          console.error('[claudeswitcher] hook install check failed', error)
+        },
+      )
+    }
+    tray.setStatus(
+      statusLines({
+        connection: running.connection(),
+        pid: running.pid(),
+        restarts: running.restarts(),
+        probe: running.probe,
+        integration,
+        lastHookAt: running.lastHookAt(),
+        lastScanAt: running.lastScanAt(),
+        versions: diagnostics.versions(),
+        counts: diagnostics.totals(),
+        now,
+      }),
+    )
     if (seenTimer === undefined && !seenWatchOff && watchesSeen(state.sessions, finishesSeen)) {
       seenTimer = setInterval(watchSeen, SEEN_POLL_MS)
       seenTimer.unref()
@@ -1088,9 +1146,15 @@ async function startApp(): Promise<void> {
   trayTimer.unref()
 
   // Where the main process's CPU goes while the app idles: one line per period (`perf-log.ts`
-  // `formatPerfLine`; how to read it: `CONTRIBUTING.md` "Environment notes").
+  // `formatPerfLine`; how to read it: `CONTRIBUTING.md` "Environment notes"). Beside it the
+  // diagnostic counts of the same period (`diagnostics.ts` `formatDiagLine`), only when one is not zero.
+  const logDiagnostics = (): void => {
+    const line = diagnostics.flush()
+    if (line !== undefined) console.log(line)
+  }
   const perfTimer = setInterval(() => {
     console.log(perf.flush())
+    logDiagnostics()
   }, PERF_LOG_INTERVAL_MS)
   perfTimer.unref()
 
@@ -1100,6 +1164,8 @@ async function startApp(): Promise<void> {
   quitSequence.setCleanup(() => {
     clearInterval(trayTimer)
     clearInterval(perfTimer)
+    // The counts since the last line would be lost with the process; a quiet period writes nothing.
+    logDiagnostics()
     stateRelay.stop()
     stopConnectionPush()
     stopSeenWatch()

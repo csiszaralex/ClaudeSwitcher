@@ -223,14 +223,29 @@ describe('useDaemonState', () => {
     expect(result.current.connected).toBe(true)
   })
 
-  it('ignores a connection push that is not a boolean', async () => {
+  it('tells the three connection states apart: up, down and stopped for good', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const bridge = fakeBridge(() => Promise.resolve(structuredClone(ALPHA)))
+    const { result } = renderHook(() => useDaemonState())
+    await settle()
+    expect(result.current).toMatchObject({ connected: true, stopped: false })
+
+    bridge.pushConnection(false)
+    expect(result.current).toMatchObject({ connected: false, stopped: false })
+    bridge.pushConnection('stopped')
+    expect(result.current).toMatchObject({ connected: false, stopped: true })
+    // The list stays as it was, as while the daemon is down.
+    expect(result.current.sessions).toEqual(ALPHA.sessions)
+  })
+
+  it('ignores a connection push it cannot read', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => undefined)
     const bridge = fakeBridge(() => Promise.resolve(structuredClone(ALPHA)))
     const { result } = renderHook(() => useDaemonState())
     await settle()
 
-    for (const raw of [undefined, null, 0, 'false', { up: false }]) bridge.pushConnection(raw)
-    expect(result.current.connected).toBe(true)
+    for (const raw of [undefined, null, 0, 'false', 'Stopped', { up: false }]) bridge.pushConnection(raw)
+    expect(result.current).toMatchObject({ connected: true, stopped: false })
   })
 
   it('stays disconnected on an up push before any state arrived', () => {
