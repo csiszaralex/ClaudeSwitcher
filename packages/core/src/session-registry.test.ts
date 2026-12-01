@@ -49,6 +49,14 @@ describe('parseSessionRecord', () => {
     expect(parseSessionRecord({ ...REAL_SESSION, messagingSocketPath: 42 })!.messagingSocketPath).toBeUndefined()
   })
 
+  it('keeps the Claude Code version as raw text, and only a string', () => {
+    expect(parseSessionRecord(REAL_SESSION)!.version).toBe('2.1.259')
+    expect(parseSessionRecord({ ...REAL_SESSION, version: '3.0.0-beta' })!.version).toBe('3.0.0-beta')
+    expect(parseSessionRecord({ ...REAL_SESSION, version: 2 })!.version).toBeUndefined()
+    const withoutVersion = Object.fromEntries(Object.entries(REAL_SESSION).filter(([k]) => k !== 'version'))
+    expect(parseSessionRecord(withoutVersion)!.version).toBeUndefined()
+  })
+
   it('survives unknown future fields', () => {
     const r = parseSessionRecord({ ...REAL_SESSION, somethingNew: { a: 1 } })
     expect(r).not.toBeNull()
