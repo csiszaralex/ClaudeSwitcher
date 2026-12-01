@@ -10,6 +10,7 @@ import {
 } from '../daemon-host/protocol.js'
 import type { DaemonConnection } from '../shared/daemon-connection.js'
 import { hostRefusal, type HostDecideResult } from '../shared/decision-refusal.js'
+import type { DiagEvent } from './diagnostics.js'
 import type { StateSource } from './state-relay.js'
 
 /**
@@ -52,6 +53,11 @@ export interface DaemonClientOptions {
   onTimed: (job: DaemonJob, ms: number, chars?: number) => void
   /** The outcome of a decision of the host's auto-accept decider (`main/auto-accept.ts` `decided`). */
   onAutoDecided: (outcome: AutoDecidedOutcome) => void
+  /**
+   * A diagnostic event (`main/diagnostics.ts` `record`): every one the host's daemon reports, and a
+   * `closed` `host-lost` for every request the mirror held when its host was lost.
+   */
+  onDiagnostic: (event: DiagEvent) => void
 }
 
 /**
@@ -76,6 +82,12 @@ export interface DaemonClient extends StateSource {
   readonly connection: () => DaemonConnection
   /** Calls `listener` with every change of `connection`; returns the function that unsubscribes. */
   readonly onConnection: (listener: (connection: DaemonConnection) => void) => () => void
+  /** How many times a lost host was started again since the app started (each try counts). */
+  readonly restarts: () => number
+  /** The time of the daemon's latest successful scan (its heartbeat, `tick`); `undefined` before the first. */
+  readonly lastScanAt: () => number | undefined
+  /** When the last hook reached the daemon (`last-hook`, after a scan); `undefined` before the first, kept across restarts. */
+  readonly lastHookAt: () => number | undefined
   /** Runs one scan in the host; resolves once it ended, or the host did (never rejects). */
   readonly refresh: () => Promise<void>
   /** The user's decision on a pending request; refused without a running host or a reply in time. Never rejects. */
@@ -124,6 +136,9 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
   let restartTimer: ReturnType<typeof setTimeout> | undefined
   /** True once the restarts ran out: no restart follows any more (`connection` is `stopped`). */
   let gaveUp = false
+  let restartCount = 0
+  let lastScanAt: number | undefined
+  let lastHookAt: number | undefined
   const stopWaiters: Array<() => void> = []
 
   function emit(update: DaemonUpdate): void {
@@ -165,6 +180,7 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
     switch (message.kind) {
       case 'update':
         if (message.update.kind === 'state') mirror = message.update.state
+        else lastScanAt = message.update.at
         emit(message.update)
         return
       case 'refreshed':
@@ -188,6 +204,12 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
       case 'log':
         // The host's own `console` lines, told apart from main's in the one log file (`log-file.ts`).
         console[message.level](`[host] ${message.text}`)
+        return
+      case 'diagnostic':
+        options.onDiagnostic(message.event)
+        return
+      case 'last-hook':
+        lastHookAt = message.at
         return
       case 'stopped':
         for (const done of stopWaiters.splice(0)) done()
@@ -258,6 +280,7 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
     const wasUp = phase === 'up'
     phase = 'down'
     if (mirror.decisions.length > 0) {
+      for (let held = 0; held < mirror.decisions.length; held++) options.onDiagnostic({ kind: 'closed', reason: 'host-lost' })
       mirror = { ...mirror, decisions: [] }
       emit({ kind: 'state', state: mirror })
     }
@@ -286,6 +309,7 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
 
   async function restart(attempt: number): Promise<void> {
     if (options.isQuitting() || phase !== 'down') return
+    restartCount += 1
     console.log(`[claudeswitcher] restarting the daemon host (restart ${String(attempt)} within ${String(HOST_RESTART_WINDOW_MS / 1000)} s)`)
     try {
       await launch()
@@ -354,6 +378,9 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
         connectionListeners.delete(entry)
       }
     },
+    restarts: () => restartCount,
+    lastScanAt: () => lastScanAt,
+    lastHookAt: () => lastHookAt,
     state: () => mirror,
     subscribe: (listener) => {
       // A wrapper of its own, so the same function subscribed twice is two subscriptions (as the daemon's).

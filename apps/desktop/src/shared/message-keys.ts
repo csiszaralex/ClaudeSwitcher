@@ -323,6 +323,28 @@ export interface MessageParams {
   'tray.openLog': undefined
   'tray.quit': undefined
   'tray.settings': undefined
+  'tray.status': undefined
+  'tray.status.ago.hours': { count: number }
+  'tray.status.ago.minutes': { count: number }
+  'tray.status.ago.now': undefined
+  'tray.status.counters': { closed: string | number; dropped: string | number; released: string | number; unacked: string | number; unknown: string | number; versions: string | number }
+  'tray.status.daemonDown': { restarts: string | number }
+  'tray.status.daemonStopped': { count: number }
+  'tray.status.daemonUp': { pid: string | number; restarts: string | number }
+  'tray.status.integrationCurrent': undefined
+  'tray.status.integrationMissing': undefined
+  'tray.status.integrationPending': undefined
+  'tray.status.integrationStale': undefined
+  'tray.status.integrationToken': undefined
+  'tray.status.integrationUnknown': undefined
+  'tray.status.lastHook': { ago: string | number }
+  'tray.status.lastScan': { ago: string | number }
+  'tray.status.noHook': undefined
+  'tray.status.noScan': undefined
+  'tray.status.noVersion': undefined
+  'tray.status.probeNative': undefined
+  'tray.status.probePowerShell': undefined
+  'tray.status.versions': { versions: string | number }
   'tray.tooltip': { app: string | number; parts: string | number }
   'tray.tooltip.choice': undefined
   'tray.tooltip.finished': { count: number }

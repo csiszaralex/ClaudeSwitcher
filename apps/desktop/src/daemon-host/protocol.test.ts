@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeMessage, readDecideResult, readHostToMain, readMainToHost } from './protocol.js'
+import { CLOSE_REASON_ORDER, describeMessage, readDecideResult, readHostToMain, readMainToHost } from './protocol.js'
 
 // Invented values only: a token of the daemon's format is not needed, any string is carried.
 const TOKEN = 'invented-token-0000'
@@ -76,10 +76,23 @@ describe('readHostToMain', () => {
       { kind: 'timed', job: 'scan', ms: 12.5 },
       { kind: 'timed', job: 'broadcast', ms: 0.4, chars: 251 },
       { kind: 'log', level: 'warn', text: '[daemon] refresh failed' },
+      { kind: 'diagnostic', event: { kind: 'dropped-record' } },
+      { kind: 'diagnostic', event: { kind: 'unknown-notification', type: 'brand_new_prompt' } },
+      { kind: 'diagnostic', event: { kind: 'version', version: '2.1.330' } },
+      { kind: 'diagnostic', event: { kind: 'unacknowledged', sessionId: SESSION, toolName: 'Bash' } },
+      ...CLOSE_REASON_ORDER.map((reason) => ({ kind: 'diagnostic', event: { kind: 'closed', reason } })),
+      { kind: 'last-hook', at: 1_700_000_000_000 },
       { kind: 'stopped' },
     ]) {
       expect(readHostToMain(message)).toEqual(message)
     }
+  })
+
+  it("keeps only the fields of a diagnostic event's kind", () => {
+    expect(readHostToMain({ kind: 'diagnostic', event: { kind: 'dropped-record', file: '100.json' } })).toEqual({
+      kind: 'diagnostic',
+      event: { kind: 'dropped-record' },
+    })
   })
 
   it('refuses malformed messages', () => {
@@ -105,6 +118,15 @@ describe('readHostToMain', () => {
       { kind: 'timed', job: 'scan', ms: 1, chars: 'many' },
       { kind: 'log', level: 'debug', text: 'x' },
       { kind: 'log', level: 'log' },
+      { kind: 'diagnostic' },
+      { kind: 'diagnostic', event: { kind: 'other' } },
+      { kind: 'diagnostic', event: { kind: 'unknown-notification' } },
+      { kind: 'diagnostic', event: { kind: 'version', version: 2 } },
+      { kind: 'diagnostic', event: { kind: 'unacknowledged', sessionId: SESSION } },
+      { kind: 'diagnostic', event: { kind: 'closed', reason: 'host-lost' } },
+      { kind: 'diagnostic', event: { kind: 'closed', reason: 'toString' } },
+      { kind: 'last-hook' },
+      { kind: 'last-hook', at: Number.NaN },
     ]) {
       expect(readHostToMain(raw)).toBeUndefined()
     }

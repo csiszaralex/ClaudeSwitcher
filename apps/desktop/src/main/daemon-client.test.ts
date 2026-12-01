@@ -89,6 +89,7 @@ function harness(overrides: Partial<DaemonClientOptions> = {}) {
     isQuitting: () => quitting,
     onTimed: vi.fn(),
     onAutoDecided: vi.fn(),
+    onDiagnostic: vi.fn(),
     ...overrides,
   }
   return {
@@ -430,6 +431,43 @@ describe('startDaemonClient: a lost host', () => {
     await client.stop()
     await vi.advanceTimersByTimeAsync(HOST_RESTART_WINDOW_MS)
     expect(h.hosts).toHaveLength(1)
+  })
+})
+
+describe('startDaemonClient: the diagnostics', () => {
+  it('hands on every diagnostic event of the host, and keeps the last hook and the last scan', async () => {
+    const onDiagnostic = vi.fn()
+    const h = harness({ onDiagnostic })
+    const client = await started(h)
+    expect(client.lastHookAt()).toBeUndefined()
+    expect(client.lastScanAt()).toBeUndefined()
+
+    h.hosts[0]!.send({ kind: 'diagnostic', event: { kind: 'closed', reason: 'tool-ran' } })
+    h.hosts[0]!.send({ kind: 'last-hook', at: 1_700_000_001_000 })
+    h.hosts[0]!.send({ kind: 'update', update: { kind: 'tick', at: 1_700_000_003_000 } })
+    expect(onDiagnostic.mock.calls).toEqual([[{ kind: 'closed', reason: 'tool-ran' }]])
+    expect(client.lastHookAt()).toBe(1_700_000_001_000)
+    expect(client.lastScanAt()).toBe(1_700_000_003_000)
+  })
+
+  it('counts every request a lost host held as closed by the loss, and every restart', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const onDiagnostic = vi.fn()
+    const h = harness({ onDiagnostic })
+    const client = await started(h)
+    const held = HELD.decisions[0]!
+    h.hosts[0]!.send({ kind: 'update', update: { kind: 'state', state: { ...HELD, decisions: [held, { ...held, id: 'r2' }] } } })
+    expect(client.restarts()).toBe(0)
+
+    h.hosts[0]!.exit(1)
+    expect(onDiagnostic.mock.calls).toEqual([
+      [{ kind: 'closed', reason: 'host-lost' }],
+      [{ kind: 'closed', reason: 'host-lost' }],
+    ])
+    await vi.advanceTimersByTimeAsync(HOST_RESTART_DELAY_MS)
+    expect(client.restarts()).toBe(1)
   })
 })
 

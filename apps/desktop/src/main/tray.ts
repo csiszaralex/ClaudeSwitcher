@@ -21,6 +21,11 @@ export interface TrayHandle {
   setSettings(snapshot: SettingsSnapshot): void
   /** Shows the hotkey that now holds, after a live switch. */
   setHotkey(registration: HotkeyRegistration): void
+  /**
+   * The status submenu's lines (`status-lines.ts` `statusLines`), read only; cheap to call on every
+   * tick: the menu is rebuilt only when a line changed.
+   */
+  setStatus(lines: readonly string[]): void
   /** Builds the menu again in the active language; the tooltip follows on the next `setState`. */
   refresh(): void
   destroy(): void
@@ -118,6 +123,8 @@ export function createTray(options: {
   let hotkey = options.hotkey
   let notice: string | undefined
   let updateItem: UpdateItem | undefined
+  let status: readonly string[] = []
+  let statusKey = '[]'
   let destroyed = false
 
   const toggleItem = (setting: SettingDefinition & { key: BooleanSettingKey }): MenuItemConstructorOptions => {
@@ -166,6 +173,8 @@ export function createTray(options: {
       { label: t('tray.settings'), click: options.onSettings },
       { label: t('tray.openLog'), click: options.onOpenLog },
       ...updateItems(),
+      // Read-only lines: what to look at when the list seems to show a wrong picture.
+      { label: t('tray.status'), submenu: status.map((label) => ({ label, enabled: false })) },
       { type: 'separator' },
       ...TOGGLES.map(toggleItem),
       { type: 'separator' },
@@ -216,6 +225,13 @@ export function createTray(options: {
     setHotkey(registration) {
       if (destroyed) return
       hotkey = registration
+      rebuild()
+    },
+    setStatus(lines) {
+      const key = JSON.stringify(lines)
+      if (destroyed || key === statusKey) return
+      statusKey = key
+      status = [...lines]
       rebuild()
     },
     refresh: rebuild,
