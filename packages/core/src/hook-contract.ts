@@ -16,6 +16,14 @@ export const DAEMON_HOST = '127.0.0.1'
 const HOOK_PATH_PREFIX = '/hooks/'
 
 /**
+ * The daemon's endpoint for the statusLine command, which the desktop's integration installs only
+ * on request (`claude-integration.ts`): the command posts Claude Code's statusLine input here with
+ * the hooks' token and prints the reply as the line. Not a hook: it has no `HOOK_CONTRACT` entry
+ * and lives outside `/hooks/`.
+ */
+export const STATUS_LINE_PATH = '/statusline'
+
+/**
  * The `PermissionRequest` hook's timeout in seconds. It is the only hook that holds a decision: the
  * DecisionBroker releases the request after `PERMISSION_RELEASE_AFTER_MS`, so the close always
  * comes from us, never from Claude Code's timeout.

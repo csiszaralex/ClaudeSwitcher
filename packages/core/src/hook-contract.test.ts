@@ -6,6 +6,7 @@ import {
   PERMISSION_RELEASE_AFTER_MS,
   PERMISSION_RELEASE_MARGIN_MS,
   PERMISSION_REQUEST_TIMEOUT_S,
+  STATUS_LINE_PATH,
   hookPath,
   isLifecycleKind,
   lifecyclePath,
@@ -36,7 +37,8 @@ describe('hook contract', () => {
     }
     expect(OUR_HOOK_PATHS.has('/hooks/lifecycle/start')).toBe(true)
     expect(OUR_HOOK_PATHS.has('/hooks/other')).toBe(false)
-    expect(OUR_HOOK_PATHS.has('/statusline')).toBe(false)
+    // The statusLine endpoint is not a hook: the hook install neither writes nor removes it as one.
+    expect(OUR_HOOK_PATHS.has(STATUS_LINE_PATH)).toBe(false)
   })
 
   it('takes the lifecycle kinds from the installed lifecycle routes only', () => {
