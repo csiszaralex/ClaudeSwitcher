@@ -1352,6 +1352,7 @@ describe('the plan usage in the status bar', () => {
     reportedAt: START,
   })
   const note = (): HTMLElement | null => document.querySelector('.status-usage')
+  const overlayRoot = (): HTMLElement => document.querySelector('.overlay')!
 
   it('shows nothing before a report, then the live values, and grey with its mark once no terminal session runs', async () => {
     const overlay = await renderOverlay({ sessions: [TERMINAL] })
@@ -1364,5 +1365,19 @@ describe('the plan usage in the status bar', () => {
     overlay.sendState({ sessions: [session(1, 'alpha', { entrypoint: 'claude-vscode' })], decisions: [], usage: usage(7) })
     expect(note()?.textContent).toMatch(/ \(régi adat\)$/)
     expect(note()?.classList.contains('stale')).toBe(true)
+  })
+
+  it('draws the red border while a window is at 100 %, and not below', async () => {
+    const overlay = await renderOverlay({ sessions: [TERMINAL] })
+    overlay.sendState({ sessions: [TERMINAL], decisions: [], usage: usage(99) })
+    expect(overlayRoot().classList.contains('at-limit')).toBe(false)
+    overlay.sendState({ sessions: [TERMINAL], decisions: [], usage: usage(100) })
+    expect(overlayRoot().classList.contains('at-limit')).toBe(true)
+  })
+
+  it('draws the red border while a session stopped at its usage limit', async () => {
+    const limited = session(2, 'beta', { activity: { usageLimit: { kind: 'five_hour', resetsAt: START + 60_000 } } })
+    await renderOverlay({ sessions: [limited] })
+    expect(overlayRoot().classList.contains('at-limit')).toBe(true)
   })
 })

@@ -2,7 +2,7 @@ import type { PlanUsage } from '@claudeswitcher/core'
 import { describe, expect, it } from 'vitest'
 import { useBuiltInLanguage } from '../main/language-testing.js'
 import { CLI_ENTRYPOINT, VSCODE_ENTRYPOINT } from '../shared/entrypoint.js'
-import { PLAN_USAGE_STALE_MS, planUsageNote, planUsageStale } from './plan-usage.js'
+import { PLAN_USAGE_STALE_MS, atUsageLimit, planUsageNote, planUsageStale } from './plan-usage.js'
 
 // A fixed zone, so the tests do not depend on the machine's. Every value below is invented.
 const ZONE = 'Europe/Budapest'
@@ -83,5 +83,35 @@ describe('planUsageNote', () => {
   it('shows a usage with one window only', () => {
     const weekly: PlanUsage = { sevenDay: { usedPercentage: 40, resetsAt: WEEK_RESET }, reportedAt: NOW }
     expect(planUsageNote(weekly, [TERMINAL], NOW, ZONE)?.text).toBe('hét: 40%')
+  })
+})
+
+describe('atUsageLimit', () => {
+  it('is off below 100 % and without a limit', () => {
+    expect(atUsageLimit(usage(99.9, 99.9), [TERMINAL], NOW)).toBe(false)
+    expect(atUsageLimit(undefined, [], NOW)).toBe(false)
+  })
+
+  it('is on when either window is at 100 % or more, stale or not', () => {
+    expect(atUsageLimit(usage(100, 1), [TERMINAL], NOW)).toBe(true)
+    expect(atUsageLimit(usage(7, 104), [], NOW)).toBe(true)
+  })
+
+  it('goes off at the window reset, on the clock alone', () => {
+    expect(atUsageLimit(usage(100, 1), [TERMINAL], FIVE_HOUR_RESET - 1)).toBe(true)
+    expect(atUsageLimit(usage(100, 1), [TERMINAL], FIVE_HOUR_RESET)).toBe(false)
+  })
+
+  it('is on while an idle session stopped at its usage limit, until its reset', () => {
+    const limited = { status: 'idle' as const, activity: { usageLimit: { kind: 'five_hour', resetsAt: FIVE_HOUR_RESET } } }
+    expect(atUsageLimit(undefined, [VSCODE, limited], NOW)).toBe(true)
+    expect(atUsageLimit(undefined, [limited], FIVE_HOUR_RESET)).toBe(false)
+  })
+
+  it('leaves out a usage limit without a reset time, and one of a session that works again', () => {
+    expect(atUsageLimit(undefined, [{ status: 'idle', activity: { usageLimit: { kind: 'five_hour' } } }], NOW)).toBe(false)
+    expect(
+      atUsageLimit(undefined, [{ status: 'working', activity: { usageLimit: { kind: 'five_hour', resetsAt: FIVE_HOUR_RESET } } }], NOW),
+    ).toBe(false)
   })
 })

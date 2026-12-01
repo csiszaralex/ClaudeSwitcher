@@ -577,8 +577,11 @@ does not find Git Bash.
 - **The status bar** (`renderer/plan-usage.ts` `planUsageNote`): `5 óra: 7%, 0:40-kor nullázódik ·
   hét: 1%`; a window whose reset passed is left out, and nothing shows before the first report.
 - **Stale** (`planUsageStale`): when no report came for `PLAN_USAGE_STALE_MS` (10 minutes), or no
-  session with the `cli` entrypoint runs. The value stays, grey, with `(régi adat)`. The rule runs on
-  the overlay's one-second clock, so the value turns stale without new data.
+  session with the `cli` entrypoint runs. The value stays, grey, with `(régi adat)`.
+- **The red border** (`atUsageLimit`): while a live window is at 100 % or more, or a session stopped
+  at its usage limit (the transcript's record, "The usage limit record" in §3.3) whose `resetsAt` is
+  ahead. Both rules run on the overlay's one-second clock, so the border goes at the reset time
+  without new data.
 
 ### 3.6 Writing permission rules (documented)
 
@@ -896,7 +899,7 @@ input. Since the approve milestone a waiting row can be expanded: the buttons of
 option picker for the questions, the full text and a feedback field for the plan, an editable
 preview for the rule. The keyboard control stays (arrows, Enter, Esc), and the overlay does not
 close automatically after a decision if something else is waiting too. The plan usage of terminal
-sessions shows in the status bar (§3.5).
+sessions shows in the status bar, and a red border marks a reached limit (§3.5).
 
 **Hardening** (from the repository review): the overlay and the settings window cannot navigate
 (`will-navigate` blocked), cannot open a new window (`setWindowOpenHandler` → `deny`), and reject

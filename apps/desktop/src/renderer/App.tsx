@@ -52,7 +52,7 @@ import { hasRemoteControl, outsideAppMessage } from './session-marker.js'
 import { SourceLabel } from './SourceLabel.js'
 import { agentLabel, type AgentLabel } from './agent-label.js'
 import { UntilBar } from './UntilBar.js'
-import { planUsageNote } from './plan-usage.js'
+import { atUsageLimit, planUsageNote } from './plan-usage.js'
 import { sessionUsageLimit, usageLimitStatusText } from './usage-limit.js'
 import { useAppVersion, withAppVersion } from './useAppVersion.js'
 import { useReleaseKey } from './useReleaseKey.js'
@@ -198,9 +198,11 @@ export function App({
   const selectedFolder = selectedRowView === undefined ? undefined : rowFolder(selectedRowView)
   // The account's usage limit for the status bar, on the overlay's one-second clock (`now`).
   const limitNote = usageLimitStatusText(sessions, now)
-  // The plan usage from the statusLine of terminal sessions for the status bar, stale or not
-  // (plan-usage.ts), on the same clock: a reset or the stale time takes effect without a new state.
+  // The plan usage from the statusLine of terminal sessions for the status bar, stale or not, and
+  // whether the overlay gets its red border (plan-usage.ts), on the same clock: a reset or the stale
+  // time takes effect without a new state.
   const usageNote = planUsageNote(usage, sessions, now)
+  const limitReached = atUsageLimit(usage, sessions, now)
 
   // The latest state for the async handlers (show, the step after a decision, the search's typing).
   // A closure from render time can go stale before the decision's reply or the show: the step has
@@ -749,7 +751,7 @@ export function App({
   }
 
   return (
-    <div className="overlay">
+    <div className={limitReached ? 'overlay at-limit' : 'overlay'}>
       {peekRow !== undefined ? (
         // In place of the list, the search and the panel: their keys rest meanwhile (App's `onKey`).
         <ErrorBoundary

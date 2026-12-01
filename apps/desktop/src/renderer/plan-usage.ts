@@ -1,13 +1,14 @@
-import type { PlanUsage } from '@claudeswitcher/core'
+import type { PlanUsage, SessionStatus } from '@claudeswitcher/core'
 import { CLI_ENTRYPOINT } from '../shared/entrypoint.js'
 import { t } from '../shared/i18n.js'
 import { USAGE_SEPARATOR, liveWindow, percentText, resetTime } from '../shared/plan-usage.js'
 import { wallClock } from '../shared/wall-clock.js'
-import { dayAndTime } from './usage-limit.js'
+import { dayAndTime, sessionUsageLimit } from './usage-limit.js'
 
 /**
  * The plan usage in the overlay (the daemon's `DaemonState.usage`, from the statusLine of terminal
- * sessions): its status bar note, and when it counts as stale. Pure; the times follow App's one-second clock, so a reset or the stale time takes effect without a
+ * sessions): its status bar note, when it counts as stale, and when the overlay gets its red border.
+ * Pure; the times follow App's one-second clock, so a reset or the stale time takes effect without a
  * new state.
  */
 
@@ -18,9 +19,11 @@ import { dayAndTime } from './usage-limit.js'
  */
 export const PLAN_USAGE_STALE_MS = 10 * 60_000
 
-/** What the status bar needs of a session: where it runs. */
+/** What the status bar needs of a session: its status, where it runs, its transcript's activity. */
 interface SessionLike {
+  status: SessionStatus
   entrypoint?: string | undefined
+  activity?: { usageLimit?: unknown } | undefined
 }
 
 /**
@@ -68,4 +71,20 @@ export function planUsageNote(
   if (stale) titles.push(t('usage.titleStale', { count: PLAN_USAGE_STALE_MS / 60_000 }))
   const text = parts.join(USAGE_SEPARATOR)
   return { text: stale ? t('usage.stale', { usage: text }) : text, title: titles.join(' '), stale }
+}
+
+/**
+ * Whether the overlay shows its red border: a live window of the plan usage (`liveWindow`) is at
+ * 100 % or more, or a session stopped at its usage limit (`sessionUsageLimit`) whose `resetsAt` is
+ * still ahead. Both end at their reset time, on App's clock, with or without a new state. A stale
+ * usage counts too: the limit holds until its reset whether or not a terminal session still reports.
+ * A usage limit without `resetsAt` does not: nothing would end the border.
+ */
+export function atUsageLimit(usage: PlanUsage | undefined, sessions: readonly SessionLike[], now: number): boolean {
+  const windows = [usage?.fiveHour, usage?.sevenDay]
+  if (windows.some((window) => liveWindow(window, now) && window.usedPercentage >= 100)) return true
+  return sessions.some((session) => {
+    const resetsAt = sessionUsageLimit(session)?.resetsAt
+    return resetsAt !== undefined && resetsAt > now
+  })
 }

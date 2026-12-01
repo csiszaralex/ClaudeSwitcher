@@ -24,7 +24,7 @@ export function liveWindow(window: PlanUsageWindow | undefined, now: number): wi
 
 /**
  * A window's percentage as shown: rounded down to a whole number, so `99.6` never reads as `100`,
- * which means the limit is reached.
+ * which the overlay's red border means (`renderer/plan-usage.ts` `atUsageLimit`).
  */
 export function percentText(window: PlanUsageWindow): string {
   return String(Math.floor(window.usedPercentage))
