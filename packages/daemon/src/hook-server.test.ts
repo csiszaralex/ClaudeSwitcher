@@ -47,6 +47,30 @@ describe('hook app auth', () => {
     expect((await post(app, '/hooks/notification', {}, 'test-tokem')).status).toBe(401)
     expect((await post(app, '/hooks/notification', {}, TOKEN)).status).toBe(200)
   })
+
+  it('tells onReceived about every request that passed the token check, and only those', async () => {
+    const onReceived = vi.fn()
+    const app = createHookApp(TOKEN, { ...events(), onReceived })
+    await post(app, '/hooks/notification', {}, 'nope')
+    expect(onReceived).not.toHaveBeenCalled()
+    await post(app, '/hooks/notification', {})
+    await post(app, '/hooks/pre-tool-use', {})
+    expect(onReceived).toHaveBeenCalledTimes(2)
+  })
+
+  it('answers the hook even when onReceived throws', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const failure = new Error('receive failed')
+    const app = createHookApp(TOKEN, {
+      ...events(),
+      onReceived: () => {
+        throw failure
+      },
+    })
+    expect((await post(app, '/hooks/notification', {})).status).toBe(200)
+    expect(logged).toHaveBeenCalledWith('[hook] receive handler failed', failure)
+    logged.mockRestore()
+  })
 })
 
 describe('raw hook logging', () => {

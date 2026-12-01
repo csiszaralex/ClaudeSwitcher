@@ -3,7 +3,9 @@ import { connect } from 'node:net'
 import path from 'node:path'
 import { fakeProbe, hookPayload, tempDir, writeSessionRecord } from '@claudeswitcher/core/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isToken, startDaemon, type Daemon, type DaemonState, type DaemonUpdate } from './daemon.js'
+import { ACK_TIMEOUT_MS } from './ack-watch.js'
+import { systemClock } from './decision-broker.js'
+import { isToken, startDaemon, type Daemon, type DaemonState, type DaemonUpdate, type DiagnosticEvent } from './daemon.js'
 import { waitFor } from './test-helpers.js'
 
 const aliveProbe = fakeProbe()
@@ -547,5 +549,91 @@ describe('startDaemon: held decisions', () => {
 
     await daemon.stop()
     await closed
+  })
+})
+
+describe('startDaemon: diagnostics', () => {
+  async function withDiagnostics(claudeDir?: string): Promise<{ daemon: Daemon; events: DiagnosticEvent[] }> {
+    const events: DiagnosticEvent[] = []
+    const daemon = await startDaemon({
+      claudeDir: claudeDir ?? (await fixture()),
+      probe: aliveProbe,
+      pollMs: 0,
+      onDiagnostic: (event) => events.push(event),
+    })
+    running = daemon
+    return { daemon, events }
+  }
+
+  it('keeps the time of the last hook that passed the token check, not of a refused one', async () => {
+    const { daemon } = await withDiagnostics()
+    expect(daemon.lastHookAt()).toBeUndefined()
+    await fetch(`http://127.0.0.1:${daemon.port}/hooks/notification`, { method: 'POST', body: '{}' })
+    expect(daemon.lastHookAt()).toBeUndefined()
+
+    const before = Date.now()
+    await postHook(daemon, '/hooks/notification', { ...hookPayload('notification_permissionPrompt'), session_id: 'sid-100' })
+    expect(daemon.lastHookAt()).toBeGreaterThanOrEqual(before)
+  })
+
+  it('reports an unknown notification type, not a known one', async () => {
+    const { daemon, events } = await withDiagnostics()
+    await postHook(daemon, '/hooks/notification', { session_id: 'sid-100', cwd: 'c', notification_type: 'idle_prompt' })
+    await postHook(daemon, '/hooks/notification', { session_id: 'sid-100', cwd: 'c', notification_type: 'brand_new_prompt' })
+    expect(events).toEqual([{ kind: 'unknown-notification', type: 'brand_new_prompt' }])
+  })
+
+  it('reports an unusable registry file and a version seen first, from the scan', async () => {
+    const dir = await fixture()
+    await writeFile(path.join(dir, 'sessions', '200.json'), '{"pid": 200')
+    await writeFile(
+      path.join(dir, 'sessions', '300.json'),
+      JSON.stringify({ pid: 300, sessionId: 'sid-300', cwd: 'p:\proj\beta', startedAt: 1, procStart: 'ps-300', version: '2.1.330' }),
+    )
+    const { daemon, events } = await withDiagnostics(dir)
+    await daemon.refresh()
+    await daemon.refresh()
+    expect(events).toEqual([{ kind: 'dropped-record' }, { kind: 'version', version: '2.1.330' }])
+  })
+
+  it('reports why a held request closed', async () => {
+    const { daemon, events } = await withDiagnostics()
+    const response = postHook(daemon, '/hooks/permission-request', hookPayload('permissionRequest_bash'))
+    const [pending] = await waitFor(() => daemon.state().decisions)
+    daemon.decide(pending!.id, { type: 'allow' })
+    await response
+    expect(events).toEqual([{ kind: 'closed', reason: 'decided' }])
+  })
+
+  it('reports a decision Claude Code did not acknowledge within ACK_TIMEOUT_MS, and not one it did', async () => {
+    // The wait's timer is caught and run by hand, so the test needs neither 10 s nor fake timers
+    // (which would stop the fetches and `waitFor`).
+    const ackTimers: (() => void)[] = []
+    const realSetTimeout = systemClock.setTimeout
+    vi.spyOn(systemClock, 'setTimeout').mockImplementation((callback, ms) => {
+      if (ms !== ACK_TIMEOUT_MS) return realSetTimeout(callback, ms)
+      ackTimers.push(callback)
+      return undefined
+    })
+    const { daemon, events } = await withDiagnostics()
+    await daemon.refresh()
+    const request = { ...hookPayload('permissionRequest_bash'), session_id: 'sid-100' }
+    const decideNext = async (): Promise<void> => {
+      const response = postHook(daemon, '/hooks/permission-request', request)
+      const [held] = await waitFor(() => daemon.state().decisions)
+      daemon.decide(held!.id, { type: 'allow' })
+      await response
+    }
+
+    await decideNext()
+    for (const run of ackTimers.splice(0)) run()
+    expect(events.filter(({ kind }) => kind === 'unacknowledged')).toEqual([
+      { kind: 'unacknowledged', sessionId: 'sid-100', toolName: 'Bash' },
+    ])
+
+    await decideNext()
+    await postHook(daemon, '/hooks/lifecycle/stop', { session_id: 'sid-100', cwd: 'c' })
+    for (const run of ackTimers.splice(0)) run()
+    expect(events.filter(({ kind }) => kind === 'unacknowledged')).toHaveLength(1)
   })
 })

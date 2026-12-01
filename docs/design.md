@@ -960,7 +960,7 @@ the list; the ids are stored in `config.json`. The decisions:
   request, 2026-11-23). `exclude` reads the session's status from the daemon's state at the key
   press and stores it with the id (`whileRunning`, `shared/excluded-sessions.ts` `ExcludedEntry`;
   an older file's plain id reads as excluded while idle). Running means any status but `idle`:
-  `waiting` counts too (a pending request, a waiting Notification, daemon `session-store.ts`
+  `waiting` counts too (a pending request, a waiting Notification, daemon `notification-types.ts`
   `WAITING_TYPES`, or the registry's `waiting`): the session stands at a prompt of a turn it has
   not finished, so a session excluded there was excluded mid-turn. Excluding a session
   mid-turn says "not this one, even while it works", so its next runs do not undo the choice. The

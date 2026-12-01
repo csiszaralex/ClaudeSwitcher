@@ -48,6 +48,14 @@ describe('scanSessions', () => {
     expect(activities.get('sid-100')?.runningTool).toBe('Bash')
   })
 
+  it('names the registry files that gave no record, and nothing else', async () => {
+    const dir = await fixture()
+    await writeFile(path.join(sessionsDir(dir), '200.json'), JSON.stringify({ pid: 200, cwd: 'p:\\proj\\beta', startedAt: 1 }))
+    const { droppedRecords } = await scanSessions(dir, aliveProbe)
+    // Not `100.json` (a record) and not `100.abc123` (no registry file).
+    expect([...droppedRecords].sort()).toEqual(['200.json', 'broken.json'])
+  })
+
   it('reads the sender of a turn that outgrew the transcript tail', async () => {
     // An invented delivery in the measured shape (design doc "Cross-session messages"), then more
     // than the 256 KB tail of tool results in the same turn.

@@ -10,6 +10,7 @@ import {
   type DecisionChange,
   type ToolUseEvent,
 } from './decision-broker.js'
+import type { CloseReason } from './diagnostics.js'
 
 function toolUse(name: string): ToolUseEvent {
   const body = hookPayload(name)
@@ -600,5 +601,81 @@ describe('DecisionBroker: an AutoDecider', () => {
     void broker.hold(parsedPayload('permissionRequest_bash'))
     expect(asked).toEqual([])
     expect(broker.views()).toHaveLength(1)
+  })
+})
+
+describe('DecisionBroker.onClose', () => {
+  /** A broker whose close reasons are collected, in order. */
+  function closing(clock: BrokerClock = fakeClock()): { broker: DecisionBroker; reasons: CloseReason[] } {
+    const broker = new DecisionBroker(clock)
+    const reasons: CloseReason[] = []
+    broker.onClose((_view, reason) => reasons.push(reason))
+    return { broker, reasons }
+  }
+
+  it('tells the app\'s decision and the auto-accept mode\'s apart', () => {
+    const { broker, reasons } = closing()
+    void broker.hold(parsedPayload('permissionRequest_bash'))
+    broker.decide(broker.views()[0]!.id, { type: 'allow' })
+    broker.autoDecideWith({ decisionFor: () => ({ type: 'allow' }), decided: () => undefined })
+    void broker.hold(parsedPayload('permissionRequest_bash'))
+    expect(reasons).toEqual(['decided', 'auto-accepted'])
+  })
+
+  it('names the hook that closed a request elsewhere', () => {
+    const { broker, reasons } = closing()
+    broker.preToolUse(toolUse('preToolUse_bash'))
+    void broker.hold(parsedPayload('permissionRequest_bashCorrelated'))
+    broker.postToolUse(toolUse('postToolUse_bash'))
+
+    const stop = hookPayload('subagentStop')
+    void broker.hold(parsedPayload('permissionRequest_subagent'))
+    broker.subagentStopped(String(stop['session_id']), String(stop['agent_id']))
+
+    const main = parsedPayload('permissionRequest_bash')
+    void broker.hold(main)
+    broker.sessionStopped(main.sessionId)
+    void broker.hold(main)
+    broker.sessionEnded(main.sessionId)
+    expect(reasons).toEqual(['tool-ran', 'subagent-stopped', 'turn-ended', 'session-ended'])
+  })
+
+  it('reports a closed connection, the release, the vanished session and the shutdown', () => {
+    const clock = fakeClock()
+    const { broker, reasons } = closing(clock)
+    const client = new AbortController()
+    void broker.hold(parsedPayload('permissionRequest_bash'), client.signal)
+    client.abort()
+
+    void broker.hold(parsedPayload('permissionRequest_bash'))
+    clock.advance(PERMISSION_RELEASE_AFTER_MS)
+    broker.pruneAbsent(new Set())
+    clock.advance(ABSENT_SESSION_GRACE_MS)
+    broker.pruneAbsent(new Set())
+
+    void broker.hold(parsedPayload('permissionRequest_bash'))
+    broker.releaseAll()
+    expect(reasons).toEqual(['client-closed', 'released', 'session-gone', 'shutdown'])
+  })
+
+  it('reports nothing for a refused decision', () => {
+    const { broker, reasons } = closing()
+    void broker.hold(parsedPayload('permissionRequest_askSingle'))
+    expect(broker.decide(broker.views()[0]!.id, { type: 'allow' }).ok).toBe(false)
+    expect(reasons).toEqual([])
+  })
+
+  it('logs a listener that throws, and still closes the request', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const broker = new DecisionBroker(fakeClock())
+    const failure = new Error('listener failed')
+    broker.onClose(() => {
+      throw failure
+    })
+    void broker.hold(parsedPayload('permissionRequest_bash'))
+    expect(broker.decide(broker.views()[0]!.id, { type: 'allow' })).toEqual({ ok: true })
+    expect(broker.views()).toEqual([])
+    expect(logged).toHaveBeenCalledWith('[decisions] close listener failed', failure)
+    logged.mockRestore()
   })
 })

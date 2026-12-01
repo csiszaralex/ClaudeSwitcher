@@ -3,8 +3,11 @@ import type { AddressInfo, Socket } from 'node:net'
 import { performance } from 'node:perf_hooks'
 import { serve, type ServerType } from '@hono/node-server'
 import { DAEMON_HOST, POLL_INTERVAL_MS, type ProcessProbe, type SessionView, type UserDecision } from '@claudeswitcher/core'
-import { DecisionBroker, type AutoDecider, type DecideResult, type PendingDecisionView } from './decision-broker.js'
+import { createAckWatch } from './ack-watch.js'
+import { DecisionBroker, systemClock, type AutoDecider, type DecideResult, type PendingDecisionView } from './decision-broker.js'
+import { createRegistryWatch, diagnosticText, type DiagnosticEvent } from './diagnostics.js'
 import { createHookApp } from './hook-server.js'
+import { isKnownNotificationType } from './notification-types.js'
 import { scanSessions } from './scanner.js'
 import { logServerErrors } from './server-errors.js'
 import { SessionStore } from './session-store.js'
@@ -12,6 +15,7 @@ import { createTranscriptCache } from './transcript-cache.js'
 import { createToken } from './token.js'
 
 export type { AutoDecider, PendingDecisionView } from './decision-broker.js'
+export type { DiagnosticEvent } from './diagnostics.js'
 export { createToken, isToken } from './token.js'
 
 export interface DaemonState {
@@ -39,6 +43,8 @@ export interface Daemon {
   refresh(): Promise<void>
   /** The user's decision on a pending request (from the overlay, over IPC). */
   decide(id: string, decision: UserDecision): DecideResult
+  /** When the last hook request that passed the token check arrived (`Date.now()`); `undefined` before the first. */
+  lastHookAt(): number | undefined
   stop(): Promise<void>
 }
 
@@ -73,23 +79,59 @@ export interface DaemonOptions {
    * later `state()` carries it. None by default: every request is held for the user.
    */
   autoDecider?: AutoDecider | undefined
+  /**
+   * Called with every diagnostic event (`DiagnosticEvent`, `diagnostics.ts`), where it happens: a
+   * registry file the scan dropped, an unknown notification type, a Claude Code version seen first,
+   * a decision Claude Code did not acknowledge, a held request that ended. A throw is logged.
+   */
+  onDiagnostic?: ((event: DiagnosticEvent) => void) | undefined
 }
 
 export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
-  const { claudeDir, probe, pollMs = POLL_INTERVAL_MS, port: requestedPort = 0, onTimed } = options
+  const { claudeDir, probe, pollMs = POLL_INTERVAL_MS, port: requestedPort = 0, onTimed, onDiagnostic } = options
   const token = options.token ?? createToken()
 
   const sessions = new SessionStore()
   const decisions = new DecisionBroker()
   decisions.autoDecideWith(options.autoDecider)
 
+  function report(event: DiagnosticEvent): void {
+    if (onDiagnostic === undefined) return
+    // A diagnostic must never break the hook, the scan or the decision it describes.
+    try {
+      onDiagnostic(event)
+    } catch (error) {
+      console.error('[daemon] a diagnostic listener failed', error)
+    }
+  }
+  const registryWatch = createRegistryWatch(report)
+  // A decision of the app counts as acknowledged by the session's next hook, or by its registry
+  // status changing after it (`ack-watch.ts`).
+  const ack = createAckWatch({
+    clock: systemClock,
+    statusChangedSince: (sessionId, since) => {
+      const changedAt = sessions.statusUpdatedAt(sessionId)
+      return changedAt !== undefined && changedAt > since
+    },
+    report: (sessionId, toolName) => {
+      report({ kind: 'unacknowledged', sessionId, toolName })
+    },
+  })
+  decisions.onClose((view, reason) => {
+    report({ kind: 'closed', reason })
+    if (reason === 'decided' || reason === 'auto-accepted') ack.decided(view.sessionId, view.toolName)
+  })
+  let lastHookAt: number | undefined
+
   const app = createHookApp(
     token,
     {
       onNotification: (event) => {
+        if (!isKnownNotificationType(event.type)) report({ kind: 'unknown-notification', type: diagnosticText(event.type) })
         sessions.applyNotification(event)
       },
       onLifecycle: (event) => {
+        ack.acknowledged(event.sessionId)
         sessions.applyLifecycle(event)
         // End of the turn or of the session: if the user denied in VS Code, this is the only way to
         // learn it (a denial has no PostToolUse). The Stop closes only the main agent's requests; a
@@ -98,19 +140,28 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         if (event.kind === 'end') decisions.sessionEnded(event.sessionId)
         void refresh()
       },
-      onPermissionRequest: (request, signal) => decisions.hold(request, signal),
+      onPermissionRequest: (request, signal) => {
+        ack.acknowledged(request.sessionId)
+        return decisions.hold(request, signal)
+      },
       onPreToolUse: (event) => {
+        ack.acknowledged(event.sessionId)
         sessions.applyToolStarted(event.sessionId)
         decisions.preToolUse(event)
       },
       onPostToolUse: (event) => {
         // The Notification wait first, then the pending decision: so no intermediate state shows a
         // "waiting" session without a pending decision, which keeps it waiting until the broker closes it.
+        ack.acknowledged(event.sessionId)
         sessions.applyToolFinished(event.sessionId)
         decisions.postToolUse(event)
       },
       onSubagentStop: (event) => {
+        ack.acknowledged(event.sessionId)
         decisions.subagentStopped(event.sessionId, event.agentId)
+      },
+      onReceived: () => {
+        lastHookAt = Date.now()
       },
     },
     // Diagnostics, off by default. The real shape of the hooks is undocumented, and a misread field
@@ -202,6 +253,10 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         )
         const snapshot = await scanSessions(claudeDir, probe, now, heldAgents, transcripts)
         sessions.applySnapshot(snapshot.sessions, snapshot.activities, now, snapshot.subagents)
+        registryWatch.observe(
+          snapshot.droppedRecords,
+          snapshot.sessions.map(({ record }) => record.version),
+        )
         // Only after a successful scan: a failed scan is not "every session vanished".
         decisions.pruneAbsent(new Set(snapshot.sessions.map((session) => session.record.sessionId)))
         // A heartbeat after EVERY successful scan, even when the snapshot did not change. Without it
@@ -238,8 +293,10 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     },
     refresh,
     decide: (id, decision) => decisions.decide(id, decision),
+    lastHookAt: () => lastHookAt,
     async stop() {
       if (timer !== undefined) clearInterval(timer)
+      ack.stop()
       // The held requests must be answered BEFORE the server closes: with the open connections
       // server.close() would never return otherwise. This also closes the broker: a
       // PermissionRequest arriving meanwhile or later gets an empty 200 at once.

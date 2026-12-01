@@ -159,6 +159,9 @@ The shared modules, each the one home of its facts. Core modules marked "/browse
 **Daemon (`packages/daemon/src/`):**
 
 - `token.ts`: the token format (`createToken`, `isToken`); the desktop app's `token.ts` uses it.
+- `diagnostics.ts`: the daemon's diagnostic events (`DiagnosticEvent`, reported through `DaemonOptions.onDiagnostic` where each happens; the desktop counts them), why a held request ended (`CloseReason`, reported by `decision-broker.ts` `onClose`), the length limit of a Claude Code text in an event (`diagnosticText`), and the registry's two events from every scan (`createRegistryWatch`: a registry file that turned unusable, a version seen first).
+- `notification-types.ts`: the `Notification` hook's types: the ones that mean a wait (`WAITING_TYPES`, read by `session-store.ts`) and every one Claude Code sends (`isKnownNotificationType`; another one is the `unknown-notification` diagnostic).
+- `ack-watch.ts`: when the app's decision counts as not acknowledged (`createAckWatch`, `ACK_TIMEOUT_MS`): no hook of the session that only comes after the prompt was answered, and no change of its registry status, within the time.
 
 **Desktop (`apps/desktop/src/`):**
 
@@ -220,7 +223,7 @@ The app reads several undocumented Claude Code internals. If Claude Code changes
 
 | Internal | Where it is read |
 |---|---|
-| `~/.claude/sessions/<pid>.json` (the live session registry) | core `session-registry.ts` `parseSessionRecord`, read in daemon `scanner.ts`. A record that lacks a required field is dropped silently. |
+| `~/.claude/sessions/<pid>.json` (the live session registry) | core `session-registry.ts` `parseSessionRecord`, read in daemon `scanner.ts`. A record that lacks a required field is dropped, and counted (the `dropped-record` diagnostic). Its `version` is read for the diagnostics only (daemon `diagnostics.ts` `createRegistryWatch`); its `statusUpdatedAt` also tells the decision watch that the session went on (`ack-watch.ts`). |
 | The registry `pid` as the session's own `claude` process, whose parent is the shell of a terminal session | daemon `session-store.ts` `views` (`SessionView.pid`), desktop `main/focus-window.ts` (`ancestorChain`, `findTerminalWindow`). The measurement: `docs/design.md` "Mapping to terminal windows" |
 | `procStart` (the process creation FILETIME as a decimal string) and process liveness | core `liveness.ts` (`ProcessProbe.isAlive`, `parsePowerShellSnapshot`), desktop `main/process-probe.ts` |
 | `~/.claude/ide/<port>.lock` and the VS Code process image names | core `session-registry.ts` `parseIdeLock`, `liveness.ts` `VSCODE_IMAGE_NAMES` |
@@ -236,7 +239,7 @@ The app reads several undocumented Claude Code internals. If Claude Code changes
 | The hook response (`hookSpecificOutput`, `updatedPermissions`) | core `decision-response.ts` `buildHookResponse` |
 | The rule destinations of `updatedPermissions` (`session` in memory, `localSettings`, `userSettings`) | core `decision.ts` (`RuleDestination`, `isRuleDestination`), read in `decision-response.ts` `parseUserDecision`; renderer `decision-actions.ts` (`ruleDecision`, `ruleScopeText`). The record: `docs/design.md` "Session rule" |
 | The hook configuration in `settings.json` | desktop `main/claude-integration.ts`; the list of hooks in core `hook-contract.ts` |
-| Notification types and their roughly 6 s delay after the permission request | daemon `session-store.ts` `WAITING_TYPES`, `LATE_PROMPT_WINDOW_MS` |
+| Notification types and their roughly 6 s delay after the permission request | daemon `notification-types.ts` (`WAITING_TYPES`, and every type Claude Code sends, `isKnownNotificationType`), `session-store.ts` `LATE_PROMPT_WINDOW_MS` |
 | VS Code's window title: it contains the active tab's title (`${activeEditorShort}` in `window.title`), cut after 24 characters with `…`, and every VS Code window belongs to one process | desktop `main/seen-elsewhere.ts` (`showsTabTitle`, `sessionInFront`), read through `main/focus-window.ts` `readForegroundTitle`. The measurement: `docs/design.md` "The window title and the tab title" |
 | The tab URI (`vscode://anthropic.claude-code/open?session=`) and `entrypoint === 'claude-vscode'` | desktop `main/focus-window.ts` `tabFocusUri`; the entrypoint constant is `shared/entrypoint.ts` `VSCODE_ENTRYPOINT` |
 | Tool names and `tool_input` fields | core `tool-names.ts`, `decision.ts`, `tool-detail.ts`; renderer `edit-preview.ts`, `tool-details.ts`, `git-explain.ts` (Bash's `command`); desktop `shared/sandbox.ts` (Bash's `dangerouslyDisableSandbox`) |
