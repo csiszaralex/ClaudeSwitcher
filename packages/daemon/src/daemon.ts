@@ -2,7 +2,16 @@ import type { Server as HttpServer, IncomingMessage, ServerResponse } from 'node
 import type { AddressInfo, Socket } from 'node:net'
 import { performance } from 'node:perf_hooks'
 import { serve, type ServerType } from '@hono/node-server'
-import { DAEMON_HOST, POLL_INTERVAL_MS, type ProcessProbe, type SessionView, type UserDecision } from '@claudeswitcher/core'
+import {
+  DAEMON_HOST,
+  POLL_INTERVAL_MS,
+  planUsageOf,
+  statusLineModelOf,
+  type PlanUsage,
+  type ProcessProbe,
+  type SessionView,
+  type UserDecision,
+} from '@claudeswitcher/core'
 import { createAckWatch } from './ack-watch.js'
 import { DecisionBroker, systemClock, type AutoDecider, type DecideResult, type PendingDecisionView } from './decision-broker.js'
 import { createRegistryWatch, diagnosticText, type DiagnosticEvent } from './diagnostics.js'
@@ -21,6 +30,23 @@ export { createToken, isToken } from './token.js'
 export interface DaemonState {
   sessions: SessionView[]
   decisions: PendingDecisionView[]
+  /**
+   * The account's plan usage from the latest statusLine report that carried one (core
+   * `plan-usage.ts` `planUsageOf`), kept until the next such report; a report without it does not
+   * clear it. Absent until the first, and after a restart of the daemon. Only terminal sessions run
+   * the statusLine command (design doc, "The plan usage from the statusLine").
+   */
+  usage?: PlanUsage | undefined
+}
+
+/** What the statusLine reply line is built from (`DaemonOptions.statusLineText`). */
+export interface StatusLineReport {
+  /** The model's name the report gave (core `statusLineModelOf`, for example `Opus 5.5`). */
+  model?: string | undefined
+  /** The plan usage the daemon holds after the report (`DaemonState.usage`). */
+  usage?: PlanUsage | undefined
+  /** When the report arrived (`Date.now()`). */
+  now: number
 }
 
 /**
@@ -85,10 +111,29 @@ export interface DaemonOptions {
    * a decision Claude Code did not acknowledge, a held request that ended. A throw is logged.
    */
   onDiagnostic?: ((event: DiagnosticEvent) => void) | undefined
+  /**
+   * Builds the line the statusLine command prints from a report (`StatusLineReport`). The desktop
+   * app writes it in the GUI language. The model's name alone when not given. A throw answers an
+   * empty line.
+   */
+  statusLineText?: ((report: StatusLineReport) => string) | undefined
+}
+
+/** The reply line without `DaemonOptions.statusLineText`: the model's name, else nothing. */
+function modelOnly(report: StatusLineReport): string {
+  return report.model ?? ''
 }
 
 export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
-  const { claudeDir, probe, pollMs = POLL_INTERVAL_MS, port: requestedPort = 0, onTimed, onDiagnostic } = options
+  const {
+    claudeDir,
+    probe,
+    pollMs = POLL_INTERVAL_MS,
+    port: requestedPort = 0,
+    onTimed,
+    onDiagnostic,
+    statusLineText = modelOnly,
+  } = options
   const token = options.token ?? createToken()
 
   const sessions = new SessionStore()
@@ -122,6 +167,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     if (reason === 'decided' || reason === 'auto-accepted') ack.decided(view.sessionId, view.toolName)
   })
   let lastHookAt: number | undefined
+  let usage: PlanUsage | undefined
 
   const app = createHookApp(
     token,
@@ -160,6 +206,15 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         ack.acknowledged(event.sessionId)
         decisions.subagentStopped(event.sessionId, event.agentId)
       },
+      onStatusLine: (input) => {
+        const now = Date.now()
+        const reported = planUsageOf(input, now)
+        if (reported !== undefined) {
+          usage = reported
+          broadcast()
+        }
+        return statusLineText({ model: statusLineModelOf(input), usage, now })
+      },
       onReceived: () => {
         lastHookAt = Date.now()
       },
@@ -185,7 +240,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const connections = trackOpenRequests(server as HttpServer)
 
   function state(): DaemonState {
-    return { sessions: sessions.views(), decisions: decisions.views() }
+    return { sessions: sessions.views(), decisions: decisions.views(), ...(usage === undefined ? {} : { usage }) }
   }
 
   const listeners = new Set<(update: DaemonUpdate) => void>()

@@ -21,6 +21,7 @@ import {
   readInstallReply,
   readSaveReply,
   readSetupState,
+  statusLineView,
   visibleSettings,
 } from './setup-view.js'
 import type { SetupState } from '../shared/setup-state.js'
@@ -156,6 +157,22 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
     await reload()
   }
 
+  // The statusLine checkbox acts at once, like the integration's buttons: it writes settings.json,
+  // it is not a setting the save confirms.
+  const toggleStatusLine = async (on: boolean): Promise<void> => {
+    setBusy('integration')
+    setInstallMessage(undefined)
+    try {
+      setInstallMessage(readInstallReply(await api.setStatusLine(on)).message)
+    } catch (actionError) {
+      setInstallMessage(t('statusLine.failed', { error: errorMessage(actionError) }))
+    } finally {
+      setBusy(undefined)
+    }
+    await reload()
+  }
+  const statusLine = statusLineView(state.statusLine, state.integration)
+
   const openFolder = async (): Promise<void> => {
     setFolderError(undefined)
     try {
@@ -276,6 +293,19 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
             </button>
           ))}
         </div>
+        <label className="setup-row">
+          <input
+            type="checkbox"
+            checked={statusLine.checked}
+            disabled={statusLine.disabled || busy !== undefined || capturing}
+            onChange={(event) => {
+              void toggleStatusLine(event.target.checked)
+            }}
+          />
+          <span className="setup-label">{t('statusLine.label')}</span>
+          {statusLine.note === undefined ? undefined : <span className="setup-note warning">{statusLine.note}</span>}
+        </label>
+        <p className="setup-note">{t('statusLine.hint')}</p>
         {installMessage === undefined ? undefined : <p className="setup-note">{installMessage}</p>}
       </section>
       {error === undefined ? undefined : <p className="setup-error">{error}</p>}

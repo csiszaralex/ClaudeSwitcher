@@ -19,6 +19,7 @@ ClaudeSwitcher keeps an eye on the sessions for you. The tray icon changes when 
 - **Permission decisions from the list.** Allow or deny a tool call (with an optional reason for the session), allow it with a project-level or machine-level rule, let file edits through for the rest of the session, answer a question Claude asks, or reject a plan with feedback.
 - **The native prompt stays.** The prompt in VS Code (and on your phone, with Remote Control) stays open the whole time. Whichever answer comes first wins; the app is a second place to decide, not a replacement.
 - **Jump to the session.** Brings the session's VS Code window to the front, and then its exact Claude Code tab.
+- **The plan's usage limits, if you ask for it.** How much of the 5-hour and the weekly window is used, as Claude Code sessions in a terminal report it (see [The plan limits from terminal sessions](#the-plan-limits-from-terminal-sessions)).
 
 It never starts, stops or prompts a session, and it writes no permission rules itself: when you allow with a rule, Claude Code writes the rule.
 
@@ -69,6 +70,16 @@ Claude Code sessions started after the install report to the app; sessions alrea
 
 To undo it, open the same window and click **"Eltávolítás"** (remove). It removes only the app's own entries.
 
+### The plan limits from terminal sessions
+
+Below the install button, the checkbox **"Keret kijelzése terminálos sessionökből"** (show the plan limits from terminal sessions) is off by default. Ticking it adds a `statusLine` to the same `settings.json`; unticking it removes it again. It acts at once, without **"Mentés"**. The status line is a Git Bash command that posts what Claude Code hands it (the model and the plan's usage) to the app on `http://127.0.0.1:47821/statusline`, with the same token as the hooks, and prints the app's answer as the terminal's bottom line, for example **"Opus 5.5 · 5ó 7% (0:40) · hét 1%"**: the model, the 5-hour window's use and its reset time, the weekly window's use (`5h` and `wk` in English). When the app does not answer within 2 seconds, the line shows only the model. A custom status line takes the place of Claude Code's own key hints at the bottom of the terminal (`esc to interrupt`, `? for shortcuts`).
+
+- **Only sessions in a terminal report.** The VS Code extension does not run the status line, so with VS Code sessions alone the app gets no numbers. Claude Code reports the usage only for Claude.ai Pro and Max plans, and only after the session's first answer.
+- **It needs the integration**, whose token the command uses: the checkbox cannot be ticked while the integration is not installed, and removing the integration removes the status line too.
+- **It never replaces another status line.** If `settings.json` already has one of yours, the checkbox stays off and says why; remove yours by hand first if you want the app's.
+
+Sessions started after ticking it show the line. What the app does with the numbers is under [The list](#the-list), at the status bar.
+
 ## Using it
 
 ### The tray
@@ -118,6 +129,8 @@ The rows are grouped by their marker, in this order: orange ●, burgundy ●, �
 While the list is open, a new request the app can decide moves the selection to its row, unless the selected row has a request of its own or you typed in a text field within the last 1.5 seconds. After you decide a request in the app, the selection moves on: it stays on the same session while that session has another request you can decide, else it moves to the longest waiting row. When nothing waits any more, it goes back to the row it was on before a new request moved it away, if that request is the one you just decided and that row is still in the list. You keep that way back only until you move the selection yourself (the arrows, a click, the search), the list hides, or it was used once. Otherwise, with **"Elrejtés az utolsó döntés után"** on, the list hides; with it off, the selection moves to the top green ✓, and without one it stays where it is.
 
 The status bar at the bottom shows, on the left, where the selected session comes from (the source label described under [Deciding a request](#deciding-a-request)) and its folder, shortened in the middle when it is long (the full path is in its tooltip). While a decision panel is open, the left part stays empty: the panel names the source and the request's folder itself, and so does the notice that stands in for a panel that cannot be shown. On the right, the hint **"Keresés: / vagy Ctrl+K"** (search, see [Searching the list](#searching-the-list)), then, while a session's usage limit has not reset yet, the account's limit and until when it lasts (for example **"5 órás limit 22:20-ig"** or **"heti limit hétfő 8:00-ig"**; with several, the one that resets last, because until then no session can work), then the app's version (a build from the repo shows `0.0.0`) and **"ellenőrizve"** (checked), how long ago the app last scanned the sessions, for example `0.7.0 · ellenőrizve: 2 mp`.
+
+With the status line of terminal sessions turned on (see [The plan limits from terminal sessions](#the-plan-limits-from-terminal-sessions)), the plan's usage shows between the two parts, from the latest report, for example **"5 óra: 7%, 0:40-kor nullázódik · hét: 1%"** (5 hours: 7 %, resets at 0:40 · week: 1 %); its tooltip has the time of the report and when the weekly window resets. Nothing shows before the first report, and a window drops out once its reset time has passed. When no report came for 10 minutes, or no session runs in a terminal (closing the last one stops the reports), the value stays but turns grey with **"(régi adat)"** (stale). The whole list gets a red border while a window is at 100 % or more, or while a session's turn was stopped by the usage limit (its ◷ row) and the limit has not reset yet; the border goes away at the reset time by itself.
 
 If the part of the app that receives Claude Code's hooks stops unexpectedly (it runs in a process of its own), the status bar adds **"kapcsolat megszakadt, újracsatlakozás…"** (connection lost, reconnecting) and the list keeps the sessions it showed, without their requests: those go back to Claude Code's own prompt, where you can answer them. The app starts that part again by itself, at most three times within a minute, and the open list comes back live without reopening it. If it stops more often than that, it stays off until you restart the app: the status bar then says **"a daemon leállt, indítsd újra az appot"** (the daemon stopped, restart the app), and the log says so too.
 
@@ -229,7 +242,7 @@ What you type stays as you type it: a reason sent to a session is not translated
 
 ## Uninstall
 
-1. Open the settings window from the tray (**"Beállítások…"**) and click **"Eltávolítás"** in the **"Claude Code-integráció"** section. The window shows **"Nincs telepítve"** (not installed) once the hooks are gone from `settings.json`.
+1. Open the settings window from the tray (**"Beállítások…"**) and click **"Eltávolítás"** in the **"Claude Code-integráció"** section. The window shows **"Nincs telepítve"** (not installed) once the hooks are gone from `settings.json`; the app's status line, if you turned it on, goes with them.
 2. Uninstall ClaudeSwitcher in Windows Settings, under Apps.
 
 The uninstaller also removes the integration on its own, and turns off start at login. If it cannot remove the integration, it says so and goes on; then remove the ClaudeSwitcher entries from `settings.json` by hand. It removes the program files, the shortcuts and the remembered shortcut choices.

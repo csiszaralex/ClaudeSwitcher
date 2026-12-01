@@ -15,7 +15,7 @@
   --accent: #d97757; /* waiting, key letters, focus, primary button, the question form's cursor */
   --choice: #b8406a; /* the waiting dot of a question or a plan; the tray icon repeats it (main/tray-icon.ts) */
   --accent-tint: #d977572e; /* the pending-count badge */
-  --danger: #e0796b; /* warnings, errors, removed diff lines */
+  --danger: #e0796b; /* warnings, errors, removed diff lines, the overlay's border at a usage limit */
   --danger-tint: #e0796b1a; /* removed diff lines */
   --danger-tint-strong: #e0796b33; /* escaped invisible characters */
   --warning: #e3b341; /* released marker, line count, setup warnings */
@@ -37,6 +37,9 @@ body {
 }
 
 .overlay { display: flex; flex-direction: column; height: 100vh; }
+/* At a usage limit (plan-usage.ts `atUsageLimit`): an outline inside the window's edge, drawn over the
+   content, so neither the layout nor a row's background changes it. */
+.overlay.at-limit { outline: 2px solid var(--danger); outline-offset: -2px; }
 /* The search field (Ctrl+K) above the list, its input styled as the panel's inputs. */
 .search { flex: none; padding: 6px 6px 0; }
 .search-field {
@@ -248,6 +251,9 @@ body {
 /* Right: the search's key hint, the usage limit note, the app version with the check time, and the reconnect note, never wrapped; on its own it still sits on the right. */
 .status-checks { flex: none; display: flex; gap: 16px; margin-left: auto; white-space: nowrap; }
 .status-limit { color: var(--limit); }
+/* Between the two: the plan usage, cut with an ellipsis on a narrow window; grey while stale. */
+.status-usage { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-usage.stale { color: var(--text-faint); }
 
 .muted { color: var(--text-faint); }
 

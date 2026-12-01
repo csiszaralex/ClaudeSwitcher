@@ -1,6 +1,9 @@
 import type { DaemonOptions, DaemonUpdate, PendingDecisionView } from '@claudeswitcher/daemon'
 import { fakeProbe } from '@claudeswitcher/core/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useBuiltInLanguage } from '../main/language-testing.js'
+import { activeLanguage, setLanguage } from '../shared/i18n.js'
+import { wallClock } from '../shared/wall-clock.js'
 import { forwardConsole, runDaemonHost, type HostDaemon } from './host.js'
 import type { HostToMain } from './protocol.js'
 
@@ -8,7 +11,12 @@ import type { HostToMain } from './protocol.js'
 const TOKEN = 'invented-token-0000'
 const ALPHA = '6f1c2a3e-0000-4000-8000-0000000000a1'
 const BETA = '6f1c2a3e-0000-4000-8000-0000000000a2'
-const START = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [ALPHA] }
+/** Invented languages with the one message the tests read. */
+const ENGLISH = { code: 'en', name: 'English', messages: { 'statusLine.sevenDay': 'wk {percent}%' } }
+const HUNGARIAN = { code: 'hu', name: 'Magyar', messages: { 'statusLine.sevenDay': 'hét {percent}%' } }
+const START = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [ALPHA], language: ENGLISH }
+/** The language the test file started with (`i18n-test-setup.ts`); the host's `setLanguage` changes this process's. */
+const TEST_LANGUAGE = activeLanguage()
 
 /** A held, readable command request of the session, as the broker hands it to the decider. */
 function request(id: string, sessionId: string): PendingDecisionView {
@@ -89,6 +97,7 @@ function harness(opts: { startFails?: string; startGate?: Promise<void> } = {}) 
 
 afterEach(() => {
   vi.restoreAllMocks()
+  setLanguage(TEST_LANGUAGE)
 })
 
 describe('runDaemonHost: the start', () => {
@@ -199,6 +208,43 @@ describe('runDaemonHost: forwarding', () => {
     h.send({ kind: 'decide', id: 2, requestId: 'r1', decision: { type: 'deny' } })
     expect(h.daemon.decide).toHaveBeenCalledWith('r1', { type: 'deny' })
     expect(h.posted.at(-1)).toEqual({ kind: 'decided', id: 2, result: { ok: true } })
+  })
+})
+
+describe('runDaemonHost: the statusLine line', () => {
+  /** A report with a live weekly window at 1.5 %. */
+  const report = { model: 'Opus 5.5', usage: { sevenDay: { usedPercentage: 1.5, resetsAt: 2_000 }, reportedAt: 0 }, now: 1_000 }
+
+  it('builds the line in the language of the start, then in every language main sends', async () => {
+    const h = harness()
+    h.send(START)
+    await settle()
+    const text = h.options().statusLineText!
+    expect(text(report)).toBe('Opus 5.5 · wk 1%')
+    h.send({ kind: 'language', language: HUNGARIAN })
+    expect(text(report)).toBe('Opus 5.5 · hét 1%')
+  })
+
+  it('builds the line with the built-in languages', async () => {
+    const both = {
+      model: 'Opus 5.5',
+      usage: {
+        fiveHour: { usedPercentage: 7, resetsAt: Date.parse('2026-12-01T23:40:00.000Z') },
+        sevenDay: { usedPercentage: 1, resetsAt: Date.parse('2026-12-03T06:00:00.000Z') },
+        reportedAt: 0,
+      },
+      now: Date.parse('2026-12-01T19:00:00.000Z'),
+    }
+    // The 5-hour reset on the machine's own wall clock, as the host shows it (`shared/wall-clock.ts`).
+    const time = wallClock(both.usage.fiveHour.resetsAt).time
+    const h = harness()
+    h.send({ ...START, language: activeLanguage() })
+    await settle()
+    const text = h.options().statusLineText!
+    expect(text(both)).toBe(`Opus 5.5 · 5ó 7% (${time}) · hét 1%`)
+    useBuiltInLanguage('en')
+    h.send({ kind: 'language', language: activeLanguage() })
+    expect(text(both)).toBe(`Opus 5.5 · 5h 7% (${time}) · wk 1%`)
   })
 })
 

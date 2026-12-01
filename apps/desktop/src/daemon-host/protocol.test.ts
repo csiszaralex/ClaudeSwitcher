@@ -4,10 +4,12 @@ import { CLOSE_REASON_ORDER, describeMessage, readDecideResult, readHostToMain, 
 // Invented values only: a token of the daemon's format is not needed, any string is carried.
 const TOKEN = 'invented-token-0000'
 const SESSION = '6f1c2a3e-0000-4000-8000-0000000000a1'
+/** An invented language with one message. */
+const LANGUAGE = { code: 'en', name: 'English', messages: { 'statusLine.sevenDay': 'wk {percent}%' } }
 
 describe('readMainToHost', () => {
   it('reads every valid message', () => {
-    const start = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [SESSION] }
+    const start = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [SESSION], language: LANGUAGE }
     expect(readMainToHost(start)).toEqual(start)
     expect(readMainToHost({ kind: 'refresh', id: 1 })).toEqual({ kind: 'refresh', id: 1 })
     expect(readMainToHost({ kind: 'decide', id: 2, requestId: 'r1', decision: { type: 'allow' } })).toEqual({
@@ -17,6 +19,7 @@ describe('readMainToHost', () => {
       decision: { type: 'allow' },
     })
     expect(readMainToHost({ kind: 'auto-accept', sessions: [] })).toEqual({ kind: 'auto-accept', sessions: [] })
+    expect(readMainToHost({ kind: 'language', language: LANGUAGE })).toEqual({ kind: 'language', language: LANGUAGE })
     expect(readMainToHost({ kind: 'stop' })).toEqual({ kind: 'stop' })
   })
 
@@ -28,7 +31,7 @@ describe('readMainToHost', () => {
   })
 
   it('refuses malformed messages', () => {
-    const valid = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [] }
+    const valid = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [], language: LANGUAGE }
     for (const raw of [
       undefined,
       null,
@@ -50,6 +53,10 @@ describe('readMainToHost', () => {
       { kind: 'decide', id: 2, requestId: 7, decision: { type: 'allow' } },
       { kind: 'decide', requestId: 'r1', decision: { type: 'allow' } },
       { kind: 'auto-accept', sessions: [null] },
+      { ...valid, language: undefined },
+      { ...valid, language: { ...LANGUAGE, messages: { key: 5 } } },
+      { kind: 'language' },
+      { kind: 'language', language: { code: 'en', messages: {} } },
     ]) {
       expect(readMainToHost(raw)).toBeUndefined()
     }

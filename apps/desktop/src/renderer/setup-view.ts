@@ -1,7 +1,7 @@
 import { isRecord } from '@claudeswitcher/core/browser'
 import { t, type LanguageChoice } from '../shared/i18n.js'
 import type { HotkeyRegistration, HotkeyStatus } from '../shared/hotkey-status.js'
-import { isIntegrationKind, type IntegrationKind } from '../shared/integration.js'
+import { isIntegrationKind, isStatusLineKind, type IntegrationKind, type StatusLineKind } from '../shared/integration.js'
 import {
   SETTINGS,
   isSettingKey,
@@ -55,11 +55,12 @@ export function readSetupState(raw: unknown): SetupState | undefined {
   const ask = readKeys(raw['ask'])
   const hotkey = readHotkeyRegistration(raw['hotkey'])
   const languages = readLanguageChoices(raw['languages'])
-  const { installed, integration, integrationAdvice, showAll } = raw
+  const { installed, integration, integrationAdvice, showAll, statusLine } = raw
   if (values === undefined || ask === undefined || hotkey === undefined || languages === undefined) return undefined
   if (typeof installed !== 'boolean' || typeof showAll !== 'boolean' || !isIntegrationKind(integration)) {
     return undefined
   }
+  if (!isStatusLineKind(statusLine)) return undefined
   if (integrationAdvice !== undefined && typeof integrationAdvice !== 'string') return undefined
   return {
     values,
@@ -68,6 +69,7 @@ export function readSetupState(raw: unknown): SetupState | undefined {
     hotkey,
     integration,
     ...(integrationAdvice === undefined ? {} : { integrationAdvice }),
+    statusLine,
     showAll,
     languages,
   }
@@ -143,6 +145,34 @@ export function integrationActions(kind: IntegrationKind): IntegrationAction[] {
     case 'stale':
     case 'unknown':
       return ['install', 'uninstall']
+  }
+}
+
+/** The statusLine checkbox: ticked, usable, and the note beside it when it cannot be used. */
+export interface StatusLineView {
+  checked: boolean
+  disabled: boolean
+  /** Why it cannot be used; absent while it can. */
+  note?: string | undefined
+}
+
+/**
+ * The statusLine checkbox for a state. A foreign status line or an unreadable settings.json keeps it
+ * off and unusable, with the reason. Turning it on also needs the integration (current or stale):
+ * the command reports with its token. Turning it off is always possible.
+ */
+export function statusLineView(statusLine: StatusLineKind, integration: IntegrationKind): StatusLineView {
+  switch (statusLine) {
+    case 'on':
+      return { checked: true, disabled: false }
+    case 'foreign':
+      return { checked: false, disabled: true, note: t('statusLine.foreign') }
+    case 'unknown':
+      return { checked: false, disabled: true, note: t('setup.integration.unknown') }
+    case 'off':
+      return integration === 'current' || integration === 'stale'
+        ? { checked: false, disabled: false }
+        : { checked: false, disabled: true, note: t('statusLine.needsIntegration') }
   }
 }
 

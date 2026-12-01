@@ -9,6 +9,11 @@ export const SETUP_CHANNELS = {
   save: 'setup:save',
   install: 'setup:install',
   uninstall: 'setup:uninstall',
+  /**
+   * Turns our statusLine on (`true`) or off (anything else) in Claude Code's settings.json; answers
+   * an `InstallReply`.
+   */
+  statusLine: 'setup:status-line',
   capture: 'setup:capture',
   /** Pushed when a setting changed elsewhere, for example in the tray. */
   changed: 'setup:changed',
@@ -25,7 +30,7 @@ export const SETUP_CHANNELS = {
   openLanguages: 'setup:open-languages',
 } as const
 
-/** The reply to `install` and `uninstall`. */
+/** The reply to `install`, `uninstall` and `statusLine`. */
 export interface InstallReply {
   ok: boolean
   message: string

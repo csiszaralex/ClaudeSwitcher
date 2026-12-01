@@ -10,6 +10,7 @@ import {
   readInstallReply,
   readSaveReply,
   readSetupState,
+  statusLineView,
   visibleSettings,
 } from './setup-view.js'
 import type { SetupState } from '../shared/setup-state.js'
@@ -23,6 +24,7 @@ function state(overrides: Partial<SetupState> = {}): SetupState {
     installed: true,
     hotkey: { requested: 'Shift+Alt+Space', status: 'registered' },
     integration: 'current',
+    statusLine: 'off',
     showAll: false,
     languages: [{ code: 'hu', name: 'Magyar' }],
     ...overrides,
@@ -88,6 +90,8 @@ describe('readSetupState', () => {
     expect(readSetupState({ ...state(), values: { ...VALUES, extra: true } })).toBeUndefined()
     expect(readSetupState({ ...state(), ask: ['hotkey', 'theme'] })).toBeUndefined()
     expect(readSetupState({ ...state(), integration: 'broken' })).toBeUndefined()
+    expect(readSetupState({ ...state(), statusLine: 'maybe' })).toBeUndefined()
+    expect(readSetupState({ ...state(), statusLine: undefined })).toBeUndefined()
   })
 
   it('keeps the advice of a stale integration and rejects one that is not a string', () => {
@@ -172,5 +176,37 @@ describe('readCaptured', () => {
     expect(readCaptured({ cancelled: true })).toBeUndefined()
     expect(readCaptured({ accelerator: '' })).toBeUndefined()
     expect(readCaptured(null)).toBeUndefined()
+  })
+})
+
+describe('statusLineView', () => {
+  it('ticks the box while ours is installed, and always lets it be turned off', () => {
+    for (const integration of INTEGRATION_KINDS) {
+      expect(statusLineView('on', integration)).toEqual({ checked: true, disabled: false })
+    }
+  })
+
+  it('lets it be turned on only beside an installed integration, whose token the command uses', () => {
+    expect(statusLineView('off', 'current')).toEqual({ checked: false, disabled: false })
+    expect(statusLineView('off', 'stale')).toEqual({ checked: false, disabled: false })
+    expect(statusLineView('off', 'not-installed')).toEqual({
+      checked: false,
+      disabled: true,
+      note: 'Előbb telepítsd az integrációt: a parancs az ő tokenjével jelent.',
+    })
+    expect(statusLineView('off', 'unknown').disabled).toBe(true)
+  })
+
+  it('says why a foreign status line or an unreadable settings.json keeps it off', () => {
+    expect(statusLineView('foreign', 'current')).toEqual({
+      checked: false,
+      disabled: true,
+      note: 'A settings.json fájlban már van egy másik statusLine, ezt az app nem írja felül. Ha itt szeretnéd látni a keretet, előbb töröld kézzel.',
+    })
+    expect(statusLineView('unknown', 'current')).toEqual({
+      checked: false,
+      disabled: true,
+      note: 'Ismeretlen, a settings.json nem olvasható',
+    })
   })
 })

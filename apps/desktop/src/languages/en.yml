@@ -48,6 +48,18 @@ messages:
   integration.uninstallFailedTitle: "The removal failed"
   integration.uninstallFailed: "The removal failed: {error}"
 
+  # The statusLine of terminal sessions: the setup window's checkbox, its notes and its results.
+  statusLine.label: "Show the plan limits from terminal sessions"
+  statusLine.hint: "Only sessions running in a terminal report the limits: the VS Code extension does not run the statusLine. The terminal's bottom line then shows the app's line instead of Claude Code's own key hints."
+  statusLine.needsIntegration: "Install the integration first: the command reports with its token."
+  statusLine.foreign: "settings.json already has another statusLine, which the app never replaces. To see the limits here, remove it by hand first."
+  statusLine.installed: "The limits display is on. Terminal sessions started from now on show it."
+  statusLine.removed: "The limits display is off."
+  statusLine.failed: "Changing the statusLine failed: {error}"
+  # The line the statusLine command prints in the terminal, after the model's name.
+  statusLine.fiveHour: "5h {percent}% ({time})"
+  statusLine.sevenDay: "wk {percent}%"
+
   # The setup window.
   setup.windowTitle: "ClaudeSwitcher settings"
   setup.crashed: "The settings window ran into an error: {error}"
@@ -242,6 +254,16 @@ messages:
   limit.status.sevenDay: "weekly limit until {when}"
   limit.status.other: "usage limit until {when}"
   limit.statusTitle: "A session reached the usage limit"
+
+  # The plan usage in the status bar, from the statusLine of terminal sessions.
+  usage.fiveHour: "5 hours: {percent}%, resets at {time}"
+  usage.sevenDay: "week: {percent}%"
+  usage.stale: "{usage} (stale)"
+  usage.title: "The plan's usage from a terminal session's statusLine, last report: {time}."
+  usage.titleWeek: "The weekly window resets at {when}."
+  usage.titleStale:
+    one: "Stale: no report for {count} minute, or no terminal session runs."
+    other: "Stale: no report for {count} minutes, or no terminal session runs."
 
   # The excluded sessions and the time bar of a timed exclusion.
   excluded.group:

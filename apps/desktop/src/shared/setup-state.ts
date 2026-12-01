@@ -1,6 +1,6 @@
 import type { HotkeyRegistration } from './hotkey-status.js'
 import type { LanguageChoice } from './i18n.js'
-import type { IntegrationKind } from './integration.js'
+import type { IntegrationKind, StatusLineKind } from './integration.js'
 import type { SettingKey, SettingValues } from './settings.js'
 
 /**
@@ -22,6 +22,8 @@ export interface SetupState {
    * text the tray's notice shows too. Absent otherwise.
    */
   integrationAdvice?: string | undefined
+  /** Where our statusLine stands in settings.json (`main/claude-integration.ts` `statusLineKind`), for its checkbox. */
+  statusLine: StatusLineKind
   /** True when the tray opened the window (its settings item), false for the first-run open. */
   showAll: boolean
   /** The languages the language select offers after "system" (`main/languages.ts` `choices`). */

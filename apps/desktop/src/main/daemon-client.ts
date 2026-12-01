@@ -10,6 +10,7 @@ import {
 } from '../daemon-host/protocol.js'
 import type { DaemonConnection } from '../shared/daemon-connection.js'
 import { hostRefusal, type HostDecideResult } from '../shared/decision-refusal.js'
+import type { Language } from '../shared/i18n.js'
 import type { DiagEvent } from './diagnostics.js'
 import type { StateSource } from './state-relay.js'
 
@@ -47,6 +48,8 @@ export interface DaemonClientOptions {
   fork: () => HostProcess
   /** What every start of the host gets: the same on a restart, so the installed hooks stay valid. */
   start: { claudeDir: string; port: number; token: string }
+  /** The GUI language the first start gets; `setLanguage` changes it for the running host and every restart. */
+  language: Language
   /** True once the app quits: a lost host is then not restarted. */
   isQuitting: () => boolean
   /** One run of a daemon job (`DaemonOptions.onTimed`), for the `[perf]` line. */
@@ -94,6 +97,8 @@ export interface DaemonClient extends StateSource {
   readonly decide: (id: string, decision: UserDecision) => Promise<HostDecideResult>
   /** The sessions in the auto-accept mode now; sent to the host when the set changed, and with every (re)start. */
   readonly setAutoAccept: (sessionIds: readonly string[]) => void
+  /** The GUI language now, for the statusLine's line; sent to the running host, and with every (re)start. */
+  readonly setLanguage: (language: Language) => void
   /** Stops the daemon (its held requests get their empty 200s) and resolves once the host stopped or ended. No restart from then on. */
   readonly stop: () => Promise<void>
   /** Ends the host at once: the quit's last resort after a stop that did not finish in time (`quit-sequence.ts`). */
@@ -129,6 +134,7 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
   const pendingDecides = new Map<number, { resolve: (result: HostDecideResult) => void; timer: ReturnType<typeof setTimeout> }>()
   const pendingRefreshes = new Map<number, () => void>()
   let autoAccept: string[] = []
+  let language = options.language
   /** The set the current host has, as a key; `undefined` while there is no host. */
   let sentAutoAccept: string | undefined
   /** The times of the restarts within the window. */
@@ -266,7 +272,7 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
         }
         lost(code)
       })
-      host.post({ kind: 'start', ...options.start, autoAccept: [...autoAccept] })
+      host.post({ kind: 'start', ...options.start, autoAccept: [...autoAccept], language })
     })
   }
 
@@ -400,6 +406,10 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
       if (child === undefined || key === sentAutoAccept) return
       sentAutoAccept = key
       child.post({ kind: 'auto-accept', sessions: [...autoAccept] })
+    },
+    setLanguage: (next) => {
+      language = next
+      child?.post({ kind: 'language', language })
     },
     stop: () => {
       if (restartTimer !== undefined) clearTimeout(restartTimer)

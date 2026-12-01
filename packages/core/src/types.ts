@@ -55,6 +55,28 @@ export interface UsageLimit {
   resetsAt?: number | undefined
 }
 
+/** One window of the plan usage a statusLine report gives (`plan-usage.ts` `planUsageOf`). */
+export interface PlanUsageWindow {
+  /** How much of the window is used, in percent, as reported (`used_percentage`); never negative. */
+  usedPercentage: number
+  /** When the window resets (epoch ms; the report gives Unix seconds, `resets_at`). */
+  resetsAt: number
+}
+
+/**
+ * The account's plan usage from the latest statusLine report of a terminal session that carried
+ * one (`plan-usage.ts` `planUsageOf`). Each window is absent when that report did not give it in a
+ * usable form; at least one is present.
+ */
+export interface PlanUsage {
+  /** The 5-hour window (`rate_limits.five_hour`). */
+  fiveHour?: PlanUsageWindow | undefined
+  /** The weekly window (`rate_limits.seven_day`). */
+  sevenDay?: PlanUsageWindow | undefined
+  /** When the daemon received the report (epoch ms). */
+  reportedAt: number
+}
+
 export interface SessionActivity {
   lastAssistantText?: string | undefined
   runningTool?: string | undefined

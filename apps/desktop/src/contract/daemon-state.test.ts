@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   DAEMON_HOST,
+  STATUS_LINE_PATH,
   hookPath,
   ideDir,
   projectsDir,
@@ -11,6 +12,8 @@ import {
   type AskQuestion,
   type HookRoute,
   type PermissionRule,
+  type PlanUsage,
+  type PlanUsageWindow,
   type PromptSender,
   type SessionActivity,
   type SessionView,
@@ -74,6 +77,9 @@ const ACTIVITY_FIELDS = {
 } satisfies FieldList<SessionActivity>
 
 const USAGE_LIMIT_FIELDS = { kind: true, resetsAt: true } satisfies FieldList<UsageLimit>
+const STATE_FIELDS = { sessions: true, decisions: true, usage: true } satisfies FieldList<DaemonState>
+const PLAN_USAGE_FIELDS = { fiveHour: true, sevenDay: true, reportedAt: true } satisfies FieldList<PlanUsage>
+const USAGE_WINDOW_FIELDS = { usedPercentage: true, resetsAt: true } satisfies FieldList<PlanUsageWindow>
 const SENDER_FIELDS = { pipe: true, name: true } satisfies FieldList<PromptSender>
 
 const SUBAGENT_FIELDS = {
@@ -264,6 +270,20 @@ describe('the daemon state message and the renderer sanitizer', () => {
     await vi.waitFor(() => {
       expect(daemon.state().decisions).toHaveLength(5)
     })
+    // A statusLine report with both windows (invented values in the measured shape).
+    const statusLine = await fetch(`http://${DAEMON_HOST}:${String(daemon.port)}${STATUS_LINE_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${daemon.token}` },
+      body: JSON.stringify({
+        session_id: BARE,
+        model: { id: 'claude-opus-5-5', display_name: 'Opus 5.5' },
+        rate_limits: {
+          five_hour: { used_percentage: 7, resets_at: 1_893_456_000 },
+          seven_day: { used_percentage: 1, resets_at: 1_894_060_800 },
+        },
+      }),
+    })
+    expect(statusLine.status).toBe(200)
     await daemon.refresh()
 
     // The last pushed state is the daemon's current state.
@@ -282,6 +302,9 @@ describe('the daemon state message and the renderer sanitizer', () => {
     expect(sanitizeState(structuredClone(daemon.state()))).toEqual(daemon.state())
 
     // And the message carries every field, so the line above checked each of them.
+    expect(carried(wire).sort()).toEqual(sorted(STATE_FIELDS))
+    expect(carried(wire.usage!).sort()).toEqual(sorted(PLAN_USAGE_FIELDS))
+    expect(keysOf([wire.usage!.fiveHour!, wire.usage!.sevenDay!])).toEqual(sorted(USAGE_WINDOW_FIELDS))
     const activities = sessions.map((session) => session.activity)
     expect(keysOf(sessions)).toEqual(sorted(SESSION_FIELDS))
     expect(keysOf(activities)).toEqual(sorted(ACTIVITY_FIELDS))

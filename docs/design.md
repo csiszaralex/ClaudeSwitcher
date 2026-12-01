@@ -40,7 +40,7 @@ exactly the relevant set.
    too.
 4. See the state of the session (5 hour) and weekly limits, and when they reset. **❌ not
    achievable in the VS Code extension** (§3.5); the user let it go, and the feature was removed on
-   2026-10-27.
+   2026-10-27. **Partly back (issue #30):** terminal sessions report it, on request (§3.5).
 
 ### Non-goals
 
@@ -479,19 +479,18 @@ HTTP hook configuration (unchanged):
 The default timeout is 600 s. Since the native prompt stays after the timeout too, the timeout
 limits only how long the app can decide, not how long the user can.
 
-### 3.5 Limits (documented, retired)
+### 3.5 Limits: the statusLine of terminal sessions
 
-> **Decision (2026-10-27): the rate limit feature was removed** (`ca9f528`). The reason: the VS Code
-> extension does not run the statusLine (below, measured), yet the install wrote a statusLine into
-> the global `~/.claude/settings.json`, which moreover pointed at the repo's build output with an
-> absolute path. It wrote into the user's global configuration for a feature that does not work on
-> the main platform. Removed: `packages/statusline`, the daemon's `/statusline` route and the
-> renderer's limit display. Install and uninstall recognise and remove the old statusLine marked
-> with `--claudeswitcher` and `env.CLAUDESWITCHER_PORT` (`claude-integration.ts`
-> `withoutOurStatusLine`), and leave a foreign statusLine alone. The measurement below is the basis
-> of the decision, so it stays.
+> **History.** The first limit display (the monitor milestone) installed a statusLine into the
+> global `~/.claude/settings.json` that ran a Node script of the repo by an absolute path. The VS
+> Code extension does not run the statusLine (measured, below), so on the main platform it never
+> got data, and it was removed on 2026-10-27 (`ca9f528`). Issue #30 brought it back for terminal
+> sessions, which do run it, as an opt-in: a checkbox of the setup window, a curl command instead
+> of a script, and a stale state for when no terminal session reports. Install and uninstall still
+> recognise and remove the old statusLine marked with `--claudeswitcher` and
+> `env.CLAUDESWITCHER_PORT` (`claude-integration.ts`).
 
-The only source is the statusLine script's stdin JSON:
+The only source of the plan's usage is the statusLine command's stdin JSON. As documented:
 
 ```json
 "rate_limits": {
@@ -504,16 +503,85 @@ Only for Claude.ai Pro/Max subscribers, and only after the session's first API r
 account-level data, so a single running session is enough as a source. Each window disappears as
 soon as its `resets_at` has passed.
 
-**The cost:** a statusLine has to be configured (there is none now). With a custom statusLine
-Claude Code hides the footer's key hints (`esc to interrupt`, `? for shortcuts`), so the
-statusLine has to show something useful too, not just post silently.
+**The cost:** with a custom statusLine Claude Code hides the footer's key hints (`esc to interrupt`,
+`? for shortcuts`), so the statusLine has to show something useful too, not just post silently.
 
 **Measured (monitor milestone acceptance test): the VS Code extension does not run the statusLine
 command.** A `claude-vscode` session received the installed `env` variables, yet not a single
 report arrived; the script, called directly, reached the daemon without an error. There is no
-other local source (`~/.claude` and the transcripts of six projects were searched). So the limit
-display could have received data only from terminal sessions. **Goal 4 cannot be met on this
-platform.**
+other local source (`~/.claude` and the transcripts of six projects were searched). So the plan
+usage can come only from terminal sessions.
+
+#### The plan usage from the statusLine (measured 2026-12-01, Claude Code 2.1.332)
+
+A probe script as the statusLine of a test project's `settings.local.json`, in a terminal session
+on Windows 11, logged one JSON line per call (the raw log and the script:
+`.superpowers/sdd/2026-12-01-usage-limits/`, not in the repo):
+
+- **The shell.** Claude Code runs the command through Git Bash: the parent process was
+  `"C:\Program Files\Git\bin\..\usr\bin\bash.exe" -c "<command>"` (`SHELL` was Git's `bash.exe`,
+  `MSYSTEM=MINGW64`).
+- **curl.** `curl.exe` is on that shell's PATH: Git's `mingw64\bin\curl.exe` and Windows'
+  `System32\curl.exe`.
+- **The stdin keys:** `session_id`, `transcript_path`, `cwd`, `scratchpad_dir`, `prompt_id`,
+  `effort`, `session_name`, `model`, `workspace`, `version`, `output_style`, `cost`,
+  `context_window`, `exceeds_200k_tokens`, `prompt_cache`, `fast_mode`, `thinking`, `rate_limits`.
+  `session_name` came only in the later calls. `model.display_name` was `"Opus 5.5"`. The input
+  was 953 to 1609 bytes.
+- **`rate_limits`** was missing in the first calls (before the first API reply), then
+  `{ "five_hour": { "used_percentage": 7, "resets_at": 1796168400 }, "seven_day": { "used_percentage": 1, "resets_at": 1796277600 } }`:
+  `resets_at` in Unix seconds, the weekly one at the owner's weekly reset (Thursday 07:00).
+- **How often, how long.** The command started 6 times in about 50 s of use (the probe writes a
+  first record at once and a second one when it ends). 4 calls ended, after 3.3 to 4.4 s (the probe
+  asks PowerShell for its parent, which is slow), and Claude Code showed the line of such a call
+  (the owner's observation). 2 calls left no second record; whether Claude Code ends a call when a
+  newer one starts was not measured.
+
+**The command, tested** (2026-12-01, Git Bash's `bash.exe -c` as Claude Code starts it, its `curl`
+8.21.0 from `mingw64in`, an invented input on stdin, against a local fake server on another port,
+not the daemon): with the right token it printed the server's line in 0.13 to 0.22 s; with a wrong
+token (401) it printed `Opus 5.5` in 0.18 to 0.22 s; against a server that answers after 3 s it
+printed `Opus 5.5` after 2.2 s (`-m 2`); with nothing listening it printed `Opus 5.5` after 2.2 s
+until the command got `--connect-timeout 0.5` (a refused loopback connection takes about 2 s on
+Windows), after it 0.7 s. It exited 0 every time.
+
+Not measured: `spend_limit` (it never appeared), a window at or above 100 % (what
+`used_percentage` says at the limit, and whether the window then stays in the input), whether the
+`env` of `settings.json` reaches the statusLine command (the hooks get it; the live test of #30
+shows it), how often the command runs while a session sits idle, and a machine where Claude Code
+does not find Git Bash.
+
+**How the app uses it.**
+
+- **The install** (`apps/desktop/src/main/claude-integration.ts`): only on request, through the setup
+  window's checkbox, and only beside the installed integration, whose `env.CLAUDESWITCHER_TOKEN` the
+  command uses. It writes `statusLine` as `{ "type": "command", "command": … }` and never replaces a
+  foreign one (the checkbox then says why). Ours is recognised by the bash comment at its end
+  (`# claudeswitcher-statusline`); a hook reinstall rewrites ours as the current command but never
+  adds one, and the integration's uninstall removes it.
+- **The command** (`statusLineCommand`), Git Bash syntax: it reads stdin, posts it with
+  `curl -sf --connect-timeout 0.5 -m 2` to `http://127.0.0.1:47821/statusline` with
+  `Authorization: Bearer $CLAUDESWITCHER_TOKEN`, and prints the reply. When curl fails (no
+  connection within 0.5 s, no answer within 2 s, or an HTTP error such as a wrong token), it prints
+  `model.display_name`, cut out of stdin with `sed`, and it exits 0 either way.
+- **The endpoint** (`STATUS_LINE_PATH` in core `hook-contract.ts`; daemon `hook-server.ts`): checked
+  with the hooks' token, not counted as a hook for the diagnostics' last hook time, the body
+  limited to 64 KB (`STATUS_LINE_MAX_BYTES`, a 413 above it). Core `plan-usage.ts` `planUsageOf`
+  reads `rate_limits` with guards: both windows optional, `used_percentage` a finite number not
+  below 0 (above 100 kept as reported), `resets_at` a positive number of seconds a `Date` can
+  hold; `spend_limit` is ignored. The daemon keeps the latest usable report with its arrival time as
+  `DaemonState.usage` (a report without `rate_limits` keeps the last one) and answers a plain-text
+  line, on one line without control characters. The desktop's daemon host builds it in the GUI
+  language (`shared/plan-usage.ts` `statusLineText`), for example `Opus 5.5 · 5ó 7% (0:40) · hét 1%`;
+  the host gets the language from main with its `start` and on every change.
+- **The status bar** (`renderer/plan-usage.ts` `planUsageNote`): `5 óra: 7%, 0:40-kor nullázódik ·
+  hét: 1%`; a window whose reset passed is left out, and nothing shows before the first report.
+- **Stale** (`planUsageStale`): when no report came for `PLAN_USAGE_STALE_MS` (10 minutes), or no
+  session with the `cli` entrypoint runs. The value stays, grey, with `(régi adat)`.
+- **The red border** (`atUsageLimit`): while a live window is at 100 % or more, or a session stopped
+  at its usage limit (the transcript's record, "The usage limit record" in §3.3) whose `resetsAt` is
+  ahead. Both rules run on the overlay's one-second clock, so the border goes at the reset time
+  without new data.
 
 ### 3.6 Writing permission rules (documented)
 
@@ -693,7 +761,7 @@ Three inputs feed one state machine:
    `PostToolUseFailure` / `PreToolUse` / `SubagentStop` (detecting a native decision),
    `Notification` (signals), `Stop` / `StopFailure` / `SessionEnd` (lifecycle). The full list:
    `hook-contract.ts` `HOOK_CONTRACT`.
-4. ~~**Limits**: the statusLine `rate_limits`~~: retired (§3.5).
+4. **Limits**: the statusLine `rate_limits` of terminal sessions, on request (§3.5).
 
 ### The lifecycle of a decision (approve milestone, after the spike)
 
@@ -830,8 +898,8 @@ window focus. Renderer: the list, a status per session, and for the waiting ones
 input. Since the approve milestone a waiting row can be expanded: the buttons of the §5 table, an
 option picker for the questions, the full text and a feedback field for the plan, an editable
 preview for the rule. The keyboard control stays (arrows, Enter, Esc), and the overlay does not
-close automatically after a decision if something else is waiting too. ~~Limit bars~~: retired
-(§3.5).
+close automatically after a decision if something else is waiting too. The plan usage of terminal
+sessions shows in the status bar, and a red border marks a reached limit (§3.5).
 
 **Hardening** (from the repository review): the overlay and the settings window cannot navigate
 (`will-navigate` blocked), cannot open a new window (`setWindowOpenHandler` → `deny`), and reject
@@ -1424,7 +1492,7 @@ Electron 45, see §4 and `apps/desktop/package.json`.)
 | The `sessions/` and `ide/` formats are undocumented and can break on a version change | the list breaks | §8 layering: approving does not depend on it; schema validation, graceful degradation |
 | The hooks go into the global `~/.claude/settings.json` → they affect every session | a wider blast radius than the app | the native prompt lives while the hook is held (§3.4); a stopped or crashing daemon, as measured, neither blocks nor denies (§8) |
 | ~~The interception takes the prompt away from Remote Control~~ | — | measured: it does not (§3.7) |
-| ~~Introducing a statusLine hides the footer hints~~ | — | the statusLine is retired (§3.5) |
+| A statusLine hides the footer's key hints | the terminal loses `esc to interrupt`, `? for shortcuts` | only on request (the setup window's checkbox), and the line it prints is useful by itself: the model and the limits (§3.5) |
 | A too broad rule is added at project or machine level | a lasting, unintended permission | the rule appears editable, and the machine level asks for a separate confirmation |
 | The app "allows" a question without an answer | the session goes on with a wrong assumption | the `DecisionModel` gives `allow` for a question only with a chosen option |
 | Undocumented behaviour changes with a Claude Code update | a feature breaks silently | the raw hook log (`CLAUDESWITCHER_HOOK_LOG`) shows it quickly; the contract tests rest on the measured payloads |

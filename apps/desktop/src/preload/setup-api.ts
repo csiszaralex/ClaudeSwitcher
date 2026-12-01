@@ -14,6 +14,8 @@ export interface SetupApi {
   installIntegration: () => Promise<unknown>
   /** Removes the Claude Code integration; the same answer as `installIntegration`. */
   uninstallIntegration: () => Promise<unknown>
+  /** Turns our statusLine on or off in Claude Code's settings.json; the same answer as `installIntegration`. */
+  setStatusLine: (on: boolean) => Promise<unknown>
   /**
    * Starts (`true`) or stops a hotkey capture. While it runs, the main process suspends the app's
    * own hotkey and reads the keys itself; the Alt+Space family, which Windows would give to the system

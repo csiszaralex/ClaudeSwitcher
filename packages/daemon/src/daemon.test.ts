@@ -5,7 +5,15 @@ import { fakeProbe, hookPayload, tempDir, writeSessionRecord } from '@claudeswit
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ACK_TIMEOUT_MS } from './ack-watch.js'
 import { systemClock } from './decision-broker.js'
-import { isToken, startDaemon, type Daemon, type DaemonState, type DaemonUpdate, type DiagnosticEvent } from './daemon.js'
+import {
+  isToken,
+  startDaemon,
+  type Daemon,
+  type DaemonState,
+  type DaemonUpdate,
+  type DiagnosticEvent,
+  type StatusLineReport,
+} from './daemon.js'
 import { waitFor } from './test-helpers.js'
 
 const aliveProbe = fakeProbe()
@@ -635,5 +643,79 @@ describe('startDaemon: diagnostics', () => {
     await postHook(daemon, '/hooks/lifecycle/stop', { session_id: 'sid-100', cwd: 'c' })
     for (const run of ackTimers.splice(0)) run()
     expect(events.filter(({ kind }) => kind === 'unacknowledged')).toHaveLength(1)
+  })
+})
+
+describe('startDaemon: the statusLine report', () => {
+  /** Invented reset times in Unix seconds, as the input gives them. */
+  const FIVE_HOUR_RESET_S = 1_893_456_000
+  const WEEK_RESET_S = 1_894_060_800
+
+  function report(rateLimits?: unknown): Record<string, unknown> {
+    return {
+      session_id: '9a4e1c27-5b3f-4d80-a6e2-7f1b0c3d8e95',
+      model: { id: 'claude-opus-5-5', display_name: 'Opus 5.5' },
+      ...(rateLimits === undefined ? {} : { rate_limits: rateLimits }),
+    }
+  }
+
+  it('keeps the latest usage with its arrival time in the state, and sends the state', async () => {
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
+    const daemon = running
+    expect(daemon.state().usage).toBeUndefined()
+    const updates: DaemonUpdate[] = []
+    daemon.subscribe((update) => updates.push(update))
+
+    const before = Date.now()
+    const res = await postHook(daemon, '/statusline', report({ five_hour: { used_percentage: 7, resets_at: FIVE_HOUR_RESET_S } }))
+    expect(res.status).toBe(200)
+    const usage = daemon.state().usage
+    expect(usage?.fiveHour).toEqual({ usedPercentage: 7, resetsAt: FIVE_HOUR_RESET_S * 1000 })
+    expect(usage?.sevenDay).toBeUndefined()
+    expect(usage?.reportedAt).toBeGreaterThanOrEqual(before)
+    const sent = updates.filter((update): update is Extract<DaemonUpdate, { kind: 'state' }> => update.kind === 'state')
+    expect(sent.at(-1)?.state.usage).toEqual(usage)
+  })
+
+  it('keeps the usage through a report without rate_limits, and replaces it with the next one that has them', async () => {
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
+    const daemon = running
+    await postHook(daemon, '/statusline', report({ five_hour: { used_percentage: 7, resets_at: FIVE_HOUR_RESET_S } }))
+    const first = daemon.state().usage
+    await postHook(daemon, '/statusline', report())
+    expect(daemon.state().usage).toEqual(first)
+    await postHook(daemon, '/statusline', report({ five_hour: { used_percentage: 'bad' } }))
+    expect(daemon.state().usage).toEqual(first)
+    await postHook(daemon, '/statusline', report({ seven_day: { used_percentage: 2, resets_at: WEEK_RESET_S } }))
+    expect(daemon.state().usage?.fiveHour).toBeUndefined()
+    expect(daemon.state().usage?.sevenDay).toEqual({ usedPercentage: 2, resetsAt: WEEK_RESET_S * 1000 })
+  })
+
+  it('answers the model alone without statusLineText', async () => {
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
+    const res = await postHook(running, '/statusline', report({ five_hour: { used_percentage: 7, resets_at: FIVE_HOUR_RESET_S } }))
+    expect(await res.text()).toBe('Opus 5.5')
+  })
+
+  it('builds the line with statusLineText from the model, the usage it holds and the time', async () => {
+    const statusLineText = vi.fn((r: StatusLineReport) => `${r.model ?? '?'} ${String(r.usage?.fiveHour?.usedPercentage ?? '-')}`)
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0, statusLineText })
+    const daemon = running
+    await postHook(daemon, '/statusline', report({ five_hour: { used_percentage: 7, resets_at: FIVE_HOUR_RESET_S } }))
+    // A later report without rate_limits still gets the usage the daemon holds.
+    const res = await postHook(daemon, '/statusline', report())
+    expect(await res.text()).toBe('Opus 5.5 7')
+    expect(statusLineText.mock.calls.at(-1)?.[0].now).toBeTypeOf('number')
+  })
+
+  it('refuses a report without the token and keeps no usage from it', async () => {
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
+    const res = await fetch(`http://127.0.0.1:${running.port}/statusline`, {
+      method: 'POST',
+      body: JSON.stringify(report({ five_hour: { used_percentage: 7, resets_at: FIVE_HOUR_RESET_S } })),
+    })
+    expect(res.status).toBe(401)
+    expect(running.state().usage).toBeUndefined()
+    expect(running.lastHookAt()).toBeUndefined()
   })
 })
