@@ -875,7 +875,9 @@ export function App({
           shows (`panel`): its source line names the source and the request's working folder, and
           the panel's error stand-in (`JumpNotice` with `origin`) the source and this folder. Nor
           while the peek shows: its header names the folder, and the selection may have moved to
-          another session meanwhile. It truncates on a narrow window; the right part never does.
+          another session meanwhile. When the width runs short the folder gives way first, then the
+          source and the plan usage share the rest, each cut with an ellipsis; the right part never
+          shrinks (`.status-bar` in styles.css).
         */}
         {selectedRowView !== undefined && panel === undefined && peekRow === undefined && (
           <span className="status-session">
@@ -889,8 +891,8 @@ export function App({
         )}
         {/*
           The plan usage (plan-usage.ts `planUsageNote`), grey with its mark while stale. A flex item
-          of its own between the two parts: on a narrow window it is cut with an ellipsis, the full
-          text in its tooltip.
+          of its own between the two parts: when the width runs short it is cut with an ellipsis, the
+          full text in its tooltip.
         */}
         {usageNote !== undefined && (
           <span className={usageNote.stale ? 'status-usage stale' : 'status-usage'} title={usageNote.title}>
