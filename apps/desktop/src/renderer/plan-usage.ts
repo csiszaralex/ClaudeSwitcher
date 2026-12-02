@@ -39,7 +39,10 @@ export function planUsageStale(usage: PlanUsage, sessions: readonly SessionLike[
 export interface PlanUsageNote {
   /** For example `5 óra: 7%, 0:40-kor nullázódik · hét: 1%`, with `(régi adat)` when stale. */
   text: string
-  /** The tooltip: the source, the last report's time, the weekly reset, and why stale. */
+  /**
+   * The tooltip: the full text on its own line, since the status bar may cut the note with an
+   * ellipsis, then the source, the last report's time, the weekly reset, and why stale.
+   */
   title: string
   /** Drawn grey (`planUsageStale`). */
   stale: boolean
@@ -69,8 +72,9 @@ export function planUsageNote(
   if (parts.length === 0) return undefined
   const stale = planUsageStale(usage, sessions, now)
   if (stale) titles.push(t('usage.titleStale', { count: PLAN_USAGE_STALE_MS / 60_000 }))
-  const text = parts.join(USAGE_SEPARATOR)
-  return { text: stale ? t('usage.stale', { usage: text }) : text, title: titles.join(' '), stale }
+  const joined = parts.join(USAGE_SEPARATOR)
+  const text = stale ? t('usage.stale', { usage: joined }) : joined
+  return { text, title: `${text}\n${titles.join(' ')}`, stale }
 }
 
 /**

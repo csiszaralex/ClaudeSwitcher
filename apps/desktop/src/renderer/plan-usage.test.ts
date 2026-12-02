@@ -47,7 +47,7 @@ describe('planUsageNote', () => {
   it('shows both windows, the 5-hour one with its reset time, in Hungarian', () => {
     expect(planUsageNote(usage(), [TERMINAL], NOW, ZONE)).toEqual({
       text: '5 óra: 7%, 0:40-kor nullázódik · hét: 1%',
-      title: 'A csomag kerete egy terminálos session statusLine-jából, utolsó jelentés: 20:00. A heti keret csütörtök 7:00-kor nullázódik.',
+      title: '5 óra: 7%, 0:40-kor nullázódik · hét: 1%\nA csomag kerete egy terminálos session statusLine-jából, utolsó jelentés: 20:00. A heti keret csütörtök 7:00-kor nullázódik.',
       stale: false,
     })
   })
@@ -56,7 +56,7 @@ describe('planUsageNote', () => {
     useBuiltInLanguage('en')
     expect(planUsageNote(usage(), [TERMINAL], NOW, ZONE)).toEqual({
       text: '5 hours: 7%, resets at 0:40 · week: 1%',
-      title: "The plan's usage from a terminal session's statusLine, last report: 20:00. The weekly window resets at Thursday 7:00.",
+      title: "5 hours: 7%, resets at 0:40 · week: 1%\nThe plan's usage from a terminal session's statusLine, last report: 20:00. The weekly window resets at Thursday 7:00.",
       stale: false,
     })
   })
@@ -65,6 +65,7 @@ describe('planUsageNote', () => {
     const note = planUsageNote(usage(), [VSCODE], NOW, ZONE)
     expect(note?.text).toBe('5 óra: 7%, 0:40-kor nullázódik · hét: 1% (régi adat)')
     expect(note?.stale).toBe(true)
+    expect(note?.title.split('\n')[0]).toBe(note?.text)
     expect(note?.title).toMatch(/Régi adat: 10 perce nem jött jelentés, vagy nem fut terminálos session\.$/)
   })
 
