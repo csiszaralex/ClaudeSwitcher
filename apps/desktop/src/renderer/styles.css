@@ -237,6 +237,19 @@ body {
 .peek-tool { margin: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); font: 12px/1.4 Consolas, "Cascadia Mono", monospace; }
 .peek-note { margin: 2px 0 0; color: var(--text-faint); font-size: 12px; }
 
+/* The key help (?, KeyHelp.tsx) in place of the list: the groups in two columns, each line the keys
+   and what they do; it scrolls with the peek's keys only if it does not fit. */
+.key-help { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.key-help-head { flex: none; padding: 8px 14px; border-bottom: 1px solid var(--raised); font-weight: 600; }
+.key-help-body { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 14px 8px; columns: 2; column-gap: 20px; font-size: 12px; }
+.key-help-group { break-inside: avoid; padding-top: 6px; }
+.key-help-group-title { margin: 0 0 3px; color: var(--accent); font-size: 12px; font-weight: 600; }
+.key-help-lines { margin: 0; }
+.key-help-line { display: grid; grid-template-columns: 7.5em 1fr; gap: 8px; padding: 1px 0; }
+.key-help-line dt { color: var(--text); font: 11px/1.6 Consolas, "Cascadia Mono", monospace; }
+.key-help-line dd { margin: 0; color: var(--text-dim); }
+.key-help-note { margin: 3px 0 0; color: var(--text-faint); }
+
 .status-bar {
   display: flex;
   gap: 16px;
@@ -257,7 +270,7 @@ body {
 .status-session { display: contents; }
 .status-session .source { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .status-folder { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); }
-/* Right: the search's key hint, the usage limit note, the app version with the check time, and the reconnect note, never wrapped nor shrunk; on its own it still sits on the right. */
+/* Right: the key help's hint (or the help's or the peek's own keys), the usage limit note, the app version with the check time, and the reconnect note, never wrapped nor shrunk; on its own it still sits on the right. */
 .status-checks { flex: none; display: flex; gap: 16px; margin-left: auto; white-space: nowrap; }
 .status-limit { color: var(--limit); }
 /* Between the two: the plan usage, cut with an ellipsis; grey while stale. */

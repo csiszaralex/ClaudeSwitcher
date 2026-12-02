@@ -13,6 +13,8 @@ import {
 import { DecisionPanel } from './DecisionPanel.js'
 import { ErrorBoundary } from './ErrorBoundary.js'
 import { JumpButton } from './JumpButton.js'
+import { KeyHelp } from './KeyHelp.js'
+import { isKeyHelpKey } from './key-help.js'
 import { PeekPanel } from './PeekPanel.js'
 import type { QuestionFocus } from './QuestionForm.js'
 import { isActivationTarget, isTypingTarget, readOverlaySettings } from './decision-actions.js'
@@ -47,7 +49,7 @@ import { activeDecision, buildRows, panelRequest, pendingBadge, rowFolder, waits
 import { pendingRowText } from '../shared/row-text.js'
 import { requestSource, type RequestSource, type SessionHost } from '../shared/request-source.js'
 import { moveSelection, nextAfterDecision, resolveSelectedIndex, selectOnShow, trackArrivals, type Pull } from './selection.js'
-import { isSearchChord, isSearchKey, searchKeysLabel } from './session-search.js'
+import { isSearchChord, isSearchKey } from './session-search.js'
 import { hasRemoteControl, outsideAppMessage } from './session-marker.js'
 import { SourceLabel } from './SourceLabel.js'
 import { agentLabel, type AgentLabel } from './agent-label.js'
@@ -155,6 +157,9 @@ export function App({
   // `undefined`. Its history's scroll box, which the keys scroll.
   const [peekId, setPeekId] = useState<string | undefined>()
   const peekHistory = useRef<HTMLDivElement | null>(null)
+  // The key help (?, key-help.ts) in place of the list, and its scroll box, which the keys scroll.
+  const [helpOpen, setHelpOpen] = useState(false)
+  const helpBody = useRef<HTMLDivElement | null>(null)
   // Whether the excluded group at the bottom of the list shows its rows (list-cleanup.ts).
   const [groupOpen, setGroupOpen] = useState(false)
   // The running Shift+A hold on the selected row (auto-accept-hold.ts), else `undefined`; and a
@@ -252,10 +257,12 @@ export function App({
     setSelectedId(id)
   }
 
-  // The overlay hides when it loses the focus (the main process), so a blur forgets the pull too.
+  // The overlay hides when it loses the focus (the main process), so a blur forgets the pull too,
+  // and closes the key help.
   useEffect(() => {
     const forget = (): void => {
       pull.current = undefined
+      setHelpOpen(false)
     }
     window.addEventListener('blur', forget)
     return () => {
@@ -275,11 +282,12 @@ export function App({
         rerenderOnShow(armedAt)
         // The keys act on the list again on every show, not on a question form left focused.
         questionFocus.current?.leave()
-        // The search, the peek, the excluded group and the time bar start closed on every show, and
-        // no hold runs.
+        // The search, the peek, the key help, the excluded group and the time bar start closed on
+        // every show, and no hold runs.
         setHold(undefined)
         setQuery(undefined)
         setPeekId(undefined)
+        setHelpOpen(false)
         setGroupOpen(false)
         setUntilBarId(undefined)
         pull.current = undefined
@@ -360,10 +368,10 @@ export function App({
   }, [peekGone])
 
   // A running hold ends early, changing nothing, when the A or the Shift is released, the window
-  // loses the focus, the selection leaves its row, or the peek opens. Otherwise it completes after
+  // loses the focus, the selection leaves its row, or the peek or the key help opens. Otherwise it completes after
   // `AUTO_ACCEPT_HOLD_MS` from its first keydown (the key's auto-repeat does not restart it), and the
   // main process turns the mode on (`AutoAccept.set`). Turning it off needs no hold (`onKey`).
-  const holdOff = hold !== undefined && (hold.sessionId !== selectedItem || peekId !== undefined)
+  const holdOff = hold !== undefined && (hold.sessionId !== selectedItem || peekId !== undefined || helpOpen)
   useEffect(() => {
     if (holdOff) setHold(undefined)
   }, [holdOff])
@@ -435,6 +443,25 @@ export function App({
   }
 
   /**
+   * The keys while the key help is open: `?` or Esc closes it (that Esc is not armed to hide the
+   * overlay, `escapeHides`), the peek's scroll keys scroll it. Every other key does nothing; the
+   * list and the decision panel are not drawn meanwhile, so their keys and its letters rest.
+   */
+  function onHelpKey(event: KeyboardEvent): void {
+    if (isKeyHelpKey(event) || event.key === 'Escape') {
+      event.preventDefault()
+      setHelpOpen(false)
+      return
+    }
+    const box = helpBody.current
+    const top = box === null ? undefined : peekScrollTop(event.key, box)
+    if (box !== null && top !== undefined) {
+      event.preventDefault()
+      box.scrollTop = top
+    }
+  }
+
+  /**
    * Typing in the search: the list shows the matches, and the first match is selected, an excluded
    * one only when no other session matches (list-cleanup.ts `listView`).
    */
@@ -488,6 +515,10 @@ export function App({
   // replaced on every render anyway, and this way it surely sees the freshest rows.
   useEffect(() => {
     function onKey(event: KeyboardEvent): void {
+      if (helpOpen) {
+        onHelpKey(event)
+        return
+      }
       if (peekRow !== undefined) {
         onPeekKey(event, peekRow.sessionId)
         return
@@ -513,6 +544,17 @@ export function App({
       // the query (the panel's key letters skip a text field too, `isTypingTarget`).
       if (isTypingTarget(event.target) && !inSearch) return
       if (inSearch && !SEARCH_FIELD_KEYS.has(event.key)) return
+      // ? opens the key help (key-help.ts) in place of the list, outside every text field (the
+      // returns above). As with the peek, the focus leaves a focused button. An Esc or an Enter
+      // pressed before, still down, must not hide the overlay or jump on its release meanwhile.
+      if (isKeyHelpKey(event)) {
+        event.preventDefault()
+        escapeHides.disarm()
+        jumpOnRelease.disarm()
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        setHelpOpen(true)
+        return
+      }
       // Shift+A on the selected row (auto-accept-hold.ts): on a session in the auto-accept mode it
       // turns the mode off at once; on another it starts the hold that turns it on. Only its first
       // keydown acts: the auto-repeat of the held key neither restarts the countdown nor, after an
@@ -752,7 +794,10 @@ export function App({
 
   return (
     <div className={limitReached ? 'overlay at-limit' : 'overlay'}>
-      {peekRow !== undefined ? (
+      {helpOpen ? (
+        // In place of the list, the search, the panel and the peek: their keys rest meanwhile (App's `onKey`).
+        <KeyHelp scrollRef={helpBody} />
+      ) : peekRow !== undefined ? (
         // In place of the list, the search and the panel: their keys rest meanwhile (App's `onKey`).
         <ErrorBoundary
           key={peekRow.sessionId}
@@ -901,21 +946,15 @@ export function App({
         )}
         <span className="status-checks">
           {/*
-            The hint of the search's keys (`searchKeysLabel`), or of the peek's while it shows
-            (`PEEK_TEXT.keys`), the account's usage limit while
+            The hint of the key help's key (`help.hint`), or of the help's own keys while it shows
+            (`help.keys`), or of the peek's while it shows (`PEEK_TEXT.keys`), the account's usage limit while
             one runs (`usageLimitStatusText`), the app's version, then the time of the heartbeat.
             The heartbeat is the only sign that
             the list is ALIVE and just has no change. The daemon does not resend an identical
             snapshot, so on an idle machine a still list and a stopped poll would otherwise look
             exactly the same.
           */}
-          {peekRow !== undefined ? (
-            <span className="muted">{PEEK_TEXT.keys}</span>
-          ) : (
-            <span className="muted" title={t('search.title')}>
-              {t('search.hint', { keys: searchKeysLabel() })}
-            </span>
-          )}
+          <span className="muted">{helpOpen ? t('help.keys') : peekRow !== undefined ? PEEK_TEXT.keys : t('help.hint')}</span>
           {limitNote !== undefined && (
             <span className="status-limit" title={t('limit.statusTitle')}>
               {limitNote}

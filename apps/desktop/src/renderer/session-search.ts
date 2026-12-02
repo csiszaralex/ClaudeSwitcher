@@ -26,7 +26,7 @@ const SEARCH_KEY = 'k'
 /** The one key that opens the search on its own (`isSearchKey`). */
 const SEARCH_SLASH = '/'
 
-/** The keys that open the search (`isSearchChord`, `isSearchKey`), for the hint in the status bar. */
+/** The keys that open the search (`isSearchChord`, `isSearchKey`), for their line in the key help (`key-help.ts`). */
 export function searchKeysLabel(): string {
   return t('search.keys')
 }

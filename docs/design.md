@@ -717,6 +717,9 @@ is now `ACTION_BUTTONS`, read by `shortcutFor`):
   freshly shown panel, or for a short time after typing (`key-guard.ts`);
 - added later: / or Ctrl+K opens the list's search (`session-search.ts`, README "Searching the list").
   In its field the arrows, Enter and Esc act on the matches, and the first Esc closes the search.
+- added later: ? opens a key help in place of the list (`key-help.ts`, README "Key help"), and
+  the status bar's hint names ? instead of the search's keys. While it shows, the list and the
+  panel are not drawn, as in the peek, so no letter can decide a request behind it.
 - added later (issue #5): a question is answered one question at a time from the keyboard
   (`QuestionForm`, the keys in `question-keys.ts` `questionKeyCommand`). Tab from the list enters
   the form; Esc, or a new show of the overlay, leaves it with the answers kept. Inside, the form

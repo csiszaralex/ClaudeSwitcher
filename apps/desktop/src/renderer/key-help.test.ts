@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest'
+import { useBuiltInLanguage } from '../main/language-testing.js'
+import { ACTION_BUTTONS } from './decision-actions.js'
+import { isKeyHelpKey, keyHelpGroups, panelLetters } from './key-help.js'
+
+const key = (overrides: Partial<{ key: string; repeat: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean }> = {}) => ({
+  key: '?',
+  repeat: false,
+  ctrlKey: false,
+  altKey: false,
+  metaKey: false,
+  ...overrides,
+})
+
+describe('isKeyHelpKey', () => {
+  it('takes a plain ?, with or without Shift (it is Shift+, on the Hungarian layout)', () => {
+    expect(isKeyHelpKey(key())).toBe(true)
+    // A keydown event carries Shift; the predicate does not read it.
+    const shifted = { ...key(), shiftKey: true }
+    expect(isKeyHelpKey(shifted)).toBe(true)
+  })
+
+  it('refuses a held ?, Ctrl, Alt (AltGr) or Meta, and any other key', () => {
+    expect(isKeyHelpKey(key({ repeat: true }))).toBe(false)
+    expect(isKeyHelpKey(key({ ctrlKey: true }))).toBe(false)
+    expect(isKeyHelpKey(key({ altKey: true }))).toBe(false)
+    expect(isKeyHelpKey(key({ ctrlKey: true, altKey: true }))).toBe(false)
+    expect(isKeyHelpKey(key({ metaKey: true }))).toBe(false)
+    expect(isKeyHelpKey(key({ key: '/' }))).toBe(false)
+    expect(isKeyHelpKey(key({ key: ',' }))).toBe(false)
+  })
+
+  it('is no decision panel letter', () => {
+    const letters = Object.values(ACTION_BUTTONS).flatMap((buttons) => buttons.map((button) => button.key))
+    expect(letters.length).toBeGreaterThan(0)
+    expect(letters.some((letter) => isKeyHelpKey(key({ key: letter })))).toBe(false)
+  })
+})
+
+describe('the help', () => {
+  it("names the decision panel's letters once each, upper case, in the button order", () => {
+    expect(panelLetters()).toBe('A D S P G')
+  })
+
+  it('fills its placeholders from their homes: the search keys, the hold time and the due tag', () => {
+    const list = keyHelpGroups()[0]
+    expect(list?.title).toBe('A lista')
+    expect(list?.lines).toContainEqual({ keys: '/ vagy Ctrl+K', text: 'keresés' })
+    expect(list?.lines).toContainEqual({ keys: 'Shift+A', text: 'automatikus engedélyezés: 3 mp nyomva tartva be, egy nyomással ki' })
+    expect(list?.lines).toContainEqual({ keys: 'Backspace', text: 'a ✓ és a „teendő” jelölés levétele' })
+  })
+
+  it('has every group and line in English too', () => {
+    const hungarian = keyHelpGroups()
+    useBuiltInLanguage('en')
+    const english = keyHelpGroups()
+    expect(english.map((group) => group.title)).toEqual(['The list', 'Search', 'Peek', 'Decision panel', 'Question'])
+    expect(english.map((group) => group.lines.length)).toEqual(hungarian.map((group) => group.lines.length))
+    expect(english[0]?.lines).toContainEqual({ keys: '/ or Ctrl+K', text: 'search' })
+  })
+})

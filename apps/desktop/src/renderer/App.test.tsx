@@ -597,7 +597,7 @@ describe('the language', () => {
     const { user } = await renderOverlay({ sessions: [session(1, 'alpha')], decisions: [bashRequest(1, 'pnpm test')] })
     expect(document.querySelector('.decision-kind')?.textContent).toBe('Asks for permission')
     expect(screen.getByRole('button', { name: /Allow/ })).not.toBeNull()
-    expect(document.body.textContent).toContain('Search: / or Ctrl+K')
+    expect(document.querySelector('.status-checks')?.textContent).toContain('?: keys')
     await user.keyboard('/')
     expect(searchField()?.getAttribute('placeholder')).toBe('Search sessions…')
   })
@@ -1324,6 +1324,104 @@ describe('the timed exclusion (Shift+Delete)', () => {
     await settle()
     await user.click(header() ?? document.body)
     expect(tags('alpha')).toEqual([])
+  })
+})
+
+describe('the key help (?)', () => {
+  const request = bashRequest(1, 'pnpm test')
+  /** The help, while it shows. */
+  const help = (): HTMLElement | null => document.querySelector('[role="dialog"]')
+  const statusHint = (): string => document.querySelector('.status-checks')?.textContent ?? ''
+
+  it('shows its hint in the status bar instead of the search hint', async () => {
+    await renderOverlay({ sessions: LIST })
+    expect(statusHint()).toContain('?: billentyűk')
+    expect(statusHint()).not.toContain('Keresés')
+  })
+
+  it('opens on ? in place of the list, and closes on ? again', async () => {
+    const { user } = await renderOverlay({ sessions: LIST })
+    await user.keyboard('?')
+    expect(help()?.getAttribute('aria-label')).toBe('Billentyűk')
+    expect(help()?.textContent).toContain('ugrás a sessionhöz')
+    expect(rows()).toEqual([])
+    expect(statusHint()).toContain('Bezárás: ? vagy Esc')
+
+    await user.keyboard('?')
+    expect(help()).toBeNull()
+    expect(rowNames()).toEqual(['alpha', 'beta', 'gamma'])
+  })
+
+  it('closes on Esc without hiding the overlay, on its press or on its release; the next Esc hides', async () => {
+    const { api, user } = await renderOverlay({ sessions: LIST })
+    await user.keyboard('?')
+    await user.keyboard('{Escape>}')
+    expect(help()).toBeNull()
+    await user.keyboard('{/Escape}')
+    expect(api.hide).not.toHaveBeenCalled()
+
+    await user.keyboard('{Escape}')
+    expect(api.hide).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not let an Esc pressed before it hide the overlay on its release', async () => {
+    const { api, user } = await renderOverlay({ sessions: LIST })
+    await user.keyboard('{Escape>}?{/Escape}')
+    expect(help()).not.toBeNull()
+    expect(api.hide).not.toHaveBeenCalled()
+  })
+
+  it('decides nothing and moves nothing while open: the panel returns when it closes', async () => {
+    const { api, user, armKeys } = await renderOverlay({ sessions: LIST, decisions: [request] })
+    armKeys()
+    expect(selectedName()).toBe('alpha')
+    await user.keyboard('?')
+    await user.keyboard('ads {Enter}{Delete}{Backspace}{ArrowDown}/')
+    expect(api.decide).not.toHaveBeenCalled()
+    expect(api.focusSession).not.toHaveBeenCalled()
+    expect(api.setExcluded).not.toHaveBeenCalled()
+    expect(api.clearFinish).not.toHaveBeenCalled()
+    expect(api.conversation).not.toHaveBeenCalled()
+    expect(searchField()).toBeNull()
+    expect(help()).not.toBeNull()
+
+    await user.keyboard('?')
+    expect(selectedName()).toBe('alpha')
+    armKeys()
+    await user.keyboard('a')
+    expect(api.decide.mock.calls).toEqual([[request.id, { type: 'allow' }]])
+  })
+
+  it('types a ? in the search field instead of opening', async () => {
+    const { user } = await renderOverlay({ sessions: LIST })
+    await user.keyboard('/a?')
+    expect(searchField()?.value).toBe('a?')
+    expect(help()).toBeNull()
+  })
+
+  it('does not open in the peek', async () => {
+    const { user, settle } = await renderOverlay({ sessions: LIST })
+    await user.keyboard(' ')
+    await settle()
+    await user.keyboard('?')
+    expect(help()).toBeNull()
+    expect(document.querySelector('section.peek')).not.toBeNull()
+  })
+
+  it('starts closed when the overlay appears again, and closes when the window loses the focus', async () => {
+    const { user, show } = await renderOverlay({ sessions: LIST })
+    await user.keyboard('?')
+    expect(help()).not.toBeNull()
+    await show()
+    expect(help()).toBeNull()
+    expect(rowNames()).toEqual(['alpha', 'beta', 'gamma'])
+
+    await user.keyboard('?')
+    expect(help()).not.toBeNull()
+    act(() => {
+      window.dispatchEvent(new FocusEvent('blur'))
+    })
+    expect(help()).toBeNull()
   })
 })
 

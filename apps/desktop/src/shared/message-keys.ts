@@ -113,6 +113,65 @@ export interface MessageParams {
   'git.tag.force': undefined
   'git.tag.list': undefined
   'git.unstagePaths': undefined
+  'help.group.list': undefined
+  'help.group.panel': undefined
+  'help.group.peek': undefined
+  'help.group.question': undefined
+  'help.group.search': undefined
+  'help.hint': undefined
+  'help.keys': undefined
+  'help.list.auto': { seconds: string | number }
+  'help.list.autoKeys': undefined
+  'help.list.clear': { due: string | number }
+  'help.list.clearKeys': undefined
+  'help.list.exclude': undefined
+  'help.list.excludeKeys': undefined
+  'help.list.group': undefined
+  'help.list.groupKeys': undefined
+  'help.list.help': undefined
+  'help.list.helpKeys': undefined
+  'help.list.hide': undefined
+  'help.list.hideKeys': undefined
+  'help.list.jump': undefined
+  'help.list.jumpKeys': undefined
+  'help.list.move': undefined
+  'help.list.moveKeys': undefined
+  'help.list.peek': undefined
+  'help.list.peekKeys': undefined
+  'help.list.search': undefined
+  'help.list.tab': undefined
+  'help.list.tabKeys': undefined
+  'help.list.timed': undefined
+  'help.list.timedKeys': undefined
+  'help.panel.guard': undefined
+  'help.panel.letters': undefined
+  'help.panel.tab': undefined
+  'help.panel.tabKeys': undefined
+  'help.peek.back': undefined
+  'help.peek.backKeys': undefined
+  'help.peek.jump': undefined
+  'help.peek.jumpKeys': undefined
+  'help.peek.scroll': undefined
+  'help.peek.scrollKeys': undefined
+  'help.question.leave': undefined
+  'help.question.leaveKeys': undefined
+  'help.question.options': undefined
+  'help.question.optionsKeys': undefined
+  'help.question.pick': undefined
+  'help.question.pickKeys': undefined
+  'help.question.questions': undefined
+  'help.question.questionsKeys': undefined
+  'help.question.send': undefined
+  'help.question.sendKeys': undefined
+  'help.question.tab': undefined
+  'help.question.tabKeys': undefined
+  'help.search.close': undefined
+  'help.search.closeKeys': undefined
+  'help.search.jump': undefined
+  'help.search.jumpKeys': undefined
+  'help.search.move': undefined
+  'help.search.moveKeys': undefined
+  'help.title': undefined
   'host.session.inside': undefined
   'host.session.to': undefined
   'host.terminal.inside': undefined
@@ -251,11 +310,9 @@ export interface MessageParams {
   'rule.submit': undefined
   'rule.suggests': undefined
   'rule.unparsable': { line: string | number; text: string | number }
-  'search.hint': { keys: string | number }
   'search.keys': undefined
   'search.label': undefined
   'search.placeholder': undefined
-  'search.title': undefined
   'setting.autostart': undefined
   'setting.checkForUpdates': undefined
   'setting.hideAfterLastDecision': undefined
