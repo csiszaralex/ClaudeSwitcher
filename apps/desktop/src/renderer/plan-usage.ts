@@ -37,11 +37,12 @@ export function planUsageStale(usage: PlanUsage, sessions: readonly SessionLike[
 
 /** The status bar's note of the plan usage. */
 export interface PlanUsageNote {
-  /** For example `5 óra: 7%, 0:40-kor nullázódik · hét: 1%`, with `(régi adat)` when stale. */
+  /** For example `5 óra: 7% (0:40) · hét: 1%`, with `(régi adat)` when stale. */
   text: string
   /**
    * The tooltip: the full text on its own line, since the status bar may cut the note with an
-   * ellipsis, then the source, the last report's time, the weekly reset, and why stale.
+   * ellipsis, then the source, the last report's time, what the 5-hour window's time is (its reset)
+   * and when the weekly one resets, and why stale.
    */
   title: string
   /** Drawn grey (`planUsageStale`). */
@@ -63,7 +64,9 @@ export function planUsageNote(
   const parts: string[] = []
   const titles = [t('usage.title', { time: wallClock(usage.reportedAt, timeZone).time })]
   if (liveWindow(fiveHour, now)) {
-    parts.push(t('usage.fiveHour', { percent: percentText(fiveHour), time: resetTime(fiveHour, timeZone) }))
+    const time = resetTime(fiveHour, timeZone)
+    parts.push(t('usage.fiveHour', { percent: percentText(fiveHour), time }))
+    titles.push(t('usage.titleFiveHour', { time }))
   }
   if (liveWindow(sevenDay, now)) {
     parts.push(t('usage.sevenDay', { percent: percentText(sevenDay) }))

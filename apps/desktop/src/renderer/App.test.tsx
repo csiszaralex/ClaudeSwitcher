@@ -597,7 +597,7 @@ describe('the language', () => {
     const { user } = await renderOverlay({ sessions: [session(1, 'alpha')], decisions: [bashRequest(1, 'pnpm test')] })
     expect(document.querySelector('.decision-kind')?.textContent).toBe('Asks for permission')
     expect(screen.getByRole('button', { name: /Allow/ })).not.toBeNull()
-    expect(document.querySelector('.status-checks')?.textContent).toContain('?: keys')
+    expect(document.querySelector('.status-checks')?.textContent).toContain('checked: ')
     await user.keyboard('/')
     expect(searchField()?.getAttribute('placeholder')).toBe('Search sessions…')
   })
@@ -1333,9 +1333,10 @@ describe('the key help (?)', () => {
   const help = (): HTMLElement | null => document.querySelector('[role="dialog"]')
   const statusHint = (): string => document.querySelector('.status-checks')?.textContent ?? ''
 
-  it('shows its hint in the status bar instead of the search hint', async () => {
+  it('has no hint in the status bar while the list shows: the setup window tells about ?', async () => {
     await renderOverlay({ sessions: LIST })
-    expect(statusHint()).toContain('?: billentyűk')
+    expect(statusHint()).not.toContain('?')
+    expect(statusHint()).not.toContain('billentyű')
     expect(statusHint()).not.toContain('Keresés')
   })
 
@@ -1350,6 +1351,7 @@ describe('the key help (?)', () => {
     await user.keyboard('?')
     expect(help()).toBeNull()
     expect(rowNames()).toEqual(['alpha', 'beta', 'gamma'])
+    expect(statusHint()).not.toContain('Bezárás')
   })
 
   it('closes on Esc without hiding the overlay, on its press or on its release; the next Esc hides', async () => {
@@ -1457,7 +1459,8 @@ describe('the plan usage in the status bar', () => {
     expect(note()).toBeNull()
 
     overlay.sendState({ sessions: [TERMINAL], decisions: [], usage: usage(7) })
-    expect(note()?.textContent).toMatch(/^5 óra: 7%, \d+:\d\d-kor nullázódik · hét: 1%$/)
+    expect(note()?.textContent).toMatch(/^5 óra: 7% \(\d+:\d\d\) · hét: 1%$/)
+    expect(note()?.title).toMatch(/Az 5 órás keret \d+:\d\d-kor nullázódik\./)
     expect(note()?.classList.contains('stale')).toBe(false)
 
     overlay.sendState({ sessions: [session(1, 'alpha', { entrypoint: 'claude-vscode' })], decisions: [], usage: usage(7) })

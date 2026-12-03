@@ -260,21 +260,24 @@ body {
 }
 /*
  * The bar's parts never draw over each other: each one fits or is cut with an ellipsis. When the
- * width runs short, the folder gives way first (its huge shrink factor takes the whole shortage until
- * it is gone), then the source with the agent and the plan usage share what is left, each in
- * proportion to its width; the right part never shrinks. `.status-session` is `display: contents`, so
- * the source and the folder are the bar's own flex items and the folder can give way before the
- * usage does.
+ * width runs short they give way one after the other: the folder first, then the plan usage, then
+ * the source with the agent; the right part never shrinks. Flexbox shares a shortage in proportion
+ * to shrink factor times width, so the factors differ by a million each: the next part's share stays
+ * far below a pixel until the previous part is gone (a share of even 0.1 px would draw an ellipsis).
+ * The usage gives way before the source because its full text is in its tooltip and, next to a usage
+ * limit note, the limit note already says what matters, while the source says which session the bar
+ * is about. `.status-session` is `display: contents`, so the source and the folder are the bar's own
+ * flex items and the usage can sit between the two in the order of giving way.
  */
 /* Left: the selected session's source (with its agent) and its folder. */
 .status-session { display: contents; }
 .status-session .source { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.status-folder { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); }
-/* Right: the key help's hint (or the help's or the peek's own keys), the usage limit note, the app version with the check time, and the reconnect note, never wrapped nor shrunk; on its own it still sits on the right. */
+.status-folder { flex: 0 1e12 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); }
+/* Right: the help's or the peek's own keys while one shows, the usage limit note, the app version with the check time, and the reconnect note, never wrapped nor shrunk; on its own it still sits on the right. */
 .status-checks { flex: none; display: flex; gap: 16px; margin-left: auto; white-space: nowrap; }
 .status-limit { color: var(--limit); }
 /* Between the two: the plan usage, cut with an ellipsis; grey while stale. */
-.status-usage { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-usage { flex: 0 1e6 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-usage.stale { color: var(--text-faint); }
 
 .muted { color: var(--text-faint); }
@@ -336,10 +339,13 @@ body {
 }
 /* It stands above the command (DecisionContent): the gap below it comes from the command's top margin. */
 .decision-description { margin: 8px 0 0; color: var(--text-soft); }
-/* A git call's plain line (git-explain.ts), quiet like the description; a dangerous one is a
-   `.decision-warning`. */
-.git-explain { margin: 8px 0 0; color: var(--text-dim); }
+/* A git call's plain line (git-explain.ts): quieter than the description (smaller, fainter, the
+   lines of one command close together), since a command can make many git calls. A dangerous one is
+   a `.decision-warning` instead and stays loud. */
+.git-explain { margin: 6px 0 0; color: var(--text-faint); font-size: 11px; }
+.git-explain + .git-explain { margin-top: 2px; }
 .git-call { font: 12px Consolas, "Cascadia Mono", monospace; }
+.git-explain .git-call { font-size: 11px; }
 .decision-details { margin: 0 0 6px; }
 .decision-details summary { color: var(--text-dim); cursor: pointer; }
 .decision-details summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

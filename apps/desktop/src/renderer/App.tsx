@@ -920,9 +920,9 @@ export function App({
           shows (`panel`): its source line names the source and the request's working folder, and
           the panel's error stand-in (`JumpNotice` with `origin`) the source and this folder. Nor
           while the peek shows: its header names the folder, and the selection may have moved to
-          another session meanwhile. When the width runs short the folder gives way first, then the
-          source and the plan usage share the rest, each cut with an ellipsis; the right part never
-          shrinks (`.status-bar` in styles.css).
+          another session meanwhile. When the width runs short the parts give way one after the
+          other, each cut with an ellipsis: the folder, then the plan usage, then the source; the
+          right part never shrinks (`.status-bar` in styles.css).
         */}
         {selectedRowView !== undefined && panel === undefined && peekRow === undefined && (
           <span className="status-session">
@@ -946,15 +946,19 @@ export function App({
         )}
         <span className="status-checks">
           {/*
-            The hint of the key help's key (`help.hint`), or of the help's own keys while it shows
-            (`help.keys`), or of the peek's while it shows (`PEEK_TEXT.keys`), the account's usage limit while
-            one runs (`usageLimitStatusText`), the app's version, then the time of the heartbeat.
-            The heartbeat is the only sign that
+            The key help's own keys while it shows (`help.keys`), or the peek's while it shows
+            (`PEEK_TEXT.keys`); the list has no hint here, the setup window tells about ? (`setup.keyHelp`).
+            Then the account's usage limit while one runs (`usageLimitStatusText`), the app's version,
+            then the time of the heartbeat. The heartbeat is the only sign that
             the list is ALIVE and just has no change. The daemon does not resend an identical
             snapshot, so on an idle machine a still list and a stopped poll would otherwise look
             exactly the same.
           */}
-          <span className="muted">{helpOpen ? t('help.keys') : peekRow !== undefined ? PEEK_TEXT.keys : t('help.hint')}</span>
+          {helpOpen ? (
+            <span className="muted">{t('help.keys')}</span>
+          ) : (
+            peekRow !== undefined && <span className="muted">{PEEK_TEXT.keys}</span>
+          )}
           {limitNote !== undefined && (
             <span className="status-limit" title={t('limit.statusTitle')}>
               {limitNote}

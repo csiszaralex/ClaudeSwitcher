@@ -118,7 +118,6 @@ export interface MessageParams {
   'help.group.peek': undefined
   'help.group.question': undefined
   'help.group.search': undefined
-  'help.hint': undefined
   'help.keys': undefined
   'help.list.auto': { seconds: string | number }
   'help.list.autoKeys': undefined
@@ -335,6 +334,7 @@ export interface MessageParams {
   'setup.integration.unknown': undefined
   'setup.intro': undefined
   'setup.invalidRequest': undefined
+  'setup.keyHelp': undefined
   'setup.language.folderFailed': { error: string | number }
   'setup.language.missing': { code: string | number }
   'setup.language.openFolder': undefined
@@ -446,6 +446,7 @@ export interface MessageParams {
   'usage.sevenDay': { percent: string | number }
   'usage.stale': { usage: string | number }
   'usage.title': { time: string | number }
+  'usage.titleFiveHour': { time: string | number }
   'usage.titleStale': { count: number }
   'usage.titleWeek': { when: string | number }
 }
