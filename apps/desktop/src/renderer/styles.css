@@ -206,6 +206,8 @@ body {
 .until-preview { color: var(--success); font-weight: 600; }
 .until-preview.unusable { color: var(--danger); }
 .until-keys { margin-left: auto; color: var(--text-faint); }
+/* The warning after midnight (until-time.ts `midnightWarning`): a line of its own, attention, not alarm. */
+.until-warning { flex-basis: 100%; color: var(--warning); }
 
 /* The peek (Space, PeekPanel.tsx): the session's conversation in place of the list. The header
    stays, the history scrolls; App's keys scroll it. */

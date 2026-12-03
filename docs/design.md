@@ -1106,6 +1106,18 @@ the list; the ids are stored in `config.json`. The decisions:
   as v0.26.0 wrote them, is an exclusion without a time). Every key pressed in the bar stays in it,
   because `isTypingTarget` covers its field but not a focused preset, and the decision panel's
   letters would decide a waiting request.
+- *After midnight `holnap` gets a warning, and `ma reggel` a button* (the owner, 2026-12-03:
+  "hajnali 4 előtt ha holnapot írok akkor jelenjen meg egy warning, hogy már elmúlt éjfél, biztos
+  holnap?"). From 00:00 until `NIGHT_ENDS_HOUR` (04:00, `renderer/until-time.ts`) a time whose
+  phrase named its day from today with `holnap` or `holnapután` (`UntilTime.relativeDays`, the
+  `holnap reggel` preset included) gets a warning line with its weekday and time
+  (`midnightWarning`): the user still awake at 01:30 means the coming morning by "tomorrow", and
+  the calendar has already moved on. Only those words: a weekday, a duration (`1 óra`, `2 nap`), a
+  part of the day or a time alone, and the resets name their time outright, and a rule like "any
+  time 24 h away" would warn about `2 nap` too. The warning names the weekday, never `holnap`,
+  which is the ambiguous word. It never blocks: Enter still takes the time. In the same hours `ma
+  reggel` is the first preset, the same `reggel` clock time `holnap reggel` uses, so Enter on an
+  empty field takes it.
 - *At the time the exclusion turns into a mark, live or not.* The tray tick's `observe` checks the
   time before anything else, also on an empty list: one tick's daemon picture is no proof that a
   session is gone (an empty list is no picture, and a scan can drop a live session for a moment,

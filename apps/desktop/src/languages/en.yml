@@ -289,12 +289,14 @@ messages:
   until.preset.oneHour: "1 hour"
   until.preset.tomorrowMorning: "tomorrow morning"
   until.preset.mondayMorning: "Monday morning"
+  until.preset.thisMorning: "this morning"
   until.preset.weeklyReset: "until the weekly limit reset"
   until.preset.limitReset: "until the limit reset"
   until.placeholder: "Until when? In Hungarian, for example: 2 óra, holnap 9, csütörtök reggel"
   until.fieldLabel: "Until when to exclude the session"
   until.unknown: "Not understood"
   until.past: "This time has passed"
+  until.afterMidnight: "It is past midnight: this is {when}. Sure?"
   until.keys: "Enter: exclude · Tab: the buttons · Esc: cancel"
 
   # The auto-accept mode.

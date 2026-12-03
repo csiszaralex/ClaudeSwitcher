@@ -409,6 +409,7 @@ export interface MessageParams {
   'tray.tooltip.released': undefined
   'tray.tooltip.waiting': { count: number }
   'tray.tooltip.working': { count: number }
+  'until.afterMidnight': { when: string | number }
   'until.fieldLabel': undefined
   'until.keys': undefined
   'until.past': undefined
@@ -416,6 +417,7 @@ export interface MessageParams {
   'until.preset.limitReset': undefined
   'until.preset.mondayMorning': undefined
   'until.preset.oneHour': undefined
+  'until.preset.thisMorning': undefined
   'until.preset.tomorrowMorning': undefined
   'until.preset.weeklyReset': undefined
   'until.unknown': undefined

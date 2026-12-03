@@ -1210,6 +1210,25 @@ describe('the timed exclusion (Shift+Delete, Shift+Backspace)', () => {
     expect(api.setExcludedUntil).not.toHaveBeenCalled()
   })
 
+  it('after midnight offers ma reggel first and warns about a holnap, which Enter still takes', async () => {
+    const { api, user } = await renderOverlay({ sessions: LIST })
+    // Sunday, 22 November 2026, 01:30 local time; the overlay's one-second clock (real timers) takes it.
+    vi.setSystemTime(new Date(2026, 10, 22, 1, 30))
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 1100)))
+    await user.keyboard(shiftDelete)
+    expect(presets().map((button) => button.textContent)).toEqual([UNTIL_TEXT.thisMorning, UNTIL_TEXT.oneHour, UNTIL_TEXT.tomorrowMorning, UNTIL_TEXT.mondayMorning])
+    const warning = (): string | null => document.querySelector('.until-warning')?.textContent ?? null
+    // On the empty field the first preset, this morning: no warning.
+    expect(preview()).toBe(UNTIL_TEXT.preview(timeOf('ma reggel'), Date.now()))
+    expect(warning()).toBeNull()
+    await user.keyboard('holnap')
+    const until = timeOf('holnap')
+    expect(warning()).toBe(UNTIL_TEXT.afterMidnight(until))
+    expect(warning()).toBe('Már elmúlt éjfél: ez hétfő 08:00. Biztos?')
+    await user.keyboard('{Enter}')
+    expect(api.setExcludedUntil.mock.calls).toEqual([[sessionId(1), until]])
+  })
+
   it('confirms a preset by Tab and Enter, by ← and →, and by a click', async () => {
     const { api, user, settle } = await renderOverlay({ sessions: LIST })
     await user.keyboard(`${shiftDelete}{Tab}{Tab}`)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { useBuiltInLanguage } from '../main/language-testing.js'
-import { nextWeeklyReset, parseUntil, UNTIL_TEXT, untilClock, untilPresets, type UntilParse } from './until-time.js'
+import { midnightWarning, nextWeeklyReset, parseUntil, UNTIL_TEXT, untilClock, untilPresets, type UntilParse, type UntilTime } from './until-time.js'
 
 /**
  * Every time here is built in local time (`new Date(y, m, d, h, min)`), as the parser computes, so
@@ -13,7 +13,9 @@ const NOW = at(11, 23, 10)
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 
-const time = (until: number): UntilParse => ({ kind: 'time', until })
+/** A resolved time; `relativeDays` for a phrase that names its day from today (`ma`, `holnap`, `holnapután`). */
+const time = (until: number, relativeDays?: number): UntilTime =>
+  relativeDays === undefined ? { kind: 'time', until } : { kind: 'time', until, relativeDays }
 const UNKNOWN: UntilParse = { kind: 'unknown' }
 const PAST: UntilParse = { kind: 'past' }
 const parse = (text: string, now = NOW): UntilParse => parseUntil(text, now, undefined)
@@ -84,14 +86,14 @@ describe('parseUntil: parts of the day and times alone', () => {
 })
 
 describe('parseUntil: days', () => {
-  it('reads ma, holnap and holnapután, alone as their morning, or with a part or a time', () => {
-    expect(parse('holnap')).toEqual(time(at(11, 24, 8)))
-    expect(parse('holnap 9')).toEqual(time(at(11, 24, 9)))
-    expect(parse('holnap reggel')).toEqual(time(at(11, 24, 8)))
-    expect(parse('holnapután')).toEqual(time(at(11, 25, 8)))
-    expect(parse('holnaputan delutan')).toEqual(time(at(11, 25, 17)))
-    expect(parse('ma este')).toEqual(time(at(11, 23, 20)))
-    expect(parse('ma 10:30')).toEqual(time(at(11, 23, 10, 30)))
+  it('reads ma, holnap and holnapután, alone as their morning, or with a part or a time, saying how many days from today', () => {
+    expect(parse('holnap')).toEqual(time(at(11, 24, 8), 1))
+    expect(parse('holnap 9')).toEqual(time(at(11, 24, 9), 1))
+    expect(parse('holnap reggel')).toEqual(time(at(11, 24, 8), 1))
+    expect(parse('holnapután')).toEqual(time(at(11, 25, 8), 2))
+    expect(parse('holnaputan delutan')).toEqual(time(at(11, 25, 17), 2))
+    expect(parse('ma este')).toEqual(time(at(11, 23, 20), 0))
+    expect(parse('ma 10:30')).toEqual(time(at(11, 23, 10, 30), 0))
   })
 
   it('says past for a day of ma whose time has gone, never moving it to another day', () => {
@@ -172,10 +174,26 @@ describe('nextWeeklyReset', () => {
 describe('untilPresets', () => {
   it('offers 1 óra, holnap reggel and hétfő reggel, in that order', () => {
     expect(untilPresets(NOW, undefined, undefined)).toEqual([
-      { label: UNTIL_TEXT.oneHour, until: NOW + 60 * MINUTE },
-      { label: UNTIL_TEXT.tomorrowMorning, until: at(11, 24, 8) },
-      { label: UNTIL_TEXT.mondayMorning, until: at(11, 30, 8) },
+      { label: UNTIL_TEXT.oneHour, time: time(NOW + 60 * MINUTE) },
+      { label: UNTIL_TEXT.tomorrowMorning, time: time(at(11, 24, 8), 1) },
+      { label: UNTIL_TEXT.mondayMorning, time: time(at(11, 30, 8)) },
     ])
+  })
+
+  it('offers ma reggel first after midnight, until 04:00, at the clock time of holnap reggel', () => {
+    // Tuesday, 24 November 2026, 01:30.
+    const night = at(11, 24, 1, 30)
+    expect(untilPresets(night, undefined, undefined)).toEqual([
+      { label: UNTIL_TEXT.thisMorning, time: time(at(11, 24, 8), 0) },
+      { label: UNTIL_TEXT.oneHour, time: time(night + HOUR) },
+      { label: UNTIL_TEXT.tomorrowMorning, time: time(at(11, 25, 8), 1) },
+      { label: UNTIL_TEXT.mondayMorning, time: time(at(11, 30, 8)) },
+    ])
+    expect(untilPresets(at(11, 24, 0, 0), undefined, undefined)[0]?.label).toBe(UNTIL_TEXT.thisMorning)
+    expect(untilPresets(at(11, 24, 3, 59), undefined, undefined)[0]?.label).toBe(UNTIL_TEXT.thisMorning)
+    for (const hour of [4, 12, 23]) {
+      expect(untilPresets(at(11, 24, hour), undefined, undefined).map((preset) => preset.label), String(hour)).not.toContain(UNTIL_TEXT.thisMorning)
+    }
   })
 
   it('adds the weekly reset while it is set, and the usage limit while its reset is ahead', () => {
@@ -183,11 +201,51 @@ describe('untilPresets', () => {
       untilPresets(NOW, weekly, limit).map((preset) => preset.label)
     const reset = { weekday: 4, hour: 7, minute: 0 }
     expect(labels(reset, undefined).at(-1)).toBe(UNTIL_TEXT.weeklyReset)
-    expect(untilPresets(NOW, reset, undefined)[3]?.until).toBe(at(11, 26, 7))
+    expect(untilPresets(NOW, reset, undefined)[3]?.time.until).toBe(at(11, 26, 7))
     expect(labels(reset, NOW + MINUTE).slice(3)).toEqual([UNTIL_TEXT.weeklyReset, UNTIL_TEXT.limitReset])
-    expect(untilPresets(NOW, undefined, NOW + MINUTE)[3]).toEqual({ label: UNTIL_TEXT.limitReset, until: NOW + MINUTE })
+    expect(untilPresets(NOW, undefined, NOW + MINUTE)[3]).toEqual({ label: UNTIL_TEXT.limitReset, time: time(NOW + MINUTE) })
     expect(labels(undefined, NOW)).toHaveLength(3)
     expect(labels(undefined, NOW - MINUTE)).toHaveLength(3)
+  })
+})
+
+describe('midnightWarning', () => {
+  // Tuesday, 24 November 2026, 01:30: at this hour holnap is Wednesday, the user most likely meant Tuesday.
+  const NIGHT = at(11, 24, 1, 30)
+  const presetTime = (now: number, label: string): UntilParse => {
+    const preset = untilPresets(now, undefined, undefined).find((item) => item.label === label)
+    return preset === undefined ? { kind: 'unknown' } : preset.time
+  }
+
+  it('warns after midnight for the holnap reggel preset, with the real weekday and time', () => {
+    expect(midnightWarning(presetTime(NIGHT, UNTIL_TEXT.tomorrowMorning), NIGHT)).toBe('Már elmúlt éjfél: ez szerda 08:00. Biztos?')
+  })
+
+  it('warns after midnight for a typed holnap or holnapután, in any form the parser takes', () => {
+    expect(midnightWarning(parse('holnap', NIGHT), NIGHT)).toBe('Már elmúlt éjfél: ez szerda 08:00. Biztos?')
+    expect(midnightWarning(parse('Holnap 9:30', NIGHT), NIGHT)).toBe('Már elmúlt éjfél: ez szerda 09:30. Biztos?')
+    expect(midnightWarning(parse('holnaputan este', NIGHT), NIGHT)).toBe('Már elmúlt éjfél: ez csütörtök 20:00. Biztos?')
+    // From 00:00 up to 03:59, not from 04:00.
+    expect(midnightWarning(parse('holnap', at(11, 24, 0, 0)), at(11, 24, 0, 0))).toBeDefined()
+    expect(midnightWarning(parse('holnap', at(11, 24, 3, 59)), at(11, 24, 3, 59))).toBeDefined()
+    expect(midnightWarning(parse('holnap', at(11, 24, 4, 0)), at(11, 24, 4, 0))).toBeUndefined()
+  })
+
+  it('does not warn at 05:00, nor in the day', () => {
+    for (const now of [at(11, 24, 5), at(11, 24, 12), at(11, 24, 23, 59)]) {
+      expect(midnightWarning(presetTime(now, UNTIL_TEXT.tomorrowMorning), now)).toBeUndefined()
+      expect(midnightWarning(parse('holnap', now), now)).toBeUndefined()
+    }
+  })
+
+  it('does not warn for 1 óra, ma reggel, a weekday, a duration, a time alone, or what Enter cannot take', () => {
+    expect(midnightWarning(presetTime(NIGHT, UNTIL_TEXT.oneHour), NIGHT)).toBeUndefined()
+    expect(midnightWarning(presetTime(NIGHT, UNTIL_TEXT.thisMorning), NIGHT)).toBeUndefined()
+    expect(midnightWarning(presetTime(NIGHT, UNTIL_TEXT.mondayMorning), NIGHT)).toBeUndefined()
+    for (const text of ['ma reggel', 'szerda reggel', '30 óra', '1 nap', 'reggel', '1:00', 'valamikor']) {
+      expect(midnightWarning(parse(text, NIGHT), NIGHT), text).toBeUndefined()
+    }
+    expect(midnightWarning({ kind: 'past' }, NIGHT)).toBeUndefined()
   })
 })
 
@@ -210,10 +268,12 @@ describe('untilClock', () => {
     expect(untilClock(at(11, 30, 8), NOW)).toBe('2026-11-30 08:00')
     expect(UNTIL_TEXT.preview(at(11, 24, 8), NOW)).toBe('until tomorrow 08:00')
     expect(untilPresets(NOW, undefined, undefined)).toEqual([
-      { label: '1 hour', until: NOW + HOUR },
-      { label: 'tomorrow morning', until: at(11, 24, 8) },
-      { label: 'Monday morning', until: at(11, 30, 8) },
+      { label: '1 hour', time: time(NOW + HOUR) },
+      { label: 'tomorrow morning', time: time(at(11, 24, 8), 1) },
+      { label: 'Monday morning', time: time(at(11, 30, 8)) },
     ])
+    expect(untilPresets(at(11, 24, 1, 30), undefined, undefined)[0]?.label).toBe('this morning')
+    expect(midnightWarning(time(at(11, 25, 8), 1), at(11, 24, 1, 30))).toBe('It is past midnight: this is Wednesday 08:00. Sure?')
   })
 
   it('counts the days by the calendar across a change of the clocks', () => {
