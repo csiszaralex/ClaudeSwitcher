@@ -60,6 +60,11 @@ export interface Row<S extends SessionLike, D extends DecisionLike> {
   waitsOn: string[]
   /** The names of the sessions this one works for (`prompt-links.ts` `promptersOf`), for the row's note. */
   promptedBy: string[]
+  /**
+   * When its session's exclusion time passed, while the session has the due mark (`buildRows`'s
+   * `due`); `undefined` otherwise. It puts the row into the due group (`rowGroup`).
+   */
+  dueAt: number | undefined
 }
 
 /**
@@ -112,22 +117,43 @@ export function pendingBadge(decisions: readonly { released: boolean }[]): strin
 }
 
 /**
- * The list's groups, in order: each marker tone's rank. The tone is the one the row shows
- * (`statusMarker`), so the order follows the marker rules without a copy of them.
+ * A group of the list: a marker tone (`statusMarker`), or `due`, the rows whose session is back from
+ * a timed exclusion with the due mark (`Row.dueAt`), whatever their tone (`rowGroup`).
  */
-const TONE_RANK: Readonly<Record<MarkerTone, number>> = {
+type RowGroup = MarkerTone | 'due'
+
+/**
+ * The list's groups, in order: each group's rank. A tone is the one the row shows (`statusMarker`),
+ * so the order follows the marker rules without a copy of them.
+ */
+const GROUP_RANK: Readonly<Record<RowGroup, number>> = {
+  // The requests: a yes/no, a choice, and a released request, which still waits at the session's own prompt.
   waiting: 0,
   choice: 1,
   released: 2,
-  done: 3,
+  // Back from a timed exclusion with the due mark (the owner, 2026-12-03: "Ami visszajön teendővel
+  // az a lista tetején legyen a jóváhagyandók alatt"): right below the requests, above everything else.
+  due: 3,
+  done: 4,
   // A session the usage limit stopped: its turn ended too, so right after the unseen finishes (the
   // green ✓), above the working ones, the ones waiting on others and the seen finishes.
-  limit: 4,
-  working: 5,
+  limit: 5,
+  working: 6,
   // Not done yet: the sessions it prompted still work. Next to the working ones, after them.
-  'waits-on': 6,
-  seen: 7,
-  idle: 8,
+  'waits-on': 7,
+  seen: 8,
+  idle: 9,
+}
+
+/** The tones of a request (yes/no, choice, released): a request outranks the due mark (`rowGroup`). */
+const REQUEST_TONES: ReadonlySet<MarkerTone> = new Set<MarkerTone>(['waiting', 'choice', 'released'])
+
+/**
+ * The row's group: a row with the due mark (`Row.dueAt`) in the due group, unless it waits on a
+ * request (`REQUEST_TONES`), which keeps it in its request group; any other row in its tone's.
+ */
+function rowGroup(row: { marker: { tone: MarkerTone }; dueAt: number | undefined }): RowGroup {
+  return row.dueAt !== undefined && !REQUEST_TONES.has(row.marker.tone) ? 'due' : row.marker.tone
 }
 
 /** The groups that wait for an answer in the app: in them the longest waiting row comes first. */
@@ -180,10 +206,13 @@ function lastTouched(row: Row<SessionLike, DecisionLike>): number {
  * none (so by name), because a working session's `activity.lastEventAt` moves with every new
  * transcript event and the rows would swap places every few seconds; in the unseen finishes (the
  * green ✓) the earliest touched first, so the finish waiting longest for the user is on top, where
- * the overlay preselects it when nothing else waits (`selection.ts` `selectOnShow`); in any other
- * group the most recently touched first (`lastTouched`).
+ * the overlay preselects it when nothing else waits (`selection.ts` `selectOnShow`); in the due
+ * group the earliest passed time first (`Row.dueAt`): the one left waiting longest, as among the
+ * unseen finishes, and an order no activity of the sessions moves; in any other group the most
+ * recently touched first (`lastTouched`).
  */
-function compareWithinGroup(a: Row<SessionLike, DecisionLike>, b: Row<SessionLike, DecisionLike>): number {
+function compareWithinGroup(a: Row<SessionLike, DecisionLike>, b: Row<SessionLike, DecisionLike>, group: RowGroup): number {
+  if (group === 'due') return (a.dueAt ?? 0) - (b.dueAt ?? 0)
   if (WAITING_TONES.has(a.marker.tone)) return compareWaitStart(a, b)
   if (a.marker.tone === 'working') return 0
   if (a.marker.tone === 'done') return lastTouched(a) - lastTouched(b)
@@ -191,13 +220,14 @@ function compareWithinGroup(a: Row<SessionLike, DecisionLike>, b: Row<SessionLik
 }
 
 /**
- * The list order: by group (`TONE_RANK`), then within the group (`compareWithinGroup`). Ties go by
- * name, then by session id, so the order is stable.
+ * The list order: by group (`rowGroup`, `GROUP_RANK`), then within the group (`compareWithinGroup`).
+ * Ties go by name, then by session id, so the order is stable.
  */
 function compareRows(a: Row<SessionLike, DecisionLike>, b: Row<SessionLike, DecisionLike>): number {
-  const rank = TONE_RANK[a.marker.tone] - TONE_RANK[b.marker.tone]
+  const group = rowGroup(a)
+  const rank = GROUP_RANK[group] - GROUP_RANK[rowGroup(b)]
   if (rank !== 0) return rank
-  const within = compareWithinGroup(a, b)
+  const within = compareWithinGroup(a, b, group)
   if (within !== 0) return within
   return a.name.localeCompare(b.name) || a.sessionId.localeCompare(b.sessionId)
 }
@@ -212,12 +242,15 @@ function compareRows(a: Row<SessionLike, DecisionLike>, b: Row<SessionLike, Deci
  * changed registry format. Its name is the last segment of the request's `cwd`; it counts as
  * waiting since its oldest request and sorts with the other rows by its marker.
  *
- * `seen` are the finishes the user has seen (`useSeenFinishes`), for the ✓ marker's color.
+ * `seen` are the finishes the user has seen (`useSeenFinishes`), for the ✓ marker's color. `due`
+ * are the sessions with the due mark, to the time their exclusion passed (`list-cleanup.ts`
+ * `dueTimes`), for the due group; a row without a session never has one.
  */
 export function buildRows<S extends SessionLike, D extends DecisionLike>(
   sessions: readonly S[],
   decisions: readonly D[],
   seen: SeenFinishes,
+  due: ReadonlyMap<string, number> = new Map(),
 ): Row<S, D>[] {
   const bySession = new Map<string, D[]>()
   for (const decision of decisions) {
@@ -238,6 +271,7 @@ export function buildRows<S extends SessionLike, D extends DecisionLike>(
       marker: statusMarker(session, own, seen, sessions),
       waitsOn: waitsOn(session, sessions).map(sessionName),
       promptedBy: promptersOf(session, sessions),
+      dueAt: due.get(session.sessionId),
     }
   })
 
@@ -257,6 +291,7 @@ export function buildRows<S extends SessionLike, D extends DecisionLike>(
       marker: statusMarker({ sessionId, status: 'waiting' }, sorted, seen, sessions),
       waitsOn: [],
       promptedBy: [],
+      dueAt: undefined,
     })
   }
   return rows.sort(compareRows)

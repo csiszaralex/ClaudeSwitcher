@@ -18,7 +18,8 @@
   --danger: #e0796b; /* warnings, errors, removed diff lines, the overlay's border at a usage limit */
   --danger-tint: #e0796b1a; /* removed diff lines */
   --danger-tint-strong: #e0796b33; /* escaped invisible characters */
-  --warning: #e3b341; /* released marker, line count, setup warnings */
+  --warning: #e3b341; /* released marker, line count, setup warnings, the due tag */
+  --warning-tint: #e3b3411f; /* the due tag */
   --info: #7aa2c4; /* working marker, seen done marker, subagent description */
   --success: #8fbf7a; /* unseen done marker, added diff lines, an answered question's tab, a chosen option */
   --success-tint: #8fbf7a1a; /* added diff lines, a chosen option, the auto tag */
@@ -125,6 +126,9 @@ body {
   font-weight: 400;
   cursor: default;
 }
+/* The due tag of a row back from a timed exclusion (list-cleanup.ts `RowTag.due`): attention, not
+   alarm, so it stands out from the to-do mark set by hand, which keeps the plain look. */
+.excluded-tag.due-tag { background: var(--warning-tint); color: var(--warning); }
 /* The `auto` tag of a row in the auto-accept mode, with the mode's count (auto-accept-hold.ts `autoTagText`). */
 .auto-tag {
   flex: none;

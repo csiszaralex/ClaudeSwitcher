@@ -1119,6 +1119,19 @@ the list; the ids are stored in `config.json`. The decisions:
   pass while the app is off, and a mark kept in memory only would then be gone at the very start that
   should show it. It ends with the first jump, with the first Delete or Backspace on the row, or
   when the session is excluded again.
+- *A row with the due mark goes right below the requests* (the owner, 2026-12-03: "Ami visszajön
+  teendővel az a lista tetején legyen a jóváhagyandók alatt, akár más színnel"). The list's groups
+  are the marker tones plus one, `due` (`renderer/rows.ts` `GROUP_RANK`, `rowGroup`): after the
+  yes/no, the choice and the released requests (a released request still waits at the session's own
+  prompt), before the unseen finishes and everything else. The marker stays the session's own: the
+  group is the mark's, not a tone, so the tray and every other reader of the marker are unchanged.
+  A request outranks the mark: a due row that waits on one stays in its request group. Within the
+  group the earliest passed time first (`Row.dueAt`): the one left waiting longest, as among the
+  unseen finishes, and an order no activity of the sessions moves. A to-do mark set by hand over a
+  due mark hides only the due tag (`list-cleanup.ts` `dueTimes` keeps the time, `dueMarkOf` drops
+  the tag), so pressing T never moves a row, as the to-do mark promises. The due tag is yellow
+  (`--warning` on its tint, the `due-tag` class): attention, not alarm, and apart from the plain
+  to-do tag; not the requests' orange nor the danger red.
 - *Delete and Backspace are one key* (the owner, 2026-12-03: "a delete és a backspace legyen
   ugyanaz, azaz ha van rajta pipa leveszi, utána kizárja, shifttel halasztja"). Before, Backspace
   took the ✓ and the due mark off and Delete excluded. Now either key first takes off what marks

@@ -3,6 +3,7 @@ import type { SessionStatus } from '@claudeswitcher/core'
 import {
   doneKeyAction,
   dueMarkOf,
+  dueTimes,
   EXCLUDED_GROUP_ID,
   EXCLUDED_TEXT,
   exclusionTags,
@@ -296,7 +297,8 @@ describe('the excluded group', () => {
     })
 
     it('tags a session whose time has passed as teendő, only while it is not excluded again', () => {
-      const DUE = { text: EXCLUDED_TEXT.dueTag, title: EXCLUDED_TEXT.dueTitle(LATER, NOW) }
+      // `due` gives the tag its own colour (App's `due-tag` class).
+      const DUE = { text: EXCLUDED_TEXT.dueTag, title: EXCLUDED_TEXT.dueTitle(LATER, NOW), due: true }
       expect(exclusionTags(row(A, 'alpha'), 'list', state([], [], [], [], [[A, LATER]]), NOW)).toEqual([DUE])
       expect(exclusionTags(row(A, 'alpha'), 'group', state([A], [], [], [], [[A, LATER]]), NOW)).toEqual([])
       expect(EXCLUDED_TEXT.dueTitle(LATER, NOW)).toBe('Eddig zártad ki: csütörtök 08:00. Az első Enter, Delete vagy Backspace után eltűnik ez a jelölés.')
@@ -322,6 +324,17 @@ describe('the excluded group', () => {
       expect(exclusionTags(row(A, 'alpha'), 'list', both, NOW)).toEqual([todoTag('once')])
       expect(dueMarkOf(row(A, 'alpha'), both)).toBeUndefined()
       expect(doneKeyAction({ ...row(A, 'alpha'), marker: { tone: 'idle' } }, both)).toBe('exclude')
+    })
+
+    it('gives the list the due times of the sessions not excluded again, a hidden due mark included', () => {
+      const EARLIER = new Date(2026, 10, 25, 8, 0).getTime()
+      // B has a to-do mark set by hand over its due mark: it still sorts as due, so T never moves a row.
+      const exclusion = state([C], [], [], [], [[A, LATER], [B, EARLIER], [C, LATER]], [[B, 'once']])
+      expect([...dueTimes(exclusion)]).toEqual([
+        [A, LATER],
+        [B, EARLIER],
+      ])
+      expect(dueTimes(state([]))).toEqual(new Map())
     })
 
     it('keeps its texts free of an en or em dash', () => {

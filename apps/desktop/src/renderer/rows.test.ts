@@ -130,6 +130,77 @@ describe('buildRows order', () => {
     expect(ids(rows)).toEqual(['yesno', 'choice', 'released', 'done', 'limit', 'working', 'seen', 'idle'])
   })
 
+  describe('the rows back from a timed exclusion with the due mark', () => {
+    // The due times (`list-cleanup.ts` `dueTimes`), invented epoch ms.
+    const seenStop = new Map([['seen', { stoppedAt: 50, cleared: false }]])
+
+    it('go right after the requests (yes/no, choice, released) and above everything else, whatever their marker', () => {
+      const sessions = [
+        session('idle', 'idle'),
+        session('due-idle', 'idle'),
+        session('done', 'idle', undefined, { stoppedAt: 60 }),
+        session('due-working', 'working'),
+        session('released', 'waiting', 30),
+        session('due-seen', 'idle', undefined, { stoppedAt: 50 }),
+        session('choice', 'waiting', 40),
+        session('yesno', 'waiting', 45),
+      ]
+      const decisions = [
+        decision('dr', 'released', 30, true),
+        decision('dc', 'choice', 40, false, 'P:\\proj\\alpha', 'question'),
+        decision('dy', 'yesno', 45),
+      ]
+      const due = new Map([
+        ['due-idle', 300],
+        ['due-working', 100],
+        ['due-seen', 200],
+      ])
+      const rows = buildRows(sessions, decisions, new Map([['due-seen', { stoppedAt: 50, cleared: false }]]), due)
+      // Within the group the earliest passed time first; the row keeps its own marker.
+      expect(ids(rows)).toEqual(['yesno', 'choice', 'released', 'due-working', 'due-seen', 'due-idle', 'done', 'idle'])
+      expect(rows.map((r) => r.marker.tone)).toEqual(['waiting', 'choice', 'released', 'working', 'seen', 'idle', 'done', 'idle'])
+      expect(rows.map((r) => r.dueAt)).toEqual([undefined, undefined, undefined, 100, 200, 300, undefined, undefined])
+    })
+
+    it('stay in their request group while they wait on a request', () => {
+      const sessions = [session('done', 'idle', undefined, { stoppedAt: 60 }), session('due-yesno', 'waiting', 20), session('due-released', 'waiting', 10), session('due-idle', 'idle')]
+      const decisions = [decision('dy', 'due-yesno', 20), decision('dr', 'due-released', 10, true)]
+      const due = new Map([
+        ['due-yesno', 5],
+        ['due-released', 5],
+        ['due-idle', 9],
+      ])
+      const rows = buildRows(sessions, decisions, NONE_SEEN, due)
+      expect(rows.map((r) => [r.sessionId, r.marker.tone])).toEqual([
+        ['due-yesno', 'waiting'],
+        ['due-released', 'released'],
+        ['due-idle', 'idle'],
+        ['done', 'done'],
+      ])
+    })
+
+    it('go by their due time, the earliest first, then by name, whatever their activity', () => {
+      const sessions = [
+        session('late', 'idle', undefined, { lastEventAt: 1, name: 'alpha' }),
+        session('early', 'idle', undefined, { lastEventAt: 900, name: 'omega' }),
+        session('tie-b', 'idle', undefined, { name: 'kappa' }),
+        session('tie-a', 'idle', undefined, { name: 'beta' }),
+        session('seen', 'idle', undefined, { stoppedAt: 50 }),
+      ]
+      const due = new Map([
+        ['late', 500],
+        ['early', 100],
+        ['tie-b', 300],
+        ['tie-a', 300],
+      ])
+      expect(ids(buildRows(sessions, [], seenStop, due))).toEqual(['early', 'tie-a', 'tie-b', 'late', 'seen'])
+    })
+
+    it('without the due map no row is due', () => {
+      expect(buildRows([session('i', 'idle')], [], NONE_SEEN).map((r) => r.dueAt)).toEqual([undefined])
+    })
+  })
+
   it('puts a session that waits on the sessions it prompted right after the working ones, naming them', () => {
     // Invented pipes in the measured shape (design doc "Cross-session messages").
     const pipe = String.raw`\\.\pipe\LOCAL\cc-msg-0a1b2c3d4e5f60718293a4b5c6d7e8f9`

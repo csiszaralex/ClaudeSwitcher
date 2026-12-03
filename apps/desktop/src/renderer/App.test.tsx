@@ -1329,16 +1329,22 @@ describe('the timed exclusion (Shift+Delete, Shift+Backspace)', () => {
     expect(tags('gamma')).toEqual([EXCLUDED_TEXT.tag, until])
   })
 
-  it('brings a row back at the push with the teendő tag, quietly in its usual place', async () => {
+  it('brings a row back at the push with the teendő tag in its own colour, right below the requests', async () => {
     const until = START + HOUR
-    const { pushExcluded, settle } = await renderOverlay({ sessions: LIST, excludedUntil: [{ sessionId: sessionId(3), until }] })
-    expect(rowNames()).toEqual(['alpha', 'beta'])
+    const { pushExcluded, settle } = await renderOverlay({
+      sessions: LIST,
+      decisions: [bashRequest(2, 'pnpm test')],
+      excludedUntil: [{ sessionId: sessionId(3), until }],
+    })
+    expect(rowNames()).toEqual(['beta', 'alpha'])
     pushExcluded({ excluded: [], returned: [], due: [{ sessionId: sessionId(3), until }], todo: [] })
     await settle()
     expect(header()).toBeNull()
-    expect(rowNames()).toEqual(['alpha', 'beta', 'gamma'])
+    expect(rowNames()).toEqual(['beta', 'gamma', 'alpha'])
     expect(tags('gamma')).toEqual([EXCLUDED_TEXT.dueTag])
-    expect(row('gamma').querySelector('.excluded-tag')?.getAttribute('title')).toBe(EXCLUDED_TEXT.dueTitle(until, Date.now()))
+    const tag = row('gamma').querySelector('.excluded-tag')
+    expect(tag?.getAttribute('title')).toBe(EXCLUDED_TEXT.dueTitle(until, Date.now()))
+    expect(tag?.classList.contains('due-tag')).toBe(true)
   })
 
   it('takes the teendő tag off with Backspace, and the ✓ with it where there is one', async () => {
@@ -1348,8 +1354,10 @@ describe('the timed exclusion (Shift+Delete, Shift+Backspace)', () => {
       { sessionId: sessionId(2), until: START - 60_000 },
     ]
     const { api, user, settle } = await renderOverlay({ sessions: [LIST[0]!, finished], due })
-    // The ✓ row first.
-    expect(rowNames()).toEqual(['beta', 'alpha'])
+    // Both in the due group, by name at the same due time. Backspace on the ✓ row first.
+    expect(rowNames()).toEqual(['alpha', 'beta'])
+    await user.click(row('beta'))
+    expect(selectedName()).toBe('beta')
     await user.keyboard('{Backspace}')
     expect(api.clearFinish.mock.calls).toEqual([[sessionId(2)]])
     expect(api.clearDue.mock.calls).toEqual([[sessionId(2)]])
@@ -1467,9 +1475,11 @@ describe('the to-do mark (T)', () => {
     expect(tags('alpha')).toEqual([todoTag('once').text])
   })
 
-  it('shows one to-do tag on a row with the due mark too, the one set by hand', async () => {
-    await renderOverlay({ sessions: LIST, due: [{ sessionId: sessionId(1), until: START - 60_000 }], todo: [{ sessionId: sessionId(1), sticky: true }] })
-    expect(tags('alpha')).toEqual([todoTag('sticky').text])
+  it('shows one to-do tag on a row with the due mark too, the one set by hand, in the plain look and the due place', async () => {
+    await renderOverlay({ sessions: LIST, due: [{ sessionId: sessionId(3), until: START - 60_000 }], todo: [{ sessionId: sessionId(3), sticky: true }] })
+    expect(tags('gamma')).toEqual([todoTag('sticky').text])
+    expect(row('gamma').querySelector('.due-tag')).toBeNull()
+    expect(rowNames()[0]).toBe('gamma')
   })
 
   it('drops the tag at the push of the main process, after a jump or a new prompt ended a one-shot mark', async () => {

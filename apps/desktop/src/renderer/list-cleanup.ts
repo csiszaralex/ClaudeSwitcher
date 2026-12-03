@@ -207,6 +207,8 @@ export type RowPlace = 'list' | 'match' | 'group'
 export interface RowTag {
   text: string
   title: string
+  /** The due tag (`dueMarkOf`), which App colours so it stands out from the to-do mark set by hand. */
+  due?: true
 }
 
 /**
@@ -217,8 +219,19 @@ export interface RowTag {
  * (`doneKeyAction`) does not spend a press on a mark the row does not show.
  */
 export function dueMarkOf(row: { sessionId: string; session?: unknown }, exclusion: ExclusionState): number | undefined {
-  if (row.session === undefined || exclusion.excluded.has(row.sessionId) || exclusion.todo.has(row.sessionId)) return undefined
-  return exclusion.due.get(row.sessionId)
+  if (row.session === undefined || exclusion.todo.has(row.sessionId)) return undefined
+  return dueTimes(exclusion).get(row.sessionId)
+}
+
+/**
+ * The sessions with the due mark, to the time their exclusion passed, for the list's due group
+ * (`rows.ts` `buildRows`): every session whose time has passed and that is not excluded again. A
+ * to-do mark set by hand (`todo`) hides the due tag (`dueMarkOf`) but not the mark under it, which
+ * still ends with the first jump or a new exclusion (`main/excluded-sessions.ts`), so such a row
+ * keeps its place: pressing T never moves a row.
+ */
+export function dueTimes(exclusion: ExclusionState): ReadonlyMap<string, number> {
+  return new Map([...exclusion.due].filter(([sessionId]) => !exclusion.excluded.has(sessionId)))
 }
 
 /**
@@ -248,7 +261,7 @@ export function exclusionTags(row: GroupableRow, place: RowPlace, exclusion: Exc
     tags.push({ text: EXCLUDED_TEXT.returnedTag, title: EXCLUDED_TEXT.returnedTitle })
   }
   const due = dueMarkOf(row, exclusion)
-  if (due !== undefined) tags.push({ text: EXCLUDED_TEXT.dueTag, title: EXCLUDED_TEXT.dueTitle(due, now) })
+  if (due !== undefined) tags.push({ text: EXCLUDED_TEXT.dueTag, title: EXCLUDED_TEXT.dueTitle(due, now), due: true })
   const todo = exclusion.todo.get(row.sessionId)
   if (todo !== undefined) tags.push(todoTag(todo.mark))
   return tags
