@@ -6,9 +6,10 @@ import { foldForSearch } from './session-search.js'
  * The times of a timed exclusion (Shift+Delete or Shift+Backspace on a row, the bar under it,
  * `UntilBar.tsx`): the Hungarian time phrases the bar's field takes in every GUI language (`parseUntil`, pure, no AI:
  * what the user types is not translated), the bar's presets
- * (`untilPresets`), the next weekly reset (`nextWeeklyReset`), and how a time reads in the bar's
- * preview and in the row's tags (`untilClock`). Every time is the machine's local time, computed with
- * the `Date` setters, so a change of the clocks (DST) is the platform's.
+ * (`untilPresets`), the next weekly reset (`nextWeeklyReset`), how a time reads in the bar's
+ * preview and in the row's tags (`untilClock`), and the warning after midnight (`midnightWarning`).
+ * Every time is the machine's local time, computed with the `Date` setters, so a change of the
+ * clocks (DST) is the platform's.
  */
 
 /** The bar's texts, each read in the active language when it is used. */
@@ -21,6 +22,10 @@ export const UNTIL_TEXT = {
   },
   get mondayMorning(): string {
     return t('until.preset.mondayMorning')
+  },
+  /** The preset of this morning, only after midnight (`isAfterMidnight`). */
+  get thisMorning(): string {
+    return t('until.preset.thisMorning')
   },
   /** The preset of the weekly reset, while `config.json` has one (`weeklyReset`). */
   get weeklyReset(): string {
@@ -46,6 +51,8 @@ export const UNTIL_TEXT = {
   },
   /** The preview of a resolved time. */
   preview: (until: number, now: number): string => t('until.until', { when: untilClock(until, now) }),
+  /** The warning under the preview after midnight (`midnightWarning`): the time by its weekday, never as `holnap`. */
+  afterMidnight: (until: number): string => t('until.afterMidnight', { when: weekdayClock(until) }),
   get keys(): string {
     return t('until.keys')
   },
@@ -99,8 +106,19 @@ const MINUTES_OF_UNIT: Readonly<Record<string, number>> = { perc: 1, ora: 60 }
 const CLOCK = /^(\d{1,2})(?::(\d{2}))?$/
 const CLOCK_H = /^(\d{1,2})h$/
 
+/**
+ * A resolved time. `relativeDays` is set when the phrase named its day from today (`ma` 0, `holnap`
+ * 1, `holnapután` 2): after midnight such a day counts from the day that has just begun
+ * (`midnightWarning`).
+ */
+export interface UntilTime {
+  kind: 'time'
+  until: number
+  relativeDays?: number
+}
+
 /** What the bar's field reads: a time, a time already gone, or nothing it understands. */
-export type UntilParse = { kind: 'time'; until: number } | { kind: 'past' } | { kind: 'unknown' }
+export type UntilParse = UntilTime | { kind: 'past' } | { kind: 'unknown' }
 
 const UNKNOWN: UntilParse = { kind: 'unknown' }
 
@@ -168,7 +186,7 @@ function dayTimeOf(words: readonly string[], now: number): UntilParse | undefine
   const relative = RELATIVE_DAYS[first]
   if (relative !== undefined) {
     const until = atDay(now, relative, hour, minute)
-    return until > now ? { kind: 'time', until } : { kind: 'past' }
+    return until > now ? { kind: 'time', until, relativeDays: relative } : { kind: 'past' }
   }
   const weekday = WEEKDAYS.get(first)
   if (weekday === undefined) return undefined
@@ -216,31 +234,63 @@ export function nextWeeklyReset(reset: WeeklyReset, now: number): number {
 /** One preset of the bar: its label and its time. */
 export interface UntilPreset {
   label: string
-  until: number
+  time: UntilTime
 }
 
-/** The fixed presets: the phrase the parser reads for its time, and its label in the active language. */
-const FIXED_PRESETS: readonly { phrase: string; label: () => string }[] = [
+/**
+ * The hour the night ends: from midnight until this hour (04:00) a `holnap` most likely means the
+ * coming morning, which is already today (`isAfterMidnight`).
+ */
+const NIGHT_ENDS_HOUR = 4
+
+/** Whether `now` is after midnight and before `NIGHT_ENDS_HOUR`, local time. */
+function isAfterMidnight(now: number): boolean {
+  return new Date(now).getHours() < NIGHT_ENDS_HOUR
+}
+
+/**
+ * The fixed presets: the phrase the parser reads for its time, its label in the active language,
+ * and whether it shows only after midnight (`isAfterMidnight`).
+ */
+const FIXED_PRESETS: readonly { phrase: string; label: () => string; afterMidnightOnly?: true }[] = [
+  // After midnight "this morning" is the morning the user usually means (the owner, 2026-12-03).
+  { phrase: 'ma reggel', label: () => UNTIL_TEXT.thisMorning, afterMidnightOnly: true },
   { phrase: '1 óra', label: () => UNTIL_TEXT.oneHour },
   { phrase: 'holnap reggel', label: () => UNTIL_TEXT.tomorrowMorning },
   { phrase: 'hétfő reggel', label: () => UNTIL_TEXT.mondayMorning },
 ]
 
 /**
- * The bar's presets at `now`, in their order: one hour (`1 óra`), tomorrow morning (`holnap
- * reggel`), Monday morning (`hétfő reggel`), then the weekly reset while `config.json` has one, and
- * the session's usage limit reset while it (`limitResetsAt`, renderer `usage-limit.ts`
+ * The bar's presets at `now`, in their order: after midnight (`isAfterMidnight`) this morning (`ma
+ * reggel`, the same clock time as `holnap reggel`) first, then one hour (`1 óra`), tomorrow morning
+ * (`holnap reggel`), Monday morning (`hétfő reggel`), then the weekly reset while `config.json` has
+ * one, and the session's usage limit reset while it (`limitResetsAt`, renderer `usage-limit.ts`
  * `sessionUsageLimit`) is in the future. The first one is what Enter takes on an empty field.
  */
 export function untilPresets(now: number, weeklyReset: WeeklyReset | undefined, limitResetsAt: number | undefined): UntilPreset[] {
   const presets: UntilPreset[] = []
   for (const preset of FIXED_PRESETS) {
+    if (preset.afterMidnightOnly === true && !isAfterMidnight(now)) continue
     const parsed = parseUntil(preset.phrase, now, undefined)
-    if (parsed.kind === 'time') presets.push({ label: preset.label(), until: parsed.until })
+    if (parsed.kind === 'time') presets.push({ label: preset.label(), time: parsed })
   }
-  if (weeklyReset !== undefined) presets.push({ label: UNTIL_TEXT.weeklyReset, until: nextWeeklyReset(weeklyReset, now) })
-  if (limitResetsAt !== undefined && limitResetsAt > now) presets.push({ label: UNTIL_TEXT.limitReset, until: limitResetsAt })
+  if (weeklyReset !== undefined) presets.push({ label: UNTIL_TEXT.weeklyReset, time: { kind: 'time', until: nextWeeklyReset(weeklyReset, now) } })
+  if (limitResetsAt !== undefined && limitResetsAt > now) presets.push({ label: UNTIL_TEXT.limitReset, time: { kind: 'time', until: limitResetsAt } })
   return presets
+}
+
+/**
+ * The warning the bar shows under its preview (`UNTIL_TEXT.afterMidnight`), or `undefined`: after
+ * midnight (`isAfterMidnight`), for a time whose phrase named a later day from today
+ * (`UntilTime.relativeDays`: `holnap`, `holnapután`, the `holnap reggel` preset included), because
+ * at 01:30 a user who says `holnap` most likely means the coming morning, which is today. Not for a
+ * phrase that names today (`ma reggel`), a weekday (it names its day outright), a duration (`1 óra`,
+ * `2 nap`: counted from now), a part of the day or a time alone (today while it is ahead), or the
+ * weekly and the limit reset. It never blocks: Enter still takes the time.
+ */
+export function midnightWarning(choice: UntilParse, now: number): string | undefined {
+  if (choice.kind !== 'time' || choice.relativeDays === undefined || choice.relativeDays < 1 || !isAfterMidnight(now)) return undefined
+  return UNTIL_TEXT.afterMidnight(choice.until)
 }
 
 const DAY_MS = 86_400_000
@@ -264,10 +314,20 @@ function twoDigits(value: number): string {
  */
 export function untilClock(at: number, now: number): string {
   const date = new Date(at)
-  const time = `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`
   // Rounded: a day with a change of the clocks is 23 or 25 hours long.
   const days = Math.round((midnight(at) - midnight(now)) / DAY_MS)
-  return t('time.dayAndTime', { day: dayWord(days, date), time })
+  return t('time.dayAndTime', { day: dayWord(days, date), time: clockText(date) })
+}
+
+/** A time as its weekday and its `HH:MM`, whatever day it is (`csütörtök 08:00`), for the warning after midnight. */
+function weekdayClock(at: number): string {
+  const date = new Date(at)
+  return t('time.dayAndTime', { day: weekdayName(date.getDay()), time: clockText(date) })
+}
+
+/** The `HH:MM` of a local time. */
+function clockText(date: Date): string {
+  return `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`
 }
 
 /** The day of `date`, `days` days from today, as `untilClock` names it. */

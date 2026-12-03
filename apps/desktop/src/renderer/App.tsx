@@ -31,6 +31,7 @@ import { armUntil, shortcutAllowed, type KeyHistory } from './key-guard.js'
 import {
   doneKeyAction,
   dueMarkOf,
+  dueTimes,
   EXCLUDED_GROUP_ID,
   EXCLUDED_TEXT,
   exclusionTags,
@@ -171,8 +172,9 @@ export function App({
   const [untilBarId, setUntilBarId] = useState<string | undefined>()
 
   // All rows: the sessions, plus a row of its own for each pending request whose session the
-  // snapshot does not know yet, in the list's order (rows.ts).
-  const allRows = buildRows(sessions, decisions, seenFinishes)
+  // snapshot does not know yet, in the list's order (rows.ts), the ones back from a timed exclusion
+  // with the due mark right after the requests (list-cleanup.ts `dueTimes`).
+  const allRows = buildRows(sessions, decisions, seenFinishes, dueTimes(exclusion))
   // What the list shows (list-cleanup.ts `listView`): the rows not in the excluded group, or while
   // the search is open its matches among them and then its matches in the group, in the same order;
   // then, while the search is closed, the group's header and, while it is open, its rows. The
@@ -771,7 +773,7 @@ export function App({
               </span>
             )}
             {exclusionTags(row, place, exclusion, now).map((tag) => (
-              <span key={tag.text} className="excluded-tag" title={tag.title}>
+              <span key={tag.text} className={tag.due === true ? 'excluded-tag due-tag' : 'excluded-tag'} title={tag.title}>
                 {tag.text}
               </span>
             ))}

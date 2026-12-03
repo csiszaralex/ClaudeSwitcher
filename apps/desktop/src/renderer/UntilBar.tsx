@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react'
 import type { WeeklyReset } from '../shared/excluded-sessions.js'
-import { parseUntil, UNTIL_TEXT, untilPresets, type UntilParse } from './until-time.js'
+import { midnightWarning, parseUntil, UNTIL_TEXT, untilPresets, type UntilParse } from './until-time.js'
 
 /**
  * What the bar would confirm now: the focused preset's time; on an empty field the first preset's
@@ -9,7 +9,7 @@ import { parseUntil, UNTIL_TEXT, untilPresets, type UntilParse } from './until-t
 function choiceOf(focused: number, text: string, now: number, weeklyReset: WeeklyReset | undefined, limitResetsAt: number | undefined): UntilParse {
   const presets = untilPresets(now, weeklyReset, limitResetsAt)
   const preset = focused >= 0 ? presets[focused] : text.trim() === '' ? presets[0] : undefined
-  if (preset !== undefined) return { kind: 'time', until: preset.until }
+  if (preset !== undefined) return preset.time
   return focused >= 0 ? { kind: 'unknown' } : parseUntil(text, now, weeklyReset)
 }
 
@@ -28,9 +28,10 @@ function previewOf(choice: UntilParse, now: number): string {
 /**
  * The time bar under a row (Shift+Delete, list-cleanup.ts `isTimedExcludeKey`): the presets
  * (`until-time.ts` `untilPresets`), a field for a Hungarian time phrase (`parseUntil`) and a preview
- * of the time it resolves to. Enter confirms the focused preset, or the field's phrase (on an empty
- * field the first preset); a phrase the bar cannot use (`Nem értem`, or a time gone already) does
- * nothing. Esc closes it without a change. Tab and Shift+Tab move the focus around the field and the
+ * of the time it resolves to, with a warning line after midnight for a time that names a later day
+ * from today (`until-time.ts` `midnightWarning`), which blocks nothing. Enter confirms the focused
+ * preset, or the field's phrase (on an empty field the first preset); a phrase the bar cannot use
+ * (`Nem értem`, or a time gone already) does nothing. Esc closes it without a change. Tab and Shift+Tab move the focus around the field and the
  * presets, ←/→ between the presets; a click on a preset confirms it.
  *
  * Every key pressed in it stays in it (`onKeyDown`, `onKeyUp`): neither App's window handler (the
@@ -63,6 +64,7 @@ export function UntilBar({
   const presetButtons = useRef<(HTMLButtonElement | null)[]>([])
   const presets = untilPresets(now, weeklyReset, limitResetsAt)
   const choice = choiceOf(focused, text, now, weeklyReset, limitResetsAt)
+  const warning = midnightWarning(choice, now)
 
   useEffect(() => {
     window.addEventListener('blur', onClose)
@@ -145,7 +147,7 @@ export function UntilBar({
           }}
           type="button"
           className="until-preset"
-          title={UNTIL_TEXT.preview(preset.until, now)}
+          title={UNTIL_TEXT.preview(preset.time.until, now)}
           onFocus={() => {
             setFocused(index)
           }}
@@ -180,6 +182,12 @@ export function UntilBar({
         {previewOf(choice, now)}
       </span>
       <span className="until-keys">{UNTIL_TEXT.keys}</span>
+      {/* A line of its own under the rest; only a warning: Enter still takes the time the preview shows. */}
+      {warning !== undefined && (
+        <span className="until-warning" aria-live="polite">
+          {warning}
+        </span>
+      )}
     </li>
   )
 }

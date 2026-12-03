@@ -6,7 +6,7 @@ import { useShownValue } from './useShownValue.js'
  * sends them (`shared/session-finished.ts` `seenFinishesReply`): `[sessionId, stoppedAt, cleared]`
  * triples. Never throws: a malformed triple drops out, anything else gives an empty map, so the
  * worst case is a green ✓ that should be blue or gone, in the unseen finishes' group of the list
- * instead of the seen ones' or the idle ones' (`rows.ts` `TONE_RANK`).
+ * instead of the seen ones' or the idle ones' (`rows.ts` `GROUP_RANK`).
  */
 export function readSeenFinishes(raw: unknown): SeenFinishes {
   const seen = new Map<string, { stoppedAt: number; cleared: boolean }>()

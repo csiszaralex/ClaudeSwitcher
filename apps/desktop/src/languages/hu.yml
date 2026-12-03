@@ -282,12 +282,14 @@ messages:
   until.preset.oneHour: "1 óra"
   until.preset.tomorrowMorning: "holnap reggel"
   until.preset.mondayMorning: "hétfő reggel"
+  until.preset.thisMorning: "ma reggel"
   until.preset.weeklyReset: "heti limit resetig"
   until.preset.limitReset: "limit resetig"
   until.placeholder: "Mikorig? Például: 2 óra, holnap 9, csütörtök reggel"
   until.fieldLabel: "Mikorig zárod ki a sessiont"
   until.unknown: "Nem értem"
   until.past: "Ez az időpont már elmúlt"
+  until.afterMidnight: "Már elmúlt éjfél: ez {when}. Biztos?"
   until.keys: "Enter: kizárás · Tab: a gombok · Esc: mégse"
 
   # The auto-accept mode.
