@@ -368,17 +368,20 @@ body {
 .edit-preview .diff-same { color: var(--text-dim); }
 .edit-preview p { margin: 0 0 8px; }
 .decision-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
-/* The three rule buttons in one grey box, titled (decision-actions.ts `RULE_GROUP_TITLE`). */
+/* The three rule buttons in one grey box, its title above them (decision-actions.ts `ruleGroupTitle`).
+   Allow and Deny beside it stand level with the rule buttons: the row aligns the last line's text. */
+.decision-row.with-rules { align-items: last baseline; }
 .rule-group {
   display: flex;
-  gap: 4px;
-  align-items: center;
-  padding: 2px 3px 2px 8px;
+  flex-direction: column;
+  gap: 1px;
+  padding: 1px 3px 3px;
   border: 1px solid var(--border);
   border-radius: 5px;
   background: var(--bg);
 }
-.rule-group-title { color: var(--text-dim); font-size: 12px; margin-right: 2px; }
+.rule-group-title { padding-left: 4px; color: var(--text-dim); font-size: 11px; line-height: 1.3; }
+.rule-group-buttons { display: flex; gap: 4px; }
 .decision-error { margin: 6px 0 0; color: var(--danger); }
 .decision button {
   padding: 4px 10px;
