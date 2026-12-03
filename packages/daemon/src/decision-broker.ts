@@ -82,6 +82,11 @@ export interface DecisionChange {
    * from every other kind. Absent on all other changes.
    */
   readonly resolvedSessionId?: string
+  /**
+   * With `resolvedSessionId` only: whether the app's answer allowed the call (`behavior: 'allow'`:
+   * a plain allow, a rule, an edit mode, a question's answers), so the session works on.
+   */
+  readonly allowed?: boolean
 }
 
 const NO_ABORT: DecisionChange = { abortedSessionId: undefined }
@@ -286,7 +291,11 @@ export class DecisionBroker {
     if (pending.view.released) return brokerRefusal('request-released')
     const result = buildHookResponse(pending.view, decision)
     if (!result.ok) return result
-    this.#finish(id, result.body, reason, { abortedSessionId: undefined, resolvedSessionId: pending.view.sessionId })
+    this.#finish(id, result.body, reason, {
+      abortedSessionId: undefined,
+      resolvedSessionId: pending.view.sessionId,
+      allowed: result.body.hookSpecificOutput.decision['behavior'] === 'allow',
+    })
     return { ok: true }
   }
 

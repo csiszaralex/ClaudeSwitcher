@@ -254,11 +254,12 @@ describe('startDaemon: held decisions', () => {
 
     expect(daemon.decide(pending!.id, { type: 'allow' })).toEqual({ ok: true })
     await response
-    expect(daemon.state().sessions[0]?.status).toBe('idle')
+    // Allowed, so working at once (`session-store.ts` `#allowedAt`), not waiting.
+    expect(daemon.state().sessions[0]?.status).toBe('working')
     expect(daemon.state().sessions[0]?.notificationText).toBeUndefined()
 
     await postHook(daemon, '/hooks/notification', prompt)
-    expect(daemon.state().sessions[0]?.status).toBe('idle')
+    expect(daemon.state().sessions[0]?.status).toBe('working')
   })
 
   it('sends the decided session as no longer waiting in a single state', async () => {
@@ -278,7 +279,18 @@ describe('startDaemon: held decisions', () => {
     const states = statesOf(updates)
     expect(states).toHaveLength(1)
     expect(states[0]?.decisions).toEqual([])
-    expect(states[0]?.sessions[0]?.status).toBe('idle')
+    expect(states[0]?.sessions[0]?.status).toBe('working')
+  })
+
+  it('shows a session the app denied as idle, not working', async () => {
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
+    const daemon = running
+    await daemon.refresh()
+    void postHook(daemon, '/hooks/permission-request', { ...hookPayload('permissionRequest_bash'), session_id: 'sid-100' })
+    const [pending] = await waitFor(() => daemon.state().decisions)
+
+    expect(daemon.decide(pending!.id, { type: 'deny', message: 'not now' })).toEqual({ ok: true })
+    expect(daemon.state().sessions[0]?.status).toBe('idle')
   })
 
   it('answers a request its AutoDecider takes at once, and never sends it as pending', async () => {
@@ -308,7 +320,8 @@ describe('startDaemon: held decisions', () => {
 
     expect(decided).toEqual(['Bash'])
     expect(daemon.state().decisions).toEqual([])
-    expect(daemon.state().sessions[0]?.status).toBe('idle')
+    // The mode's allow is an allow from the app too: the session works on.
+    expect(daemon.state().sessions[0]?.status).toBe('working')
     for (const state of statesOf(updates)) expect(state.decisions).toEqual([])
   })
 

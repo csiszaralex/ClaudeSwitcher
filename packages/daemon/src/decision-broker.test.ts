@@ -450,7 +450,30 @@ describe('DecisionBroker', () => {
     expect(listener).toHaveBeenLastCalledWith({
       abortedSessionId: undefined,
       resolvedSessionId: view!.sessionId,
+      allowed: true,
     })
+  })
+
+  it('reports whether the app allowed: every allow form yes, a deny no', () => {
+    const cases: [UserDecision, boolean][] = [
+      [{ type: 'allow' }, true],
+      [{ type: 'allow-with-rules', rules: [{ toolName: 'Bash', ruleContent: 'pnpm test:*' }], destination: 'session' }, true],
+      [{ type: 'deny', message: 'not now' }, false],
+      [{ type: 'deny' }, false],
+    ]
+    for (const [decision, allowed] of cases) {
+      const broker = new DecisionBroker(fakeClock())
+      const listener = vi.fn()
+      broker.onChange(listener)
+      void broker.hold(parsedPayload('permissionRequest_bash'))
+      const [view] = broker.views()
+      expect(broker.decide(view!.id, decision).ok).toBe(true)
+      expect(listener.mock.lastCall?.[0], decision.type).toEqual({
+        abortedSessionId: undefined,
+        resolvedSessionId: view!.sessionId,
+        allowed,
+      })
+    }
   })
 
   it('does not report resolvedSessionId when a decision is refused or closed elsewhere', () => {
@@ -542,7 +565,7 @@ describe('DecisionBroker: an AutoDecider', () => {
     expect(broker.views()).toEqual([])
     // One emit, the resolved one, with the request already gone: nothing read it as pending.
     expect(seen).toEqual([0])
-    expect(changes).toEqual([{ abortedSessionId: undefined, resolvedSessionId: request.sessionId }])
+    expect(changes).toEqual([{ abortedSessionId: undefined, resolvedSessionId: request.sessionId, allowed: true }])
     expect(asked).toHaveLength(1)
     expect(told).toEqual([{ id: asked[0], result: { ok: true } }])
   })

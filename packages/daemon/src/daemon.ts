@@ -277,7 +277,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
 
   // `resolvedSessionId` marks a change the app itself caused (a successful decide), so the store
   // can clear the pending state and the Notification wait in one step, with a single broadcast.
-  decisions.onChange(({ abortedSessionId, resolvedSessionId }) => {
+  decisions.onChange(({ abortedSessionId, resolvedSessionId, allowed }) => {
     // The oldest pending decision per session: while it lasts, the session is waiting. The store
     // emits and that broadcasts: the list of decisions goes out this way too.
     const pendingSince = decisions.pendingSinceBySession()
@@ -286,7 +286,10 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     // close takes the wait away.
     const abortedByClient =
       abortedSessionId !== undefined && !pendingSince.has(abortedSessionId) ? abortedSessionId : undefined
-    sessions.applyPending(pendingSince, Date.now(), resolvedSessionId, abortedByClient)
+    // An allow from the app (the panel, a rule, an answer, the auto-accept mode) shows the session
+    // working at once, not idle until the next scan (`session-store.ts` `#allowedAt`).
+    const allowedByApp = allowed === true ? resolvedSessionId : undefined
+    sessions.applyPending(pendingSince, Date.now(), resolvedSessionId, abortedByClient, allowedByApp)
   })
 
   // Per session, the transcript's path and reading while the file stays unchanged (`transcript-cache.ts`).

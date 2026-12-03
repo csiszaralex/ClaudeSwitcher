@@ -1,4 +1,4 @@
-import type { LiveSession, SessionActivity, SubagentView } from '@claudeswitcher/core'
+import { POLL_INTERVAL_MS, type LiveSession, type SessionActivity, type SubagentView } from '@claudeswitcher/core'
 import { describe, expect, it, vi } from 'vitest'
 import { SessionStore } from './session-store.js'
 
@@ -612,5 +612,88 @@ describe('SessionStore.statusUpdatedAt', () => {
     expect(store.statusUpdatedAt('s1')).toBe(1_500)
     expect(store.statusUpdatedAt('s2')).toBeUndefined()
     expect(store.statusUpdatedAt('s3')).toBeUndefined()
+  })
+})
+
+describe('SessionStore: working right after an allow', () => {
+  /** A session whose request the registry shows as waiting (stamped 1 s), held since 1 s, then decided by the app at 2 s. */
+  function decided(allowed: boolean): SessionStore {
+    const store = new SessionStore()
+    store.applySnapshot([live('s1', { status: 'waiting', statusUpdatedAt: 1_000 })], noActivity, 1_500)
+    store.applyPending(new Map([['s1', 1_000]]), 1_000)
+    store.applyPending(new Map(), 2_000, 's1', undefined, allowed ? 's1' : undefined)
+    return store
+  }
+  const status = (store: SessionStore): string | undefined => store.views()[0]?.status
+
+  it('shows the session working at once, though the snapshot knows nothing newer than the prompt', () => {
+    expect(status(decided(true))).toBe('working')
+  })
+
+  it('does not make a denied session working: the code does not know that it goes on', () => {
+    expect(status(decided(false))).toBe('idle')
+  })
+
+  it('keeps working over a snapshot whose registry status is still the old one', () => {
+    const store = decided(true)
+    store.applySnapshot([live('s1', { status: 'waiting', statusUpdatedAt: 1_000 })], noActivity, 4_000)
+    expect(status(store)).toBe('working')
+  })
+
+  it('gives way to a registry status written after the allow', () => {
+    const idle = decided(true)
+    idle.applySnapshot([live('s1', { status: 'idle', statusUpdatedAt: 2_500 })], noActivity, 4_000)
+    expect(status(idle)).toBe('idle')
+
+    const busy = decided(true)
+    busy.applySnapshot([live('s1', { status: 'busy', statusUpdatedAt: 2_500 })], noActivity, 4_000)
+    expect(status(busy)).toBe('working')
+    // The mark is gone, so the registry decides from here on.
+    busy.applySnapshot([live('s1', { status: 'idle', statusUpdatedAt: 5_000 })], noActivity, 6_000)
+    expect(status(busy)).toBe('idle')
+  })
+
+  it('ends after its bound when nothing newer comes (a record without a status)', () => {
+    const store = new SessionStore()
+    store.applySnapshot([live('s1')], noActivity, 500)
+    store.applyPending(new Map([['s1', 1_000]]), 1_000)
+    store.applyPending(new Map(), 2_000, 's1', undefined, 's1')
+    store.applySnapshot([live('s1')], noActivity, 2_000 + POLL_INTERVAL_MS)
+    expect(status(store)).toBe('working')
+    store.applySnapshot([live('s1')], noActivity, 62_000)
+    expect(status(store)).toBe('idle')
+  })
+
+  it('ends at a Stop and at a SessionEnd', () => {
+    const stopped = decided(true)
+    stopped.applyLifecycle({ sessionId: 's1', cwd: 'c', kind: 'stop' }, 3_000)
+    expect(status(stopped)).toBe('idle')
+
+    const ended = decided(true)
+    ended.applyLifecycle({ sessionId: 's1', cwd: 'c', kind: 'end' }, 3_000)
+    // The ended session is gone from the views; the next snapshot that still lists it shows it idle.
+    ended.applySnapshot([live('s1', { status: 'waiting', statusUpdatedAt: 1_000 })], noActivity, 4_000)
+    expect(status(ended)).toBe('idle')
+  })
+
+  it('ends at a deny or a native No of a later request', () => {
+    const denied = decided(true)
+    denied.applyPending(new Map([['s1', 3_000]]), 3_000)
+    expect(status(denied)).toBe('waiting')
+    denied.applyPending(new Map(), 4_000, 's1')
+    expect(status(denied)).toBe('idle')
+
+    const aborted = decided(true)
+    aborted.applyPending(new Map([['s1', 3_000]]), 3_000)
+    aborted.applyPending(new Map(), 4_000, undefined, 's1')
+    expect(status(aborted)).toBe('idle')
+  })
+
+  it('lets a new wait show over it', () => {
+    const store = decided(true)
+    store.applyPending(new Map([['s1', 3_000]]), 3_000)
+    expect(status(store)).toBe('waiting')
+    store.applyPending(new Map(), 4_000, 's1', undefined, 's1')
+    expect(status(store)).toBe('working')
   })
 })
