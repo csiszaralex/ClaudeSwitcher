@@ -336,10 +336,13 @@ body {
 }
 /* It stands above the command (DecisionContent): the gap below it comes from the command's top margin. */
 .decision-description { margin: 8px 0 0; color: var(--text-soft); }
-/* A git call's plain line (git-explain.ts), quiet like the description; a dangerous one is a
-   `.decision-warning`. */
-.git-explain { margin: 8px 0 0; color: var(--text-dim); }
+/* A git call's plain line (git-explain.ts): quieter than the description (smaller, fainter, the
+   lines of one command close together), since a command can make many git calls. A dangerous one is
+   a `.decision-warning` instead and stays loud. */
+.git-explain { margin: 6px 0 0; color: var(--text-faint); font-size: 11px; }
+.git-explain + .git-explain { margin-top: 2px; }
 .git-call { font: 12px Consolas, "Cascadia Mono", monospace; }
+.git-explain .git-call { font-size: 11px; }
 .decision-details { margin: 0 0 6px; }
 .decision-details summary { color: var(--text-dim); cursor: pointer; }
 .decision-details summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
