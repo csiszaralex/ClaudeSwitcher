@@ -62,8 +62,8 @@ export interface ExcludedSessions {
    */
   exclude(sessionId: string, sessions: readonly LiveSession[]): boolean
   /**
-   * Excludes a session until `until` (epoch ms, Shift+Delete), or sets a new time for one excluded
-   * already (its `whileRunning` stays). Refuses (false, nothing changes) an `until` that is not a
+   * Excludes a session until `until` (epoch ms, Shift+Delete or Shift+Backspace), or sets a new
+   * time for one excluded already (its `whileRunning` stays). Refuses (false, nothing changes) an `until` that is not a
    * finite number or not after `now`, so a misread time never hides a session; it is IPC input,
    * hence `unknown`. A session not excluded yet must be one of the live `sessions`, as for
    * `exclude`, and loses its returned and due marks. True when anything changed.
@@ -73,7 +73,7 @@ export interface ExcludedSessions {
   include(sessionId: string): boolean
   /** Ends the session's returned and due marks: the user jumped to it from the overlay. True when it had one. */
   acknowledgeReturn(sessionId: string): boolean
-  /** Ends the session's due mark only: Backspace on its row. True when it had one. */
+  /** Ends the session's due mark only: Delete or Backspace on its row. True when it had one. */
   clearDue(sessionId: string): boolean
   /**
    * From the live `sessions` at `now`, called with every tray tick: turns each exclusion whose time
@@ -103,7 +103,7 @@ function isFutureTime(until: unknown, now: number): until is number {
 }
 
 /**
- * The sessions the user moved out of the list (Delete on a row, or Shift+Delete with a time), kept
+ * The sessions the user moved out of the list (Delete or Backspace on a row, Shift with a time), kept
  * across restarts in `config.json`; the ones that came back by themselves because they started
  * running (the returned marks, in memory only: after a restart no row carries one); and the ones
  * whose time passed (the due marks, kept in `config.json` too: the time may pass while the app is

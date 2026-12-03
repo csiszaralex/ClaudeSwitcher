@@ -44,7 +44,7 @@ function fetchExcludedSessions(): Promise<unknown> {
  * The sessions the user moved out of the list, and the ones that came back because they started
  * running or because their time passed, as the main process keeps them (`main/excluded-sessions.ts`).
  * Read when the page loads and on every `shown`; the reply of a Delete (`setExcluded`), of a time
- * from the bar (`setExcludedUntil`) and of a Backspace on a due row (`clearDue`) answers with the
+ * from the bar (`setExcludedUntil`) and of a Delete or Backspace on a due row (`clearDue`) answers with the
  * whole value, which App passes to the returned function, so the row moves at once; and every push
  * of the main process (a session that came back, a mark the first jump ended, a session gone) goes
  * through the same reply order (`useShownValue`), as `useAutoAccept`'s.

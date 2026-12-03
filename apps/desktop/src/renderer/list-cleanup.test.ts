@@ -1,20 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionStatus } from '@claudeswitcher/core'
 import {
+  doneKeyAction,
   dueMarkOf,
   EXCLUDED_GROUP_ID,
   EXCLUDED_TEXT,
   exclusionTags,
   groupArrow,
   inExcludedGroup,
-  isClearFinishKey,
-  isExcludeKey,
+  isDoneKey,
   isTimedExcludeKey,
   keptRows,
   listView,
   selectionAfterChange,
   showsExcludedTag,
   showsFinishMark,
+  type ExclusionState,
 } from './list-cleanup.js'
 import type { MarkerTone } from './session-marker.js'
 
@@ -28,16 +29,19 @@ const key = (name: string, extra: Partial<{ repeat: boolean; ctrlKey: boolean; a
   ...extra,
 })
 
-describe('isClearFinishKey', () => {
-  it('is a plain Backspace', () => {
-    expect(isClearFinishKey(key('Backspace'))).toBe(true)
+describe('isDoneKey', () => {
+  it('is a plain Delete and a plain Backspace, the same key', () => {
+    expect(isDoneKey(key('Delete'))).toBe(true)
+    expect(isDoneKey(key('Backspace'))).toBe(true)
   })
 
   it('is not with a modifier, held down, or another key', () => {
-    for (const modifier of ['ctrlKey', 'altKey', 'metaKey', 'shiftKey', 'repeat'] as const) {
-      expect(isClearFinishKey(key('Backspace', { [modifier]: true }))).toBe(false)
+    for (const name of ['Delete', 'Backspace']) {
+      for (const modifier of ['ctrlKey', 'altKey', 'metaKey', 'shiftKey', 'repeat'] as const) {
+        expect(isDoneKey(key(name, { [modifier]: true }))).toBe(false)
+      }
     }
-    for (const other of ['Delete', 'b', ' ', 'Enter']) expect(isClearFinishKey(key(other))).toBe(false)
+    for (const other of ['b', 'd', 'Del', ' ', 'Enter', 'Insert']) expect(isDoneKey(key(other))).toBe(false)
   })
 })
 
@@ -61,31 +65,58 @@ describe('showsFinishMark', () => {
   })
 })
 
-describe('isExcludeKey', () => {
-  it('is a plain Delete', () => {
-    expect(isExcludeKey(key('Delete'))).toBe(true)
+describe('doneKeyAction', () => {
+  const ID = '6f1c2a3e-0000-4000-8000-000000000042'
+  const SESSION = { sessionId: ID }
+  const row = (tone: MarkerTone) => ({ sessionId: ID, session: SESSION, marker: { tone } })
+  const exclusion = (excluded: string[], due: [string, number][] = []): ExclusionState => ({
+    excluded: new Set(excluded),
+    whileRunning: new Set(),
+    returned: new Set(),
+    until: new Map(),
+    due: new Map(due),
+    weeklyReset: undefined,
   })
 
-  it('is not with a modifier, held down, or another key', () => {
-    for (const modifier of ['ctrlKey', 'altKey', 'metaKey', 'shiftKey', 'repeat'] as const) {
-      expect(isExcludeKey(key('Delete', { [modifier]: true }))).toBe(false)
+  it('clears first: on a row with a ✓, green or blue, or with the due mark', () => {
+    expect(doneKeyAction(row('done'), exclusion([]))).toBe('clear')
+    expect(doneKeyAction(row('seen'), exclusion([]))).toBe('clear')
+    expect(doneKeyAction(row('idle'), exclusion([], [[ID, 1_000]]))).toBe('clear')
+    expect(doneKeyAction(row('working'), exclusion([], [[ID, 1_000]]))).toBe('clear')
+  })
+
+  it('excludes a row without a ✓ and a due mark, a ◷ row included', () => {
+    for (const tone of ['waiting', 'choice', 'released', 'working', 'waits-on', 'limit', 'idle'] as const) {
+      expect(doneKeyAction(row(tone), exclusion([]))).toBe('exclude')
     }
-    for (const other of ['Backspace', 'd', 'Del', 'Enter']) expect(isExcludeKey(key(other))).toBe(false)
+  })
+
+  it('brings an excluded row back at once, a ✓ or not', () => {
+    expect(doneKeyAction(row('done'), exclusion([ID]))).toBe('include')
+    expect(doneKeyAction(row('idle'), exclusion([ID]))).toBe('include')
+  })
+
+  it('does nothing on a row without a session', () => {
+    expect(doneKeyAction({ sessionId: ID, session: undefined, marker: { tone: 'done' } }, exclusion([]))).toBeUndefined()
   })
 })
 
 describe('isTimedExcludeKey', () => {
-  it('is Shift+Delete, which plain Delete (isExcludeKey) is not', () => {
-    expect(isTimedExcludeKey(key('Delete', { shiftKey: true }))).toBe(true)
-    expect(isExcludeKey(key('Delete', { shiftKey: true }))).toBe(false)
-    expect(isTimedExcludeKey(key('Delete'))).toBe(false)
+  it('is Shift+Delete and Shift+Backspace, which the plain done key (isDoneKey) is not', () => {
+    for (const name of ['Delete', 'Backspace']) {
+      expect(isTimedExcludeKey(key(name, { shiftKey: true }))).toBe(true)
+      expect(isDoneKey(key(name, { shiftKey: true }))).toBe(false)
+      expect(isTimedExcludeKey(key(name))).toBe(false)
+    }
   })
 
   it('is not with Ctrl, Alt or Meta, held down, or another key', () => {
-    for (const modifier of ['ctrlKey', 'altKey', 'metaKey', 'repeat'] as const) {
-      expect(isTimedExcludeKey(key('Delete', { shiftKey: true, [modifier]: true }))).toBe(false)
+    for (const name of ['Delete', 'Backspace']) {
+      for (const modifier of ['ctrlKey', 'altKey', 'metaKey', 'repeat'] as const) {
+        expect(isTimedExcludeKey(key(name, { shiftKey: true, [modifier]: true }))).toBe(false)
+      }
     }
-    for (const other of ['Backspace', 'D', 'Del', 'Insert']) expect(isTimedExcludeKey(key(other, { shiftKey: true }))).toBe(false)
+    for (const other of ['D', 'Del', 'Insert']) expect(isTimedExcludeKey(key(other, { shiftKey: true }))).toBe(false)
   })
 })
 
@@ -264,7 +295,7 @@ describe('the excluded group', () => {
       const DUE = { text: EXCLUDED_TEXT.dueTag, title: EXCLUDED_TEXT.dueTitle(LATER, NOW) }
       expect(exclusionTags(row(A, 'alpha'), 'list', state([], [], [], [], [[A, LATER]]), NOW)).toEqual([DUE])
       expect(exclusionTags(row(A, 'alpha'), 'group', state([A], [], [], [], [[A, LATER]]), NOW)).toEqual([])
-      expect(EXCLUDED_TEXT.dueTitle(LATER, NOW)).toBe('Eddig zártad ki: csütörtök 08:00. Az első Enter vagy a Backspace után eltűnik ez a jelölés.')
+      expect(EXCLUDED_TEXT.dueTitle(LATER, NOW)).toBe('Eddig zártad ki: csütörtök 08:00. Az első Enter, Delete vagy Backspace után eltűnik ez a jelölés.')
     })
 
     it('reads the due mark of a row only with a session and while it is not excluded', () => {

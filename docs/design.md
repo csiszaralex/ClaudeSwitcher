@@ -1094,8 +1094,9 @@ the list; the ids are stored in `config.json`. The decisions:
   jumps to it from the overlay (the `focusSession` handler, whatever the outcome), excludes it
   again, or its session is gone by the same rule as the excluded ids. After a restart the reason is
   stale, so no row carries it; storing it would add a second file key for a hint.
-- *Excluded until a time* (issue #73, the owner's request, 2026-11-23). Shift+Delete opens a bar
-  under the row (`renderer/UntilBar.tsx`) with presets and a field for a Hungarian time phrase,
+- *Excluded until a time* (issue #73, the owner's request, 2026-11-23). Shift+Delete (since
+  2026-12-03 Shift+Backspace too) opens a bar under the row (`renderer/UntilBar.tsx`) with presets
+  and a field for a Hungarian time phrase,
   parsed without AI (`renderer/until-time.ts` `parseUntil`); the preview always shows the resolved
   time as a day and a clock time, and a phrase it does not take (`Nem értem`) or a time gone already
   confirms nothing, so a misread time never hides a session. The renderer resolves the time (epoch
@@ -1116,8 +1117,19 @@ the list; the ids are stored in `config.json`. The decisions:
   the tray (`quietFinishes`).
 - *The due mark is stored* (`dueSessions` in `config.json`), unlike the returned mark: the time may
   pass while the app is off, and a mark kept in memory only would then be gone at the very start that
-  should show it. It ends with the first jump, with Backspace on the row, or when the session is
-  excluded again.
+  should show it. It ends with the first jump, with the first Delete or Backspace on the row, or
+  when the session is excluded again.
+- *Delete and Backspace are one key* (the owner, 2026-12-03: "a delete és a backspace legyen
+  ugyanaz, azaz ha van rajta pipa leveszi, utána kizárja, shifttel halasztja"). Before, Backspace
+  took the ✓ and the due mark off and Delete excluded. Now either key first takes off what marks
+  the row (the ✓, `renderer/list-cleanup.ts` `showsFinishMark`, and the due mark, `dueMarkOf`), and
+  only a press on a clean row excludes it (`doneKeyAction`): one press never does both, so a
+  finished row leaves the list in two presses and the second never undoes the first. A press
+  repeated before the reply sees the same row and asks the same again, which changes nothing. An
+  excluded row comes back at once, a ✓ or not: in the group the ✓ is no reason to keep it out, and
+  a press that only cleared a dimmed ✓ would look like nothing happened. A ◷ row shows no ✓
+  (`showsFinishMark` leaves it out, as Backspace did), so its first press excludes it. Shift with
+  either key opens the time bar (`isTimedExcludeKey`).
 - *The weekly reset is a hand-written key* (`weeklyReset` in `config.json`, read leniently by
   `readWeeklyReset`), not a setting of the setup window (the owner: "mehet helyi configba"). The
   app never writes it; the saves of the settings and of the excluded sessions rewrite only their

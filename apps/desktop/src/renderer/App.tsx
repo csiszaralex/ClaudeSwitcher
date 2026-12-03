@@ -29,13 +29,13 @@ import {
 } from './format.js'
 import { armUntil, type KeyHistory } from './key-guard.js'
 import {
+  doneKeyAction,
   dueMarkOf,
   EXCLUDED_GROUP_ID,
   EXCLUDED_TEXT,
   exclusionTags,
   groupArrow,
-  isClearFinishKey,
-  isExcludeKey,
+  isDoneKey,
   isTimedExcludeKey,
   keptRows,
   listView,
@@ -119,9 +119,9 @@ const SEARCH_FIELD_KEYS: ReadonlySet<string> = new Set(['ArrowDown', 'ArrowUp', 
  * @param exclusion The sessions moved out of the list, and the ones that came back because they
  * started running or because their time passed (`useExcludedSessions`), for the excluded group,
  * the rows' tags and the time bar.
- * @param trackExcluded Takes the reply of a Delete, of a time from the bar or of a Backspace on a
- * due row, which answer with the excluded sessions, and calls `onApplied` with them in the same
- * update (`useExcludedSessions`).
+ * @param trackExcluded Takes the reply of an exclusion by the done key (Delete or Backspace), of a
+ * time from the bar or of the done key on a due row, which answer with the excluded sessions, and
+ * calls `onApplied` with them in the same update (`useExcludedSessions`).
  * @param autoAccept The sessions in the auto-accept mode and their counts (`useAutoAccept`).
  * @param trackAutoAccept Takes the reply of a completed Shift+A hold or of a Shift+A that turns the
  * mode off, which answer with them (`useAutoAccept`).
@@ -166,7 +166,7 @@ export function App({
   // counter that redraws its countdown while it runs.
   const [hold, setHold] = useState<AutoAcceptHold | undefined>()
   const [, redrawHold] = useState(0)
-  // The session whose time bar shows under its row (Shift+Delete, `UntilBar`), else `undefined`.
+  // The session whose time bar shows under its row (Shift+Delete, Shift+Backspace, `UntilBar`), else `undefined`.
   const [untilBarId, setUntilBarId] = useState<string | undefined>()
 
   // All rows: the sessions, plus a row of its own for each pending request whose session the
@@ -216,7 +216,7 @@ export function App({
   // search and the group close on show, and a row in the group waits for nothing (list-cleanup.ts
   // `inExcludedGroup`), so neither the show nor the step after a decision selects one. `allRows`,
   // `excluded`, `ids`, `query` and `groupOpen` are for the search's first match (`onQuery`) and the
-  // selection after a Delete's reply (`setExcluded`).
+  // selection after an exclusion's reply (`setExcluded`).
   const latest = useRef({ rows: keptRows(allRows, excluded), decisions, allRows, excluded, ids, query, groupOpen })
   useEffect(() => {
     latest.current = { rows: keptRows(allRows, excluded), decisions, allRows, excluded, ids, query, groupOpen }
@@ -473,10 +473,11 @@ export function App({
   }
 
   /**
-   * Moves the session out of the list (`exclude`) or brings it back, by Delete. The direction is
-   * explicit, so a second Delete before the reply asks the same again, which the main process
-   * ignores. When the reply has moved the selected row out of the list's items, the selection goes
-   * to its neighbour (list-cleanup.ts `selectionAfterChange`), in the same update as the list.
+   * Moves the session out of the list (`exclude`) or brings it back, by the done key (`isDoneKey`).
+   * The direction is explicit, so a second press before the reply asks the same again, which the
+   * main process ignores. When the reply has moved the selected row out of the list's items, the
+   * selection goes to its neighbour (list-cleanup.ts `selectionAfterChange`), in the same update as
+   * the list.
    */
   function setExcluded(sessionId: string, exclude: boolean): void {
     applyExclusion(sessionId, window.claudeswitcher.setExcluded(sessionId, exclude))
@@ -484,7 +485,7 @@ export function App({
 
   /**
    * Excludes the session until `until`, or gives an excluded one a new time: the time bar's
-   * confirmation. The bar closes; the selection follows the reply as after a Delete.
+   * confirmation. The bar closes; the selection follows the reply as after the done key.
    */
   function excludeUntil(sessionId: string, until: number): void {
     setUntilBarId(undefined)
@@ -586,22 +587,10 @@ export function App({
         }
         return
       }
-      // Backspace clears the selected row's ✓ and its `teendő` mark (list-cleanup.ts), each where
-      // there is one. Its default is prevented, so a focused button is not pressed (Chromium presses
-      // a button only on Enter and Space anyway). The main process checks the session's state when
-      // the request arrives (`clearFinish`), so a row whose session started a new turn meanwhile
-      // keeps its ✓.
-      if (isClearFinishKey(event)) {
-        event.preventDefault()
-        const row = selectedRowView
-        if (row !== undefined && showsFinishMark(row)) trackSeen(window.claudeswitcher.clearFinish(row.sessionId))
-        if (row !== undefined && dueMarkOf(row, exclusion) !== undefined) trackExcluded(window.claudeswitcher.clearDue(row.sessionId))
-        return
-      }
-      // Shift+Delete opens the time bar under the selected row (`UntilBar`), which excludes its
-      // session until a time, or gives an excluded one a new time. It never excludes by itself. A row
-      // without a session and the group's header do nothing. In the search field it never gets here
-      // (the returns above): there it edits the text.
+      // Shift+Delete or Shift+Backspace opens the time bar under the selected row (`UntilBar`), which
+      // excludes its session until a time, or gives an excluded one a new time. It never excludes by
+      // itself. A row without a session and the group's header do nothing. In the search field it
+      // never gets here (the returns above): there it edits the text.
       if (isTimedExcludeKey(event)) {
         event.preventDefault()
         const row = selectedRowView
@@ -614,13 +603,23 @@ export function App({
         }
         return
       }
-      // Delete moves the selected row's session into the excluded group, or an excluded one back
-      // (list-cleanup.ts). A row without a session and the group's header do nothing. As with
-      // Backspace, the main process checks the session's state when the request arrives.
-      if (isExcludeKey(event)) {
+      // Delete and Backspace, the one "done with it" key (list-cleanup.ts `doneKeyAction`): on the
+      // selected row it first clears the ✓ and the `teendő` mark, each where there is one; on a row
+      // without them it moves the session into the excluded group, and an excluded one back. A row
+      // without a session and the group's header do nothing. Its default is prevented, so a focused
+      // button is not pressed (Chromium presses a button only on Enter and Space anyway). The main
+      // process checks the session's state when the request arrives (`clearFinish`, `exclude`), so
+      // a row whose session started a new turn meanwhile keeps its ✓, and a press repeated before
+      // the reply asks the same again, which changes nothing.
+      if (isDoneKey(event)) {
         event.preventDefault()
         const row = selectedRowView
-        if (row?.session !== undefined) setExcluded(row.sessionId, !excluded.has(row.sessionId))
+        const action = row === undefined ? undefined : doneKeyAction(row, exclusion)
+        if (row === undefined || action === undefined) return
+        if (action === 'clear') {
+          if (showsFinishMark(row)) trackSeen(window.claudeswitcher.clearFinish(row.sessionId))
+          if (dueMarkOf(row, exclusion) !== undefined) trackExcluded(window.claudeswitcher.clearDue(row.sessionId))
+        } else setExcluded(row.sessionId, action === 'exclude')
         return
       }
       // On a focused button or <summary>, Enter belongs to the element (presses or opens it), not a jump.

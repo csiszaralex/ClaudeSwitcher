@@ -39,7 +39,7 @@ export const OVERLAY_CHANNELS = {
    */
   finishesSeen: 'session:finishes-seen',
   /**
-   * Clears the ✓ of a session's finish (Backspace on its row, `shared/session-finished.ts`
+   * Clears the ✓ of a session's finish (Delete or Backspace on its row, `shared/session-finished.ts`
    * `clearFinish`); the argument is the session id. Answers like `finishesSeen`, so the list
    * redraws at once.
    */
@@ -52,21 +52,22 @@ export const OVERLAY_CHANNELS = {
    */
   excludedSessions: 'session:excluded',
   /**
-   * Moves a session out of the list or brings it back (Delete on its row). The arguments are the
+   * Moves a session out of the list or brings it back (Delete or Backspace on its row, once it
+   * shows no ✓ and no due mark, `renderer/list-cleanup.ts` `doneKeyAction`). The arguments are the
    * session id and `true` to exclude, `false` to bring back; the direction is explicit, so a key
    * pressed twice before the reply does the same thing twice. Answers like `excludedSessions`.
    */
   setExcluded: 'session:set-excluded',
   /**
-   * Excludes a session until a time, or sets a new time for an excluded one (Shift+Delete on its
-   * row, then the time bar). The arguments are the session id and the time (epoch ms), which the
-   * main process refuses unless it is a finite number in the future (`excludeUntil`). Answers like
-   * `excludedSessions`.
+   * Excludes a session until a time, or sets a new time for an excluded one (Shift+Delete or
+   * Shift+Backspace on its row, then the time bar). The arguments are the session id and the time
+   * (epoch ms), which the main process refuses unless it is a finite number in the future
+   * (`excludeUntil`). Answers like `excludedSessions`.
    */
   setExcludedUntil: 'session:set-excluded-until',
   /**
-   * Ends the due mark of a session whose exclusion time passed (Backspace on its row); the argument
-   * is the session id. Answers like `excludedSessions`.
+   * Ends the due mark of a session whose exclusion time passed (Delete or Backspace on its row);
+   * the argument is the session id. Answers like `excludedSessions`.
    */
   clearDue: 'session:clear-due',
   /**

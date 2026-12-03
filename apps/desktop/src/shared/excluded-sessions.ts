@@ -18,8 +18,9 @@ export interface ExcludedEntry {
    */
   whileRunning: boolean
   /**
-   * Excluded until this time (epoch ms, Shift+Delete): at the time it comes back into the list with
-   * the due mark (`DueEntry`). Absent: excluded without a time (Delete), as before the field existed.
+   * Excluded until this time (epoch ms, Shift+Delete or Shift+Backspace): at the time it comes back
+   * into the list with the due mark (`DueEntry`). Absent: excluded without a time (Delete or
+   * Backspace), as before the field existed.
    */
   until?: number
 }
@@ -49,7 +50,10 @@ export interface ExcludedReply {
   excluded: ExcludedEntry[]
   /** The sessions that came back because they started running, until the first jump to each. */
   returned: string[]
-  /** The sessions whose exclusion time has passed, until the first jump to each or a Backspace on its row. */
+  /**
+   * The sessions whose exclusion time has passed, until the first jump to each or a Delete or
+   * Backspace on its row.
+   */
   due: DueEntry[]
   /** The weekly reset from `config.json`, when it is set there. */
   weeklyReset?: WeeklyReset

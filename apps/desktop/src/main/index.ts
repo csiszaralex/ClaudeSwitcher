@@ -527,14 +527,14 @@ async function startApp(): Promise<void> {
 
   // The finishes the user has seen (`acknowledgeFinish`): by opening the session from the overlay
   // (`focusSession`), or by keeping its VS Code tab in front (`watchSeen`); and the ones whose ✓ the
-  // user cleared (`clearFinish`, Backspace in the list). The tray tick and the overlay
+  // user cleared (`clearFinish`, Delete or Backspace in the list). The tray tick and the overlay
   // (`OVERLAY_CHANNELS.finishesSeen`) read them. In memory only, as the daemon's `stoppedAt` itself
   // (`SessionStore`).
   const finishesSeen = new Map<string, SeenFinish>()
   // The watch that counts a finish as seen when its VS Code tab stays in front (`watchSeen` below);
   // here, before the jump handler, which holds it while a jump brings up a tab (`jumpedTo`).
   const seenWatch = createSeenWatch()
-  // The sessions the user moved out of the list (Delete, or Shift+Delete with a time) and the ones
+  // The sessions the user moved out of the list (Delete or Backspace, Shift with a time) and the ones
   // whose time passed (the due marks), kept in `config.json`, and the ones that came back because
   // they started running (in memory only). A failed write is logged there (`saveExcludedSessions`);
   // the list then holds until the app quits. Its changes that the overlay did not ask for (the tray
@@ -599,7 +599,7 @@ async function startApp(): Promise<void> {
     return excludedSessions.reply()
   })
   handleFrom(RENDERER, OVERLAY_CHANNELS.clearDue, (sessionId: unknown) => {
-    // IPC input, checked. Backspace on a row with the due mark: the mark ends, and is stored so.
+    // IPC input, checked. Delete or Backspace on a row with the due mark: the mark ends, and is stored so.
     if (typeof sessionId === 'string') excludedSessions.clearDue(sessionId)
     return excludedSessions.reply()
   })

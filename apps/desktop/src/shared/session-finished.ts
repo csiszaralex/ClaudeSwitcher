@@ -75,7 +75,7 @@ export function acknowledgeFinish(
 }
 
 /**
- * Clears a finish's ✓ (Backspace on its row, `main/index.ts` `OVERLAY_CHANNELS.clearFinish`): the
+ * Clears a finish's ✓ (Delete or Backspace on its row, `main/index.ts` `OVERLAY_CHANNELS.clearFinish`): the
  * finish then counts as seen and shows no ✓ (`finishState` `none`), until the session's next finish
  * (a new `stoppedAt`). Only a finish the session shows now (`finishState` not `none`), read from the
  * state the caller passes, so a session that started a new turn meanwhile is left alone. True when

@@ -98,10 +98,10 @@ function excludedReply({ excluded, until, returned, due, weeklyReset }: FakeExcl
 
 /**
  * The fake preload API. It answers like the main process: the state over IPC, the seen finishes,
- * the excluded sessions and the auto-accept sessions in their wire formats, a clear, a Delete, a
- * time from the bar, a Backspace on a due row and a completed Shift+A hold applied with the main
- * process's rules (only a listed session; `shared/session-finished.ts` `clearFinish`; a Delete
- * remembers whether the session was running and ends its returned and due marks, as
+ * the excluded sessions and the auto-accept sessions in their wire formats, a clear, an exclusion,
+ * a time from the bar, a Delete or Backspace on a due row and a completed Shift+A hold applied with
+ * the main process's rules (only a listed session; `shared/session-finished.ts` `clearFinish`; an
+ * exclusion remembers whether the session was running and ends its returned and due marks, as
  * `main/excluded-sessions.ts` `exclude`; a time must be a finite number in the future and keeps an
  * excluded session's `whileRunning`, as `excludeUntil`), and every decision accepted. A jump does not end a returned mark here: that is the main process's, which then pushes
  * (`pushExcluded`). The auto-accept toggle

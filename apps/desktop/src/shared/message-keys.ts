@@ -107,10 +107,8 @@ export interface MessageParams {
   'help.keys': undefined
   'help.list.auto': { seconds: string | number }
   'help.list.autoKeys': undefined
-  'help.list.clear': { due: string | number }
-  'help.list.clearKeys': undefined
-  'help.list.exclude': undefined
-  'help.list.excludeKeys': undefined
+  'help.list.done': { due: string | number }
+  'help.list.doneKeys': undefined
   'help.list.group': undefined
   'help.list.groupKeys': undefined
   'help.list.help': undefined

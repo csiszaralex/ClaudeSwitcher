@@ -47,7 +47,18 @@ describe('the help', () => {
     expect(list?.title).toBe('A lista')
     expect(list?.lines).toContainEqual({ keys: '/ vagy Ctrl+K', text: 'keresés' })
     expect(list?.lines).toContainEqual({ keys: 'Shift+A', text: 'automatikus engedélyezés: 3 mp nyomva tartva be, egy nyomással ki' })
-    expect(list?.lines).toContainEqual({ keys: 'Backspace', text: 'a ✓ és a „teendő” jelölés levétele' })
+    expect(list?.lines).toContainEqual({
+      keys: 'Delete, Backspace',
+      text: 'előbb a ✓ és a „teendő” jelölés levétele, utána kizárás a listából, vagy visszahozás',
+    })
+  })
+
+  it('names Delete and Backspace as one key, and Shift with either for the time bar', () => {
+    const keys = keyHelpGroups()[0]?.lines.map((line) => line.keys)
+    expect(keys).toContain('Delete, Backspace')
+    expect(keys).toContain('Shift+Delete, Shift+Backspace')
+    expect(keys).not.toContain('Delete')
+    expect(keys).not.toContain('Backspace')
   })
 
   it('has every group and line in English too', () => {

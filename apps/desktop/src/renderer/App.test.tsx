@@ -227,8 +227,8 @@ describe('the search', () => {
   })
 
   it('lets Backspace and Delete edit the query and types / as a character, without touching the list', async () => {
-    // The selected row shows a ✓ and is a session: outside the field, Backspace would clear the ✓
-    // and Delete would exclude it.
+    // The selected row shows a ✓ and is a session: outside the field, Backspace or Delete would
+    // clear the ✓.
     const finished = session(1, 'alpha', { stoppedAt: Date.parse('2026-11-21T09:59:00.000Z') })
     const { api, user } = await renderOverlay({ sessions: [finished, session(2, 'beta')] })
     expect(selectedName()).toBe('alpha')
@@ -321,21 +321,58 @@ describe('the peek', () => {
 })
 
 describe('the cleanup keys', () => {
-  it('clears the ✓ of a finished row on Backspace, and does nothing on a working row', async () => {
+  it.each(['{Backspace}', '{Delete}'])('takes the ✓ off a finished row on the first %s and excludes it on the next', async (key) => {
     const finished = session(1, 'alpha', { stoppedAt: Date.parse('2026-11-21T09:59:00.000Z') })
-    const working = session(2, 'beta', { status: 'working', activity: { runningTool: 'Bash' } })
-    const { api, user, settle } = await renderOverlay({ sessions: [finished, working] })
-    expect(rowNames()).toEqual(['alpha', 'beta'])
+    const { api, user, settle } = await renderOverlay({ sessions: [finished, session(2, 'beta')] })
     expect(row('alpha').querySelector('.marker')?.textContent).toBe('✓')
 
-    await user.keyboard('{ArrowDown}{Backspace}')
-    expect(selectedName()).toBe('beta')
-    expect(api.clearFinish).not.toHaveBeenCalled()
-
-    await user.keyboard('{ArrowUp}{Backspace}')
+    await user.keyboard(key)
     expect(api.clearFinish.mock.calls).toEqual([[sessionId(1)]])
+    expect(api.setExcluded).not.toHaveBeenCalled()
     await settle()
     expect(row('alpha').querySelector('.marker')?.textContent).not.toBe('✓')
+    expect(selectedName()).toBe('alpha')
+
+    await user.keyboard(key)
+    expect(api.clearFinish).toHaveBeenCalledTimes(1)
+    expect(api.setExcluded.mock.calls).toEqual([[sessionId(1), true]])
+    await settle()
+    expect(rowNames()).toEqual(['beta'])
+  })
+
+  it('excludes a working row at once with Backspace as with Delete, and brings it back from the group with Backspace', async () => {
+    const working = session(1, 'alpha', { status: 'working', activity: { runningTool: 'Bash' } })
+    const { api, user, settle } = await renderOverlay({ sessions: [working, session(2, 'beta'), session(3, 'gamma')] })
+    expect(selectedName()).toBe('alpha')
+    await user.keyboard('{Backspace}')
+    expect(api.setExcluded.mock.calls).toEqual([[sessionId(1), true]])
+    expect(api.clearFinish).not.toHaveBeenCalled()
+    await settle()
+
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}{ArrowDown}')
+    expect(selectedName()).toBe('alpha')
+    await user.keyboard('{Backspace}')
+    expect(api.setExcluded.mock.calls.at(-1)).toEqual([sessionId(1), false])
+  })
+
+  it('excludes a ◷ row on the first press: it shows no ✓ to take off', async () => {
+    const limited = session(1, 'alpha', { activity: { usageLimit: { kind: 'five_hour', resetsAt: Date.now() + 60_000 } } })
+    const { api, user } = await renderOverlay({ sessions: [limited] })
+    expect(row('alpha').querySelector('.marker')?.textContent).toBe('◷')
+    await user.keyboard('{Delete}')
+    expect(api.clearFinish).not.toHaveBeenCalled()
+    expect(api.setExcluded.mock.calls).toEqual([[sessionId(1), true]])
+  })
+
+  it('brings an excluded row back at once, even while it shows a ✓', async () => {
+    const finished = session(3, 'gamma', { stoppedAt: Date.parse('2026-11-21T09:59:00.000Z') })
+    const { api, user } = await renderOverlay({ sessions: [LIST[0]!, LIST[1]!, finished], excluded: [sessionId(3)] })
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}{ArrowDown}')
+    expect(selectedName()).toBe('gamma')
+    expect(row('gamma').querySelector('.marker')?.textContent).toBe('✓')
+    await user.keyboard('{Delete}')
+    expect(api.setExcluded.mock.calls).toEqual([[sessionId(3), false]])
+    expect(api.clearFinish).not.toHaveBeenCalled()
   })
 
   it('moves a row into the closed excluded group on Delete, opens the group on Enter, and brings the row back on Delete', async () => {
@@ -1091,7 +1128,7 @@ describe('the auto-accept hold (Shift+A)', () => {
   })
 })
 
-describe('the timed exclusion (Shift+Delete)', () => {
+describe('the timed exclusion (Shift+Delete, Shift+Backspace)', () => {
   const HOUR = 3_600_000
 
   /** The time bar, while it shows. */
@@ -1120,6 +1157,17 @@ describe('the timed exclusion (Shift+Delete)', () => {
     expect(api.setExcluded).not.toHaveBeenCalled()
     expect(api.setExcludedUntil).not.toHaveBeenCalled()
     expect(rowNames()).toEqual(['alpha', 'beta', 'gamma'])
+  })
+
+  it('opens the same bar on Shift+Backspace, which clears and excludes nothing by itself', async () => {
+    const finished = session(1, 'alpha', { stoppedAt: Date.parse('2026-11-21T09:59:00.000Z') })
+    const { api, user } = await renderOverlay({ sessions: [finished, session(2, 'beta')] })
+    await user.keyboard('{Shift>}{Backspace}{/Shift}')
+    expect(bar()?.previousElementSibling).toBe(row('alpha'))
+    expect(document.activeElement).toBe(field())
+    expect(api.clearFinish).not.toHaveBeenCalled()
+    expect(api.setExcluded).not.toHaveBeenCalled()
+    expect(api.setExcludedUntil).not.toHaveBeenCalled()
   })
 
   it('takes the first preset on Enter in the empty field: the row moves into the group with its until tag', async () => {
@@ -1316,14 +1364,18 @@ describe('the timed exclusion (Shift+Delete)', () => {
     expect(tags('alpha')).toEqual([])
   })
 
-  it('ends the teendő mark on Delete, which excludes the row as before', async () => {
+  it('takes the teendő tag off with Delete as with Backspace, and excludes the clean row on the next press', async () => {
     const { api, user, settle } = await renderOverlay({ sessions: LIST, due: [{ sessionId: sessionId(1), until: START - 60_000 }] })
     expect(tags('alpha')).toEqual([EXCLUDED_TEXT.dueTag])
     await user.keyboard('{Delete}')
-    expect(api.setExcluded.mock.calls).toEqual([[sessionId(1), true]])
+    expect(api.clearDue.mock.calls).toEqual([[sessionId(1)]])
+    expect(api.setExcluded).not.toHaveBeenCalled()
     await settle()
-    await user.click(header() ?? document.body)
     expect(tags('alpha')).toEqual([])
+
+    await user.keyboard('{Delete}')
+    expect(api.setExcluded.mock.calls).toEqual([[sessionId(1), true]])
+    expect(api.clearDue).toHaveBeenCalledTimes(1)
   })
 })
 

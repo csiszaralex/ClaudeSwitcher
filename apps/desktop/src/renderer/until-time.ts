@@ -3,8 +3,8 @@ import { t } from '../shared/i18n.js'
 import { foldForSearch } from './session-search.js'
 
 /**
- * The times of a timed exclusion (Shift+Delete on a row, the bar under it, `UntilBar.tsx`): the
- * Hungarian time phrases the bar's field takes in every GUI language (`parseUntil`, pure, no AI:
+ * The times of a timed exclusion (Shift+Delete or Shift+Backspace on a row, the bar under it,
+ * `UntilBar.tsx`): the Hungarian time phrases the bar's field takes in every GUI language (`parseUntil`, pure, no AI:
  * what the user types is not translated), the bar's presets
  * (`untilPresets`), the next weekly reset (`nextWeeklyReset`), and how a time reads in the bar's
  * preview and in the row's tags (`untilClock`). Every time is the machine's local time, computed with
