@@ -1,4 +1,5 @@
 import type { UserDecision } from '@claudeswitcher/core'
+import type { TodoState } from '../shared/excluded-sessions.js'
 
 /**
  * The API exposed to the renderer, in a single declaration. The preload's `api` object implements
@@ -34,7 +35,7 @@ export interface ClaudeSwitcherApi {
   clearFinish: (sessionId: string) => Promise<unknown>
   /**
    * The sessions moved out of the list, the ones that came back because they started running or
-   * because their time passed, and the weekly reset; the renderer reads them with
+   * because their time passed, the to-do marks, and the weekly reset; the renderer reads them with
    * `readExcludedSessions`.
    */
   excludedSessions: () => Promise<unknown>
@@ -44,6 +45,8 @@ export interface ClaudeSwitcherApi {
   setExcludedUntil: (sessionId: string, until: number) => Promise<unknown>
   /** Ends the due mark of the session; answers like `excludedSessions`. */
   clearDue: (sessionId: string) => Promise<unknown>
+  /** Sets the session's to-do mark (`TodoState`); answers like `excludedSessions`. */
+  setTodo: (sessionId: string, state: TodoState) => Promise<unknown>
   /**
    * Subscribes to the main process's push of the excluded sessions (answered like
    * `excludedSessions`); the returned function unsubscribes. As with `onShown`, the callback gets

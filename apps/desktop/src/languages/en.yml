@@ -265,6 +265,12 @@ messages:
     one: "Stale: no report for {count} minute, or no terminal session runs."
     other: "Stale: no report for {count} minutes, or no terminal session runs."
 
+  # The to-do mark set by hand (T on a row).
+  todo.onceTag: "to do"
+  todo.onceTitle: "You marked it as a to-do. It goes after the next jump to the session or your next prompt in it. T: a lasting mark. If you set it at an earlier opening, T takes it off."
+  todo.stickyTag: "to do 📌"
+  todo.stickyTitle: "You marked it as a lasting to-do: only T takes it off, not a jump or a new prompt."
+
   # The excluded sessions and the time bar of a timed exclusion.
   excluded.group:
     other: "Excluded ({count})"
@@ -320,6 +326,7 @@ messages:
   help.list.done: "first take off the ✓ and the “{due}” tag, then move out of the list, or back"
   help.list.timedKeys: "Shift+Delete, Shift+Backspace"
   help.list.timed: "move out until a time"
+  help.list.todo: "to-do mark: one-shot, lasting, none"
   help.list.groupKeys: "← →"
   help.list.group: "open or close the excluded group"
   help.list.autoKeys: "Shift+A"

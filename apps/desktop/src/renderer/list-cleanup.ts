@@ -3,6 +3,7 @@ import type { WeeklyReset } from '../shared/excluded-sessions.js'
 import { t } from '../shared/i18n.js'
 import type { MarkerTone } from './session-marker.js'
 import { filterRows, type SearchableRow } from './session-search.js'
+import { todoTag, type TodoView } from './todo-mark.js'
 import { untilClock } from './until-time.js'
 
 /**
@@ -160,6 +161,11 @@ export interface ExclusionState {
    * until the first jump to each or a done key (`isDoneKey`) on its row.
    */
   due: ReadonlyMap<string, number>
+  /**
+   * The sessions with a to-do mark set by hand (T, `todo-mark.ts`), to the mark and when it was set;
+   * the done key and an exclusion leave it alone.
+   */
+  todo: ReadonlyMap<string, TodoView>
   /** The weekly reset from `config.json`, for the bar's preset and the `limit` phrase; `undefined` while not set. */
   weeklyReset: WeeklyReset | undefined
 }
@@ -204,11 +210,14 @@ export interface RowTag {
 }
 
 /**
- * The time of the row's due mark, while it shows one: its session's exclusion time has passed, and
- * it is not excluded again. `undefined` otherwise, and on a row without a session.
+ * The time of the row's due mark, while it shows one: its session's exclusion time has passed, it
+ * is not excluded again, and it has no to-do mark set by hand, whose tag wins (`exclusionTags`).
+ * `undefined` otherwise, and on a row without a session. A due mark behind a to-do mark still ends
+ * with the first jump or a new exclusion (`main/excluded-sessions.ts`), but the done key
+ * (`doneKeyAction`) does not spend a press on a mark the row does not show.
  */
 export function dueMarkOf(row: { sessionId: string; session?: unknown }, exclusion: ExclusionState): number | undefined {
-  if (row.session === undefined || exclusion.excluded.has(row.sessionId)) return undefined
+  if (row.session === undefined || exclusion.excluded.has(row.sessionId) || exclusion.todo.has(row.sessionId)) return undefined
   return exclusion.due.get(row.sessionId)
 }
 
@@ -220,8 +229,9 @@ export function dueMarkOf(row: { sessionId: string; session?: unknown }, exclusi
  * excluded until a time, the until tag (`csütörtök 08:00-ig`), and on a session excluded while
  * running, the `futáskor se jön vissza` tag, both wherever the row shows, so in the group alone
  * too. On a session that came back because it started running (not excluded any more), the
- * `kizárt, de fut` tag; on one whose time has passed (`dueMarkOf`), the `teendő` tag. A row without
- * a session carries none.
+ * `kizárt, de fut` tag; on one whose time has passed (`dueMarkOf`), the `teendő` tag; on one with a
+ * to-do mark set by hand, wherever the row shows, its own tag (`todo-mark.ts` `todoTag`), which
+ * takes the due tag's place, so a row shows one to-do tag. A row without a session carries none.
  */
 export function exclusionTags(row: GroupableRow, place: RowPlace, exclusion: ExclusionState, now: number): RowTag[] {
   if (row.session === undefined) return []
@@ -239,6 +249,8 @@ export function exclusionTags(row: GroupableRow, place: RowPlace, exclusion: Exc
   }
   const due = dueMarkOf(row, exclusion)
   if (due !== undefined) tags.push({ text: EXCLUDED_TEXT.dueTag, title: EXCLUDED_TEXT.dueTitle(due, now) })
+  const todo = exclusion.todo.get(row.sessionId)
+  if (todo !== undefined) tags.push(todoTag(todo.mark))
   return tags
 }
 

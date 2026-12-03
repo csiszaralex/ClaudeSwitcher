@@ -46,9 +46,9 @@ export const OVERLAY_CHANNELS = {
   clearFinish: 'session:clear-finish',
   /**
    * The sessions the user moved out of the list, the ones that came back because they started
-   * running or because their time passed, and the weekly reset (main `excluded-sessions.ts`), as a
-   * `shared/excluded-sessions.ts` `ExcludedReply`; the renderer reads it with a check
-   * (`readExcludedSessions`).
+   * running or because their time passed, the to-do marks, and the weekly reset (main
+   * `excluded-sessions.ts`), as a `shared/excluded-sessions.ts` `ExcludedReply`; the renderer reads
+   * it with a check (`readExcludedSessions`).
    */
   excludedSessions: 'session:excluded',
   /**
@@ -71,9 +71,17 @@ export const OVERLAY_CHANNELS = {
    */
   clearDue: 'session:clear-due',
   /**
-   * Pushed by the main process whenever the excluded, the returned or the due sessions change
-   * without a request of the overlay (a session that came back because it started running or
-   * because its time passed, a mark the first jump ended, a session gone), with the same reply as
+   * Sets a session's to-do mark (T on its row): the arguments are the session id and the state
+   * (`shared/excluded-sessions.ts` `TodoState`: `none`, `once` or `sticky`); the state is explicit,
+   * so a key pressed twice before the reply sets the same again. The main process checks both
+   * (`setTodo`). Answers like `excludedSessions`.
+   */
+  setTodo: 'session:set-todo',
+  /**
+   * Pushed by the main process whenever the excluded, the returned, the due or the to-do sessions
+   * change without a request of the overlay (a session that came back because it started running or
+   * because its time passed, a mark the first jump or a new prompt ended, a session gone), with the
+   * same reply as
    * `excludedSessions`.
    */
   excludedChanged: 'session:excluded-changed',

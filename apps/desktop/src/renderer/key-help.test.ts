@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { useBuiltInLanguage } from '../main/language-testing.js'
 import { ACTION_BUTTONS } from './decision-actions.js'
 import { isKeyHelpKey, keyHelpGroups, panelLetters } from './key-help.js'
+import { TODO_KEY } from './todo-mark.js'
 
 const key = (overrides: Partial<{ key: string; repeat: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean }> = {}) => ({
   key: '?',
@@ -59,6 +60,11 @@ describe('the help', () => {
     expect(keys).toContain('Shift+Delete, Shift+Backspace')
     expect(keys).not.toContain('Delete')
     expect(keys).not.toContain('Backspace')
+  })
+
+  it('names the to-do key from its home, upper case as on the keyboard', () => {
+    expect(keyHelpGroups()[0]?.lines).toContainEqual({ keys: TODO_KEY.toUpperCase(), text: 'teendő jelölés: egyszeri, tartós, nincs' })
+    expect(TODO_KEY.toUpperCase()).toBe('T')
   })
 
   it('has every group and line in English too', () => {

@@ -142,7 +142,7 @@ export function QuestionForm({ questions, busy, onSubmit, focus }: Props): JSX.E
 
   function onKeyDown(event: KeyboardEvent<HTMLFormElement>): void {
     // Every key pressed inside the form is the form's: neither App's window handler (the list's
-    // Enter, Delete, Backspace, Space, / and Ctrl+K, and Esc hiding the overlay) nor the decision
+    // Enter, Delete, Backspace, Space, T, / and Ctrl+K, and Esc hiding the overlay) nor the decision
     // panel's key letters see it: React handles it at its root, before the event reaches the window.
     event.stopPropagation()
     if (question === undefined) return

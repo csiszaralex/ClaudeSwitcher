@@ -258,6 +258,12 @@ messages:
   usage.titleStale:
     other: "Régi adat: {count} perce nem jött jelentés, vagy nem fut terminálos session."
 
+  # The to-do mark set by hand (T on a row).
+  todo.onceTag: "teendő"
+  todo.onceTitle: "Teendőnek jelölted. A következő ugrás a sessionhöz vagy a következő promptod után eltűnik. T: tartós jelölés. Ha egy korábbi megnyitáskor jelölted, a T leveszi."
+  todo.stickyTag: "teendő 📌"
+  todo.stickyTitle: "Tartós teendőnek jelölted: csak a T veszi le, az ugrás és az új prompt nem."
+
   # The excluded sessions and the time bar of a timed exclusion.
   excluded.group:
     other: "Kizárt ({count})"
@@ -312,6 +318,7 @@ messages:
   help.list.done: "előbb a ✓ és a „{due}” jelölés levétele, utána kizárás a listából, vagy visszahozás"
   help.list.timedKeys: "Shift+Delete, Shift+Backspace"
   help.list.timed: "kizárás egy időpontig"
+  help.list.todo: "teendő jelölés: egyszeri, tartós, nincs"
   help.list.groupKeys: "← →"
   help.list.group: "a kizárt csoport nyitása, zárása"
   help.list.autoKeys: "Shift+A"

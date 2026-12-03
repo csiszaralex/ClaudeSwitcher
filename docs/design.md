@@ -727,7 +727,7 @@ is now `ACTION_BUTTONS`, read by `shortcutFor`):
   (`QuestionForm`, the keys in `question-keys.ts` `questionKeyCommand`). Tab from the list enters
   the form; Esc, or a new show of the overlay, leaves it with the answers kept. Inside, the form
   stops the propagation of every key at its own `onKeyDown`, so no list key (Enter, Delete,
-  Backspace, Space, /, Ctrl+K, Esc) acts mid-answer. It is stopped there rather than filtered by
+  Backspace, Space, T, /, Ctrl+K, Esc) acts mid-answer. It is stopped there rather than filtered by
   the target in App's window handler: then the form alone decides what its keys do, and App needs
   to know nothing of its elements. A held key's auto-repeat picks nothing and moves on
   nowhere, so one long press cannot answer several questions. Ctrl+Enter sends; so does the Enter
@@ -1134,6 +1134,49 @@ the list; the ids are stored in `config.json`. The decisions:
   `readWeeklyReset`), not a setting of the setup window (the owner: "mehet helyi configba"). The
   app never writes it; the saves of the settings and of the excluded sessions rewrite only their
   own keys, so it stays.
+
+**The to-do mark set by hand** (the owner, 2026-12-03: "A teendőt én egy új gombra tenném ami
+váltogatja (akár 3 állapot között: semmi, teendő ami köv. enterre vagy új promptre lekerül, teendő
+ami nem kerül le)"). T on a row cycles its session through none, a one-shot mark and a sticky mark
+(`renderer/todo-mark.ts`). The decisions:
+
+- *Its own key, T.* The due mark is the app's; this one is the user's, so no other key ends it:
+  Delete and Backspace leave it (`doneKeyAction` has no step for it), and an exclusion keeps it. T is
+  free: no decision panel letter uses it (`decision-actions.ts` `ACTION_BUTTONS`, checked by
+  `todo-mark.test.ts`), nor does the question form. As a single letter that acts at once it gets
+  the panel letters' guard (`key-guard.ts` `shortcutAllowed`): not held, not with a modifier, not
+  soon after typing in a field, and not right after the overlay appeared or a new request pulled
+  the selection to another row (App's `pulledArmedAt`), when a T meant for the row before would
+  mark the wrong one. The renderer sends the next state, not a "cycle", so a press repeated before
+  the reply sets the same again (`main/excluded-sessions.ts` `setTodo`).
+- *An old one-shot mark goes with one press* (the owner, 2026-12-03: an old mark should not take
+  two presses of T to clear; he named an age in minutes or a reopened overlay as the test). A
+  one-shot mark set before the overlay's current opening goes to none, not to sticky
+  (`nextTodoState`, its `markedAt` against App's `shownArmedAt`); within one opening the full cycle
+  stays. Only the opening counts, not an age in minutes: the overlay hides when it loses the focus,
+  so a mark from an earlier opening is the old one the user meant.
+- *The one-shot mark ends with a jump or a new own prompt.* The jump is the due mark's (the
+  `focusSession` handler, `acknowledgeReturn`). The prompt is the transcript's
+  `SessionActivity.lastOwnPromptAt`, the rule auto-accept counts by (see "Auto-accept per session"
+  for why not a `UserPromptSubmit` hook: none is installed, and it fires on turns the user did not
+  start). Unlike auto-accept it is compared with the time of the key press (`markedAt`), not with
+  the prompt the transcript showed then: the scan reads the transcript every `POLL_INTERVAL_MS`,
+  so a prompt sent a moment before the press could show up only after it and end the fresh mark.
+  Both times are this machine's: Claude Code writes the transcript's `timestamp` here. The tray
+  tick checks it (`observe`), so the mark ends while the overlay is closed too.
+- *Kept with the excluded sessions.* The marks live in the same service and the same write as the
+  excluded list and the due marks (`todoSessions` in `config.json`, `readTodoEntries`), stored in
+  one write with them, and a one-shot mark is dropped by the same gone rule (`EXCLUDED_GONE_AFTER_MS`), each id counted once whatever marks it carries. A one-shot mark of
+  an excluded session goes with its excluded id, so one excluded until a time keeps its mark until
+  then. A sticky mark is never dropped by the gone rule (the owner, 2026-12-03; `keepsTodo`): a VS
+  Code window shut for longer than the gone time would otherwise lose what the user pinned. The
+  cost: a sticky mark of a session that never comes back stays in `config.json` (invisible, a few
+  bytes) until it is cleared by hand.
+- *One tag.* A row with a due mark and a mark set by hand shows only the latter
+  (`list-cleanup.ts` `exclusionTags`, `dueMarkOf`): two to-do tags would say the same twice. The
+  hidden due mark still ends with the first jump or a new exclusion, and the done key does not
+  spend a press on it. The one-shot tag reads like the due tag (`teendő`); the sticky one adds a
+  pin (`teendő 📌`); the tooltips tell all three apart. The row's place and the tray do not change.
 
 **Auto-accept per session** (issue #2). Holding Shift+A on a row for 3 s puts its session into a
 mode in which the app allows the session's requests by itself. The decisions:

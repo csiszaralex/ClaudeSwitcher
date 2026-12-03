@@ -27,7 +27,7 @@ import {
   summarize,
   waitsOnText,
 } from './format.js'
-import { armUntil, type KeyHistory } from './key-guard.js'
+import { armUntil, shortcutAllowed, type KeyHistory } from './key-guard.js'
 import {
   doneKeyAction,
   dueMarkOf,
@@ -53,6 +53,7 @@ import { isSearchChord, isSearchKey } from './session-search.js'
 import { hasRemoteControl, outsideAppMessage } from './session-marker.js'
 import { SourceLabel } from './SourceLabel.js'
 import { agentLabel, type AgentLabel } from './agent-label.js'
+import { isTodoKey, nextTodoState } from './todo-mark.js'
 import { UntilBar } from './UntilBar.js'
 import { atUsageLimit, planUsageNote } from './plan-usage.js'
 import { sessionUsageLimit, usageLimitStatusText } from './usage-limit.js'
@@ -116,12 +117,12 @@ const SEARCH_FIELD_KEYS: ReadonlySet<string> = new Set(['ArrowDown', 'ArrowUp', 
  * @param seenFinishes The finishes the user has seen (`useSeenFinishes`), for the ✓ marker's color.
  * @param trackSeen Takes the reply of a request that answers with the seen finishes (a cleared ✓), so
  * the list redraws at once (`useSeenFinishes`).
- * @param exclusion The sessions moved out of the list, and the ones that came back because they
- * started running or because their time passed (`useExcludedSessions`), for the excluded group,
- * the rows' tags and the time bar.
+ * @param exclusion The sessions moved out of the list, the ones that came back because they
+ * started running or because their time passed, and the to-do marks (`useExcludedSessions`), for
+ * the excluded group, the rows' tags and the time bar.
  * @param trackExcluded Takes the reply of an exclusion by the done key (Delete or Backspace), of a
- * time from the bar or of the done key on a due row, which answer with the excluded sessions, and
- * calls `onApplied` with them in the same update (`useExcludedSessions`).
+ * time from the bar, of the done key on a due row or of T, which answer with the excluded sessions,
+ * and calls `onApplied` with them in the same update (`useExcludedSessions`).
  * @param autoAccept The sessions in the auto-accept mode and their counts (`useAutoAccept`).
  * @param trackAutoAccept Takes the reply of a completed Shift+A hold or of a Shift+A that turns the
  * mode off, which answer with them (`useAutoAccept`).
@@ -238,6 +239,9 @@ export function App({
   // move (`selectByUser`), a blur or a show forgets it.
   const arrivals = useRef(trackArrivals())
   const pull = useRef<Pull | undefined>(undefined)
+  // The arming time after a new request pulled the selection (`armUntil`), for the to-do key: a T
+  // pressed just then was meant for the row before (todo-mark.ts).
+  const pulledArmedAt = useRef(0)
   useEffect(() => {
     const next = arrivals.current({
       sessions: keptRows(allRows, excluded),
@@ -248,6 +252,7 @@ export function App({
     })
     if (next === undefined) return
     if (selectedItem !== undefined && selectedItem !== next) pull.current = { from: selectedItem, to: next }
+    if (selectedItem !== next) pulledArmedAt.current = armUntil(Date.now())
     setSelectedId(next)
   }, [decisions])
 
@@ -620,6 +625,29 @@ export function App({
           if (showsFinishMark(row)) trackSeen(window.claudeswitcher.clearFinish(row.sessionId))
           if (dueMarkOf(row, exclusion) !== undefined) trackExcluded(window.claudeswitcher.clearDue(row.sessionId))
         } else setExcluded(row.sessionId, action === 'exclude')
+        return
+      }
+      // T cycles the selected row's to-do mark (todo-mark.ts): none, one-shot, sticky, none. Behind
+      // the panel letters' guard (key-guard.ts `shortcutAllowed`), so a T held, pressed right after
+      // the overlay appeared or a new request pulled the selection, or right after typing in a field
+      // does nothing. The next state is explicit, so a press repeated before the reply sets the same
+      // again. A row without a session and the group's header do nothing.
+      if (isTodoKey(event)) {
+        event.preventDefault()
+        const row = selectedRowView
+        const key = {
+          repeat: event.repeat,
+          ctrlKey: event.ctrlKey,
+          altKey: event.altKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          typingTarget: isTypingTarget(event.target),
+        }
+        const armedAt = Math.max(keyHistory.current.shownArmedAt, pulledArmedAt.current)
+        const clock = { armedAt, lastTypedAt: keyHistory.current.lastTypedAt, now: Date.now() }
+        if (row?.session !== undefined && shortcutAllowed(key, clock)) {
+          trackExcluded(window.claudeswitcher.setTodo(row.sessionId, nextTodoState(exclusion.todo.get(row.sessionId), keyHistory.current.shownArmedAt)))
+        }
         return
       }
       // On a focused button or <summary>, Enter belongs to the element (presses or opens it), not a jump.

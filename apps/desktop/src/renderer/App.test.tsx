@@ -7,6 +7,7 @@ import { pendingRowText } from '../shared/row-text.js'
 import { useBuiltInLanguage } from '../main/language-testing.js'
 import { ACTION_BUTTONS } from './decision-actions.js'
 import { EXCLUDED_TEXT } from './list-cleanup.js'
+import { todoTag } from './todo-mark.js'
 import { parseUntil, UNTIL_TEXT } from './until-time.js'
 import {
   bashRequest,
@@ -439,7 +440,7 @@ describe('the cleanup keys', () => {
     const { pushExcluded, settle } = await renderOverlay({ sessions: LIST, excluded: [sessionId(3)] })
     expect(rowNames()).toEqual(['alpha', 'beta'])
 
-    pushExcluded({ excluded: [], returned: [sessionId(3)], due: [] })
+    pushExcluded({ excluded: [], returned: [sessionId(3)], due: [], todo: [] })
     await settle()
     expect(header()).toBeNull()
     expect(rowNames()).toEqual(['alpha', 'beta', 'gamma'])
@@ -447,7 +448,7 @@ describe('the cleanup keys', () => {
     expect(row('gamma').querySelector('.excluded-tag')?.textContent).toBe(EXCLUDED_TEXT.returnedTag)
 
     // The first jump ends the mark in the main process, which pushes again.
-    pushExcluded({ excluded: [], returned: [], due: [] })
+    pushExcluded({ excluded: [], returned: [], due: [], todo: [] })
     await settle()
     expect(row('gamma').querySelector('.excluded-tag')).toBeNull()
   })
@@ -1332,7 +1333,7 @@ describe('the timed exclusion (Shift+Delete, Shift+Backspace)', () => {
     const until = START + HOUR
     const { pushExcluded, settle } = await renderOverlay({ sessions: LIST, excludedUntil: [{ sessionId: sessionId(3), until }] })
     expect(rowNames()).toEqual(['alpha', 'beta'])
-    pushExcluded({ excluded: [], returned: [], due: [{ sessionId: sessionId(3), until }] })
+    pushExcluded({ excluded: [], returned: [], due: [{ sessionId: sessionId(3), until }], todo: [] })
     await settle()
     expect(header()).toBeNull()
     expect(rowNames()).toEqual(['alpha', 'beta', 'gamma'])
@@ -1376,6 +1377,107 @@ describe('the timed exclusion (Shift+Delete, Shift+Backspace)', () => {
     await user.keyboard('{Delete}')
     expect(api.setExcluded.mock.calls).toEqual([[sessionId(1), true]])
     expect(api.clearDue).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the to-do mark (T)', () => {
+  const tags = (name: string): string[] => [...row(name).querySelectorAll('.excluded-tag')].map((tag) => tag.textContent)
+
+  it('cycles the selected row through one-shot, sticky and none, each with its tag', async () => {
+    const { api, user, armKeys, settle } = await renderOverlay({ sessions: LIST })
+    armKeys()
+    await user.keyboard('t')
+    expect(api.setTodo.mock.calls).toEqual([[sessionId(1), 'once']])
+    await settle()
+    expect(tags('alpha')).toEqual([todoTag('once').text])
+    expect(row('alpha').querySelector('.excluded-tag')?.getAttribute('title')).toBe(todoTag('once').title)
+
+    await user.keyboard('T')
+    expect(api.setTodo.mock.calls.at(-1)).toEqual([sessionId(1), 'sticky'])
+    await settle()
+    expect(tags('alpha')).toEqual([todoTag('sticky').text])
+
+    await user.keyboard('t')
+    expect(api.setTodo.mock.calls.at(-1)).toEqual([sessionId(1), 'none'])
+    await settle()
+    expect(tags('alpha')).toEqual([])
+    // The order of the rows does not change.
+    expect(rowNames()).toEqual(['alpha', 'beta', 'gamma'])
+  })
+
+  it('takes a one-shot mark set before this opening off with one press, not making it sticky', async () => {
+    const { api, user, armKeys, show, settle } = await renderOverlay({ sessions: LIST, todo: [{ sessionId: sessionId(1), sticky: false }] })
+    await show()
+    armKeys()
+    await user.keyboard('t')
+    expect(api.setTodo.mock.calls).toEqual([[sessionId(1), 'none']])
+    await settle()
+    expect(tags('alpha')).toEqual([])
+  })
+
+  it('has the guard of the panel letters: not right after the list appears, not held, not with a modifier', async () => {
+    const { api, user, armKeys, show } = await renderOverlay({ sessions: LIST })
+    await show()
+    await user.keyboard('t')
+    expect(api.setTodo).not.toHaveBeenCalled()
+
+    armKeys()
+    await user.keyboard('{Control>}t{/Control}{Alt>}t{/Alt}{Shift>}T{/Shift}')
+    expect(api.setTodo).not.toHaveBeenCalled()
+    await user.keyboard('{t>3/}')
+    expect(api.setTodo.mock.calls).toEqual([[sessionId(1), 'once']])
+  })
+
+  it('does nothing right after a new request pulled the selection to another row', async () => {
+    const { api, user, armKeys, sendState } = await renderOverlay({ sessions: LIST })
+    armKeys()
+    await user.keyboard('{ArrowDown}')
+    sendState({ sessions: [LIST[0]!, LIST[1]!, session(3, 'gamma', { status: 'waiting' })], decisions: [bashRequest(3, 'pnpm test')] })
+    expect(selectedName()).toBe('gamma')
+    await user.keyboard('t')
+    expect(api.setTodo).not.toHaveBeenCalled()
+    armKeys()
+    await user.keyboard('t')
+    expect(api.setTodo.mock.calls).toEqual([[sessionId(3), 'once']])
+  })
+
+  it('types t in the search field, and does nothing in the peek, the key help and the time bar', async () => {
+    const { api, user, armKeys } = await renderOverlay({ sessions: LIST })
+    armKeys()
+    await user.keyboard('/t')
+    expect(searchField()?.value).toBe('t')
+    await user.keyboard('{Escape} t')
+    expect(document.querySelector('section.peek')).not.toBeNull()
+    await user.keyboard(' ?t')
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    await user.keyboard('?{Shift>}{Delete}{/Shift}t')
+    expect(document.querySelector<HTMLInputElement>('input.until-field')?.value).toBe('t')
+    expect(api.setTodo).not.toHaveBeenCalled()
+  })
+
+  it('keeps the mark through Delete and Backspace: the first press excludes the marked row, and its tag shows in the group', async () => {
+    const { api, user, settle } = await renderOverlay({ sessions: LIST, todo: [{ sessionId: sessionId(1), sticky: false }] })
+    expect(tags('alpha')).toEqual([todoTag('once').text])
+    await user.keyboard('{Backspace}')
+    expect(api.setExcluded.mock.calls).toEqual([[sessionId(1), true]])
+    expect(api.setTodo).not.toHaveBeenCalled()
+    await settle()
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}{ArrowDown}')
+    expect(selectedName()).toBe('alpha')
+    expect(tags('alpha')).toEqual([todoTag('once').text])
+  })
+
+  it('shows one to-do tag on a row with the due mark too, the one set by hand', async () => {
+    await renderOverlay({ sessions: LIST, due: [{ sessionId: sessionId(1), until: START - 60_000 }], todo: [{ sessionId: sessionId(1), sticky: true }] })
+    expect(tags('alpha')).toEqual([todoTag('sticky').text])
+  })
+
+  it('drops the tag at the push of the main process, after a jump or a new prompt ended a one-shot mark', async () => {
+    const { pushExcluded, settle } = await renderOverlay({ sessions: LIST, todo: [{ sessionId: sessionId(1), sticky: false }] })
+    expect(tags('alpha')).toEqual([todoTag('once').text])
+    pushExcluded({ excluded: [], returned: [], due: [], todo: [] })
+    await settle()
+    expect(tags('alpha')).toEqual([])
   })
 })
 

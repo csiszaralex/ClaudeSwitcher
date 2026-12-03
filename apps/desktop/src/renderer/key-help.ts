@@ -3,6 +3,7 @@ import { AUTO_ACCEPT_HOLD_MS } from './auto-accept-hold.js'
 import { ACTION_BUTTONS } from './decision-actions.js'
 import { EXCLUDED_TEXT } from './list-cleanup.js'
 import { searchKeysLabel } from './session-search.js'
+import { TODO_KEY } from './todo-mark.js'
 
 /**
  * The key help (`?`): a list of what each key does, in place of the list. Pure; App owns its state
@@ -11,8 +12,9 @@ import { searchKeysLabel } from './session-search.js'
  * draws it, and it closes on every `shown` and when the window loses the focus.
  *
  * The lines restate what the key handlers do: App's `onKey` and `onPeekKey`, the decision panel's
- * letters (`ACTION_BUTTONS`, guarded by `key-guard.ts` `shortcutAllowed`), and the question form's
- * keys (`question-keys.ts` `questionKeyCommand`). A key that changes there changes its line here.
+ * letters (`ACTION_BUTTONS`, guarded by `key-guard.ts` `shortcutAllowed`), the to-do key
+ * (`todo-mark.ts` `TODO_KEY`), and the question form's keys (`question-keys.ts`
+ * `questionKeyCommand`). A key that changes there changes its line here.
  */
 
 /** The key that opens and closes the help. */
@@ -62,6 +64,7 @@ export function keyHelpGroups(): KeyHelpGroup[] {
         line(t('help.list.peekKeys'), t('help.list.peek')),
         line(t('help.list.doneKeys'), t('help.list.done', { due: EXCLUDED_TEXT.dueTag })),
         line(t('help.list.timedKeys'), t('help.list.timed')),
+        line(TODO_KEY.toUpperCase(), t('help.list.todo')),
         line(t('help.list.groupKeys'), t('help.list.group')),
         line(t('help.list.autoKeys'), t('help.list.auto', { seconds: AUTO_ACCEPT_HOLD_MS / 1000 })),
         line(searchKeysLabel(), t('help.list.search')),

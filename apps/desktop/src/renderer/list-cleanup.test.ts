@@ -18,6 +18,7 @@ import {
   type ExclusionState,
 } from './list-cleanup.js'
 import type { MarkerTone } from './session-marker.js'
+import { todoTag, type TodoMark, type TodoView } from './todo-mark.js'
 
 const key = (name: string, extra: Partial<{ repeat: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}) => ({
   key: name,
@@ -75,6 +76,7 @@ describe('doneKeyAction', () => {
     returned: new Set(),
     until: new Map(),
     due: new Map(due),
+    todo: new Map(),
     weeklyReset: undefined,
   })
 
@@ -229,12 +231,14 @@ describe('the excluded group', () => {
       returned: string[] = [],
       until: [string, number][] = [],
       due: [string, number][] = [],
+      todo: [string, TodoMark][] = [],
     ) => ({
       excluded: new Set(excluded),
       whileRunning: new Set(whileRunning),
       returned: new Set(returned),
       until: new Map(until),
       due: new Map(due),
+      todo: new Map(todo.map(([id, mark]): [string, TodoView] => [id, { mark, markedAt: 0 }])),
       weeklyReset: undefined,
     })
     // An invented moment in local time, and a time three days later, both at a known clock time.
@@ -303,6 +307,21 @@ describe('the excluded group', () => {
       expect(dueMarkOf(row(A, 'alpha'), state([A], [], [], [], [[A, LATER]]))).toBeUndefined()
       expect(dueMarkOf(row(A, 'alpha', { session: false }), state([], [], [], [], [[A, LATER]]))).toBeUndefined()
       expect(dueMarkOf(row(B, 'beta'), state([], [], [], [], [[A, LATER]]))).toBeUndefined()
+    })
+
+    it('tags a row with a to-do mark set by hand wherever it shows, one-shot and sticky apart', () => {
+      expect(exclusionTags(row(A, 'alpha'), 'list', state([], [], [], [], [], [[A, 'once']]), NOW)).toEqual([todoTag('once')])
+      expect(exclusionTags(row(A, 'alpha'), 'list', state([], [], [], [], [], [[A, 'sticky']]), NOW)).toEqual([todoTag('sticky')])
+      expect(exclusionTags(row(A, 'alpha'), 'group', state([A], [], [], [], [], [[A, 'sticky']]), NOW)).toEqual([todoTag('sticky')])
+      expect(exclusionTags(row(A, 'alpha', { session: false }), 'list', state([], [], [], [], [], [[A, 'once']]), NOW)).toEqual([])
+      expect(todoTag('once').text).not.toBe(todoTag('sticky').text)
+    })
+
+    it('shows one to-do tag on a row with both marks: the one set by hand, whose due mark the done key then skips', () => {
+      const both = state([], [], [], [], [[A, LATER]], [[A, 'once']])
+      expect(exclusionTags(row(A, 'alpha'), 'list', both, NOW)).toEqual([todoTag('once')])
+      expect(dueMarkOf(row(A, 'alpha'), both)).toBeUndefined()
+      expect(doneKeyAction({ ...row(A, 'alpha'), marker: { tone: 'idle' } }, both)).toBe('exclude')
     })
 
     it('keeps its texts free of an en or em dash', () => {

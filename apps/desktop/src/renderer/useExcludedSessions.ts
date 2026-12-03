@@ -1,6 +1,6 @@
 import { isRecord } from '@claudeswitcher/core/browser'
 import { useEffect } from 'react'
-import { readDueEntries, readExcludedEntries, readSessionIds, readWeeklyReset } from '../shared/excluded-sessions.js'
+import { readDueEntries, readExcludedEntries, readSessionIds, readTodoEntries, readWeeklyReset } from '../shared/excluded-sessions.js'
 import type { ExclusionState } from './list-cleanup.js'
 import { useShownValue } from './useShownValue.js'
 
@@ -10,14 +10,16 @@ const NONE_EXCLUDED: ExclusionState = {
   returned: new Set(),
   until: new Map(),
   due: new Map(),
+  todo: new Map(),
   weeklyReset: undefined,
 }
 
 /**
  * The excluded sessions from the IPC reply and the push (`OVERLAY_CHANNELS.excludedSessions`,
- * `setExcluded`, `setExcludedUntil`, `clearDue`, `excludedChanged`): a `shared/excluded-sessions.ts`
- * `ExcludedReply`. Never throws: an item that is not an entry, a due mark or a session id drops out
- * (`readExcludedEntries`, `readDueEntries`, `readSessionIds`), a malformed weekly reset counts as not
+ * `setExcluded`, `setExcludedUntil`, `clearDue`, `setTodo`, `excludedChanged`): a
+ * `shared/excluded-sessions.ts` `ExcludedReply`. Never throws: an item that is not an entry, a due
+ * mark, a to-do mark or a session id drops out (`readExcludedEntries`, `readDueEntries`,
+ * `readTodoEntries`, `readSessionIds`), a malformed weekly reset counts as not
  * set (`readWeeklyReset`), and anything that is not such an object gives nothing excluded, so the
  * worst case is an excluded session shown in the list.
  */
@@ -32,6 +34,7 @@ export function readExcludedSessions(raw: unknown): ExclusionState {
     returned: new Set(readSessionIds(raw['returned'])),
     until,
     due: new Map(readDueEntries(raw['due']).map((entry) => [entry.sessionId, entry.until])),
+    todo: new Map(readTodoEntries(raw['todo']).map((entry) => [entry.sessionId, { mark: entry.sticky ? 'sticky' : 'once', markedAt: entry.markedAt }])),
     weeklyReset: readWeeklyReset(raw['weeklyReset']),
   }
 }
@@ -42,12 +45,13 @@ function fetchExcludedSessions(): Promise<unknown> {
 
 /**
  * The sessions the user moved out of the list, and the ones that came back because they started
- * running or because their time passed, as the main process keeps them (`main/excluded-sessions.ts`).
- * Read when the page loads and on every `shown`; the reply of a Delete (`setExcluded`), of a time
- * from the bar (`setExcludedUntil`) and of a Delete or Backspace on a due row (`clearDue`) answers with the
- * whole value, which App passes to the returned function, so the row moves at once; and every push
- * of the main process (a session that came back, a mark the first jump ended, a session gone) goes
- * through the same reply order (`useShownValue`), as `useAutoAccept`'s.
+ * running or because their time passed, and the to-do marks, as the main process keeps them
+ * (`main/excluded-sessions.ts`). Read when the page loads and on every `shown`; the reply of an
+ * exclusion (`setExcluded`), of a time from the bar (`setExcludedUntil`), of a Delete or Backspace
+ * on a due row (`clearDue`) and of T (`setTodo`) answers with the whole value, which App passes to
+ * the returned function, so the row moves at once; and every push of the main process (a session
+ * that came back, a mark the first jump or a new prompt ended, a session gone) goes through the same
+ * reply order (`useShownValue`), as `useAutoAccept`'s.
  */
 export function useExcludedSessions(): [
   ExclusionState,

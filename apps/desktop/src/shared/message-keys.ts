@@ -126,6 +126,7 @@ export interface MessageParams {
   'help.list.tabKeys': undefined
   'help.list.timed': undefined
   'help.list.timedKeys': undefined
+  'help.list.todo': undefined
   'help.panel.guard': undefined
   'help.panel.letters': undefined
   'help.panel.tab': undefined
@@ -371,6 +372,10 @@ export interface MessageParams {
   'toast.finished': { name: string | number }
   'toast.request': { name: string | number }
   'toast.requestUnnamed': undefined
+  'todo.onceTag': undefined
+  'todo.onceTitle': undefined
+  'todo.stickyTag': undefined
+  'todo.stickyTitle': undefined
   'tray.installedOnly': { label: string | number; note: string | number }
   'tray.open': undefined
   'tray.openLog': undefined
