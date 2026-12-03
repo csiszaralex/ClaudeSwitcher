@@ -1,9 +1,9 @@
 import type { SessionStatus } from '@claudeswitcher/core'
-import type { DueEntry, ExcludedEntry, ExcludedReply, WeeklyReset } from '../shared/excluded-sessions.js'
+import { isTodoState, type DueEntry, type ExcludedEntry, type ExcludedReply, type TodoEntry, type WeeklyReset } from '../shared/excluded-sessions.js'
 
 /**
  * How long an excluded session must be missing from the daemon's live sessions, without a break,
- * before its id is dropped from the excluded list, or its returned or due mark ends
+ * before its id is dropped from the excluded list, or its returned, due or to-do mark ends
  * (`createExcludedSessions` `observe`). A bound, not a measurement: far longer than any gap the
  * daemon's own picture can have while the session lives (a scan, every `POLL_INTERVAL_MS`, that
  * could not read the session's registry file), and long enough that a session whose process comes
@@ -18,12 +18,21 @@ interface LiveSession {
   status: SessionStatus
   /** The end of its last turn (epoch ms), for `quietFinishes`. */
   stoppedAt?: number | undefined
+  /**
+   * When the user last sent it a prompt of his own (core `SessionActivity.lastOwnPromptAt`), for a
+   * one-shot to-do mark (`observe`).
+   */
+  activity?: { lastOwnPromptAt?: number | undefined } | undefined
 }
 
-/** What `config.json` keeps of the excluded list: its `excludedSessions` and `dueSessions` keys. */
+/**
+ * What `config.json` keeps of the excluded list and the marks: its `excludedSessions`, `dueSessions`
+ * and `todoSessions` keys.
+ */
 export interface StoredExclusions {
   excluded: readonly ExcludedEntry[]
   due: readonly DueEntry[]
+  todo: readonly TodoEntry[]
 }
 
 export interface ExcludedSessionsOptions {
@@ -31,19 +40,24 @@ export interface ExcludedSessionsOptions {
   initial: readonly ExcludedEntry[]
   /** The due marks stored in `config.json` (`main/config.ts` `StoredConfig.dueSessions`). */
   initialDue: readonly DueEntry[]
+  /** The to-do marks stored in `config.json` (`main/config.ts` `StoredConfig.todoSessions`). */
+  initialTodo: readonly TodoEntry[]
   /** The weekly reset from `config.json` (`main/config.ts` `StoredConfig.weeklyReset`), passed on to the overlay. */
   weeklyReset: WeeklyReset | undefined
   /**
-   * Stores the whole list and the due marks after every change of either, in one write
-   * (`main/config.ts` `saveExcludedSessions`).
+   * Stores the whole list, the due marks and the to-do marks after every change of any, in one
+   * write (`main/config.ts` `saveExcludedSessions`).
    */
   persist: (stored: StoredExclusions) => void
-  /** Writes one line to the log: a session that came back because it started running, or because its time passed. */
+  /**
+   * Writes one line to the log: a session that came back because it started running, or because its
+   * time passed, and a one-shot to-do mark a new prompt ended.
+   */
   log: (line: string) => void
 }
 
 export interface ExcludedSessions {
-  /** The excluded, the returned and the due sessions, and the weekly reset: the IPC reply and the push. */
+  /** The excluded, the returned, the due and the to-do sessions, and the weekly reset: the IPC reply and the push. */
   reply(): ExcludedReply
   /**
    * The sessions whose finish stays quiet in the tray and the toasts (`main/tray-state.ts`,
@@ -57,13 +71,14 @@ export interface ExcludedSessions {
    * a row without a session, or a session that ended since the key was pressed, is not excluded. It
    * remembers how: excluded while its turn is in progress (`status` not `idle`, so `working` or
    * `waiting`), it stays out when it runs again (`whileRunning`); excluded while `idle`, it comes
-   * back once it starts running (`observe`). Ends the session's returned and due marks. True when
-   * the list or a mark changed; excluding an excluded session again changes nothing.
+   * back once it starts running (`observe`). Ends the session's returned and due marks; its to-do
+   * mark stays. True when the list or a mark changed; excluding an excluded session again changes
+   * nothing.
    */
   exclude(sessionId: string, sessions: readonly LiveSession[]): boolean
   /**
-   * Excludes a session until `until` (epoch ms, Shift+Delete), or sets a new time for one excluded
-   * already (its `whileRunning` stays). Refuses (false, nothing changes) an `until` that is not a
+   * Excludes a session until `until` (epoch ms, Shift+Delete or Shift+Backspace), or sets a new
+   * time for one excluded already (its `whileRunning` stays). Refuses (false, nothing changes) an `until` that is not a
    * finite number or not after `now`, so a misread time never hides a session; it is IPC input,
    * hence `unknown`. A session not excluded yet must be one of the live `sessions`, as for
    * `exclude`, and loses its returned and due marks. True when anything changed.
@@ -71,17 +86,30 @@ export interface ExcludedSessions {
   excludeUntil(sessionId: string, until: unknown, sessions: readonly LiveSession[], now: number): boolean
   /** Brings a session back, its time dropped; true when the list changed, so a second press changes nothing. */
   include(sessionId: string): boolean
-  /** Ends the session's returned and due marks: the user jumped to it from the overlay. True when it had one. */
+  /**
+   * Ends the session's returned and due marks and its one-shot to-do mark (a sticky one stays): the
+   * user jumped to it from the overlay. True when it had one.
+   */
   acknowledgeReturn(sessionId: string): boolean
-  /** Ends the session's due mark only: Backspace on its row. True when it had one. */
+  /** Ends the session's due mark only: Delete or Backspace on its row. True when it had one. */
   clearDue(sessionId: string): boolean
+  /**
+   * Sets the session's to-do mark (T on its row): `once` (one-shot) or `sticky`, marked at `now`,
+   * but only on one of the live `sessions`, as `exclude`; `none` takes it off, live or not. The
+   * state is explicit, so a key pressed twice before the reply sets the same again, which changes
+   * nothing. `state` is IPC input, hence `unknown`: anything but a `TodoState` changes nothing. True
+   * when the mark changed.
+   */
+  setTodo(sessionId: string, state: unknown, sessions: readonly LiveSession[], now: number): boolean
   /**
    * From the live `sessions` at `now`, called with every tray tick: turns each exclusion whose time
    * has passed into a due mark, live or not, whatever the list says (an empty or partial list is no
    * proof the session is gone, so the time alone decides); brings back each session excluded while
-   * idle that is running now (not `idle`), with the returned mark and without its time; and drops
-   * the excluded ids without a time and the returned and due marks whose session is gone (see the
-   * module's `EXCLUDED_GONE_AFTER_MS`). True when the list or a mark changed.
+   * idle that is running now (not `idle`), with the returned mark and without its time; ends each
+   * one-shot to-do mark whose session shows an own prompt later than the mark (`lastOwnPromptAt`);
+   * and drops the excluded ids without a time and the returned, due and to-do marks whose session
+   * is gone (see the module's `EXCLUDED_GONE_AFTER_MS`; a to-do mark of an excluded session goes
+   * with its exclusion's id, by the excluded ids' rule). True when the list or a mark changed.
    */
   observe(sessions: readonly LiveSession[], now: number): boolean
 }
@@ -103,11 +131,13 @@ function isFutureTime(until: unknown, now: number): until is number {
 }
 
 /**
- * The sessions the user moved out of the list (Delete on a row, or Shift+Delete with a time), kept
+ * The sessions the user moved out of the list (Delete or Backspace on a row, Shift with a time), kept
  * across restarts in `config.json`; the ones that came back by themselves because they started
  * running (the returned marks, in memory only: after a restart no row carries one); and the ones
  * whose time passed (the due marks, kept in `config.json` too: the time may pass while the app is
- * off, and the mark must still show after the next start). Every change is checked against the
+ * off, and the mark must still show after the next start); and the to-do marks the user set by hand
+ * (T on a row, `setTodo`, kept in `config.json` too), which no exclusion and no done key touches.
+ * Every change is checked against the
  * state the caller passes, not the state the renderer saw, and is idempotent, so a key pressed
  * twice within a moment does no harm.
  *
@@ -116,13 +146,14 @@ function isFutureTime(until: unknown, now: number): until is number {
  * list is empty, and so it is after a scan whose process probe has no snapshot yet (every session
  * counts as dead then) or whose registry folder could not be read; and a scan drops a session whose
  * registry file it cannot read or parse at that moment (daemon `scanner.ts` `readRecords`). So an id
- * (excluded, returned or due) is dropped only after its session has been missing for
+ * (excluded, returned, due or to-do) is dropped only after its session has been missing for
  * `EXCLUDED_GONE_AFTER_MS` without a break, and only while the daemon lists at least one session: an
  * empty list is no picture, and it restarts every count. A session that comes back within that time
  * keeps its place. Dropping an id too early only brings a session back into the list; keeping a
  * stale id could hide a later session that resumes the same id. A session excluded until a time is
  * never dropped before that time: its window may stay closed until then (VS Code closed over the
  * weekend). At the time it turns into a due mark, which the same rule drops if it is really gone.
+ * Its to-do mark stays with it, as with any excluded session.
  */
 export function createExcludedSessions(options: ExcludedSessionsOptions): ExcludedSessions {
   // Session id to its exclusion, in the order they were excluded.
@@ -132,13 +163,22 @@ export function createExcludedSessions(options: ExcludedSessionsOptions): Exclud
   const returned = new Set<string>()
   // Session id to the time it was excluded until.
   const due = new Map<string, number>(options.initialDue.map((entry) => [entry.sessionId, entry.until]))
-  // Since when each excluded, returned or due session has been missing from a non-empty live list.
+  // Session id to its to-do mark, in the order they were marked.
+  const todo = new Map<string, TodoEntry>(options.initialTodo.map((entry) => [entry.sessionId, { ...entry }]))
+  // Since when each excluded, returned, due or to-do session has been missing from a non-empty live list.
   const missingSince = new Map<string, number>()
 
   const entries = (): ExcludedEntry[] => [...excluded].map(([sessionId, exclusion]) => entryOf(sessionId, exclusion))
   const dueEntries = (): DueEntry[] => [...due].map(([sessionId, until]) => ({ sessionId, until }))
+  /**
+   * Whether the session's to-do mark is sticky: the gone rule leaves it alone (the owner, 2026-12-03),
+   * so a session closed for longer than the gone time (a VS Code window shut overnight) keeps it. Only
+   * the key takes it off.
+   */
+  const keepsTodo = (id: string): boolean => todo.get(id)?.sticky === true
+  const todoEntries = (): TodoEntry[] => [...todo.values()].map((entry) => ({ ...entry }))
   const persist = (): void => {
-    options.persist({ excluded: entries(), due: dueEntries() })
+    options.persist({ excluded: entries(), due: dueEntries(), todo: todoEntries() })
   }
   /** Whether the id, missing from the live list now, has been missing long enough to be dropped. */
   const goneFor = (id: string, now: number): boolean => {
@@ -157,6 +197,7 @@ export function createExcludedSessions(options: ExcludedSessionsOptions): Exclud
       excluded: entries(),
       returned: [...returned],
       due: dueEntries(),
+      todo: todoEntries(),
       ...(options.weeklyReset === undefined ? {} : { weeklyReset: { ...options.weeklyReset } }),
     }),
     quietFinishes(sessions) {
@@ -204,14 +245,31 @@ export function createExcludedSessions(options: ExcludedSessionsOptions): Exclud
     acknowledgeReturn(sessionId) {
       const hadReturned = returned.delete(sessionId)
       const hadDue = due.delete(sessionId)
-      if (!hadReturned && !hadDue) return false
+      const hadOnce = todo.get(sessionId)?.sticky === false && todo.delete(sessionId)
+      if (!hadReturned && !hadDue && !hadOnce) return false
       missingSince.delete(sessionId)
-      if (hadDue) persist()
+      if (hadDue || hadOnce) persist()
       return true
     },
     clearDue(sessionId) {
       if (!due.delete(sessionId)) return false
       missingSince.delete(sessionId)
+      persist()
+      return true
+    },
+    setTodo(sessionId, state, sessions, now) {
+      if (!isTodoState(state)) return false
+      const current = todo.get(sessionId)
+      if (state === 'none') {
+        if (current === undefined) return false
+        todo.delete(sessionId)
+      } else {
+        const sticky = state === 'sticky'
+        if (current?.sticky === sticky) return false
+        if (current === undefined && !sessions.some((s) => s.sessionId === sessionId)) return false
+        // A new time with every change: a one-shot mark counts the prompts after the latest press.
+        todo.set(sessionId, { sessionId, sticky, markedAt: now })
+      }
       persist()
       return true
     },
@@ -238,9 +296,11 @@ export function createExcludedSessions(options: ExcludedSessionsOptions): Exclud
         const session = live.get(id)
         if (session === undefined) {
           // Not gone before its time (see the module's comment); without a time, by the gone rule.
+          // Its one-shot to-do mark goes with its id; a sticky one stays (`keepsTodo`).
           if (until !== undefined) missingSince.delete(id)
           else if (goneFor(id, now)) {
             excluded.delete(id)
+            if (!keepsTodo(id)) todo.delete(id)
             stored = true
           }
           continue
@@ -255,18 +315,25 @@ export function createExcludedSessions(options: ExcludedSessionsOptions): Exclud
           options.log(`[claudeswitcher] excluded session ${id} started running: back in the list`)
         }
       }
-      for (const id of returned) {
-        if (live.has(id)) missingSince.delete(id)
-        else if (goneFor(id, now)) {
-          returned.delete(id)
-          marksChanged = true
-        }
+      // A one-shot to-do mark ends with an own prompt after it: transcript time against the time of
+      // the key press, both of this machine's clock.
+      for (const [id, entry] of todo) {
+        const promptAt = live.get(id)?.activity?.lastOwnPromptAt
+        if (entry.sticky || promptAt === undefined || promptAt <= entry.markedAt) continue
+        todo.delete(id)
+        stored = true
+        options.log(`[claudeswitcher] session ${id} got a new prompt: its one-shot to-do mark ends`)
       }
-      for (const id of due.keys()) {
+      // The marks by the gone rule, each id counted once whatever marks it carries; a to-do mark of
+      // an excluded session went with the excluded ids above. A sticky to-do mark never goes by it
+      // (`keepsTodo`).
+      const marked = new Set([...returned, ...due.keys(), ...[...todo.keys()].filter((id) => !excluded.has(id) && !keepsTodo(id))])
+      for (const id of marked) {
         if (live.has(id)) missingSince.delete(id)
         else if (goneFor(id, now)) {
-          due.delete(id)
-          stored = true
+          if (returned.delete(id)) marksChanged = true
+          if (due.delete(id)) stored = true
+          if (!keepsTodo(id) && todo.delete(id)) stored = true
         }
       }
       if (stored) persist()

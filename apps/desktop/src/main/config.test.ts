@@ -284,13 +284,14 @@ describe('excluded sessions', () => {
   it('saveExcludedSessions changes only that key, and a later settings save keeps it', async () => {
     const dir = await freshDir()
     await writeFile(configPath(dir), JSON.stringify({ hotkey: 'F9', note: 'kézzel', skippedVersion: '0.2.0' }))
-    expect(await saveExcludedSessions(dir, { excluded: [alpha, beta], due: [] })).toBe(true)
+    expect(await saveExcludedSessions(dir, { excluded: [alpha, beta], due: [], todo: [] })).toBe(true)
     expect(JSON.parse(await readFile(configPath(dir), 'utf8'))).toEqual({
       hotkey: 'F9',
       note: 'kézzel',
       skippedVersion: '0.2.0',
       excludedSessions: [alpha, beta],
       dueSessions: [],
+      todoSessions: [],
     })
 
     // The setup window's save goes through `saveSettings`.
@@ -301,21 +302,21 @@ describe('excluded sessions', () => {
   it('stores only the two fields of an entry, so what it stores loads back the same', async () => {
     const dir = await freshDir()
     const wider = { ...beta, extra: 'nem kell' }
-    expect(await saveExcludedSessions(dir, { excluded: [alpha, wider], due: [] })).toBe(true)
+    expect(await saveExcludedSessions(dir, { excluded: [alpha, wider], due: [], todo: [] })).toBe(true)
     expect(JSON.parse(await readFile(configPath(dir), 'utf8'))).toMatchObject({ excludedSessions: [alpha, beta] })
     expect((await loadConfig(dir)).excludedSessions).toEqual([alpha, beta])
   })
 
   it('keeps the list of the last of two saves started without waiting', async () => {
     const dir = await freshDir()
-    await Promise.all([saveExcludedSessions(dir, { excluded: [alpha, beta], due: [] }), saveExcludedSessions(dir, { excluded: [beta], due: [] })])
+    await Promise.all([saveExcludedSessions(dir, { excluded: [alpha, beta], due: [], todo: [] }), saveExcludedSessions(dir, { excluded: [beta], due: [], todo: [] })])
     expect((await loadConfig(dir)).excludedSessions).toEqual([beta])
   })
 
   it('saveExcludedSessions never writes into a broken file and never throws', async () => {
     const dir = await freshDir()
     await writeFile(configPath(dir), '{ broken')
-    expect(await saveExcludedSessions(dir, { excluded: [alpha], due: [] })).toBe(false)
+    expect(await saveExcludedSessions(dir, { excluded: [alpha], due: [], todo: [] })).toBe(false)
     expect(await readFile(configPath(dir), 'utf8')).toBe('{ broken')
   })
 })
@@ -423,7 +424,7 @@ describe('saveSettings', () => {
   })
 })
 
-describe('timed exclusions, due marks and the weekly reset', () => {
+describe('timed exclusions, due marks, to-do marks and the weekly reset', () => {
   // Invented session ids in the registry's UUID shape, and an invented time.
   const ALPHA = '6f1c2a3e-0000-4000-8000-000000000054'
   const BETA = '6f1c2a3e-0000-4000-8000-000000000055'
@@ -470,11 +471,44 @@ describe('timed exclusions, due marks and the weekly reset', () => {
     const timed = { sessionId: ALPHA, whileRunning: false, until: T }
     const mark = { sessionId: BETA, until: T - 60_000 }
     const wider = { ...mark, extra: 'nem kell' }
-    expect(await saveExcludedSessions(dir, { excluded: [timed], due: [wider] })).toBe(true)
+    expect(await saveExcludedSessions(dir, { excluded: [timed], due: [wider], todo: [] })).toBe(true)
     expect(JSON.parse(await readFile(configPath(dir), 'utf8'))).toMatchObject({ excludedSessions: [timed], dueSessions: [mark] })
     const config = await loadConfig(dir)
     expect(config.excludedSessions).toEqual([timed])
     expect(config.dueSessions).toEqual([mark])
+  })
+
+  it('stores the to-do marks in the same write, and what it stores loads back the same', async () => {
+    const dir = await freshDir()
+    const once = { sessionId: ALPHA, sticky: false, markedAt: T }
+    const sticky = { sessionId: BETA, sticky: true, markedAt: T - 60_000 }
+    expect(await saveExcludedSessions(dir, { excluded: [], due: [], todo: [{ ...once, extra: 'nem kell' } as typeof once, sticky] })).toBe(true)
+    expect(JSON.parse(await readFile(configPath(dir), 'utf8'))).toMatchObject({ todoSessions: [once, sticky] })
+    expect((await loadConfig(dir)).todoSessions).toEqual([once, sticky])
+  })
+
+  it('reads the to-do marks tolerantly: a missing key or a non-array marks none, a malformed item drops out, each session once', async () => {
+    const dir = await freshDir()
+    await writeFile(configPath(dir), JSON.stringify({ hotkey: 'F9' }))
+    expect((await loadConfig(dir)).todoSessions).toEqual([])
+    await writeFile(configPath(dir), JSON.stringify({ todoSessions: { sessionId: ALPHA } }))
+    expect((await loadConfig(dir)).todoSessions).toEqual([])
+    const good = { sessionId: ALPHA, sticky: true, markedAt: T }
+    await writeFile(
+      configPath(dir),
+      JSON.stringify({
+        todoSessions: [
+          ALPHA,
+          { sessionId: '', sticky: true, markedAt: T },
+          { sessionId: BETA, sticky: 'igen', markedAt: T },
+          { sessionId: BETA, sticky: false },
+          { sessionId: BETA, sticky: false, markedAt: 'tegnap' },
+          good,
+          { sessionId: ALPHA, sticky: false, markedAt: T + 1 },
+        ],
+      }),
+    )
+    expect((await loadConfig(dir)).todoSessions).toEqual([good])
   })
 
   it('reads the weekly reset the user wrote, with Sunday as 0 or 7', async () => {
@@ -517,7 +551,7 @@ describe('timed exclusions, due marks and the weekly reset', () => {
     const weeklyReset = { weekday: 4, time: '07:00' }
     await writeFile(configPath(dir), JSON.stringify({ hotkey: 'F9', weeklyReset }))
     expect(await saveSettings(dir, { jumpToTab: false }, ['jumpToTab'])).toBe(true)
-    expect(await saveExcludedSessions(dir, { excluded: [], due: [{ sessionId: ALPHA, until: T }] })).toBe(true)
+    expect(await saveExcludedSessions(dir, { excluded: [], due: [{ sessionId: ALPHA, until: T }], todo: [] })).toBe(true)
     expect(JSON.parse(await readFile(configPath(dir), 'utf8'))).toMatchObject({ weeklyReset })
     expect((await loadConfig(dir)).weeklyReset).toEqual({ weekday: 4, hour: 7, minute: 0 })
   })

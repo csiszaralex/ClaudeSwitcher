@@ -5,9 +5,11 @@ import { isNotFoundError, isRecord, transformSettingsFile } from '@claudeswitche
 import {
   readDueEntries,
   readExcludedEntries,
+  readTodoEntries,
   readWeeklyReset,
   type DueEntry,
   type ExcludedEntry,
+  type TodoEntry,
   type WeeklyReset,
 } from '../shared/excluded-sessions.js'
 import type { StoredExclusions } from './excluded-sessions.js'
@@ -42,6 +44,13 @@ export interface StoredConfig {
    */
   dueSessions: readonly DueEntry[]
   /**
+   * The sessions the user marked as a to-do by hand (T on a row; `saveExcludedSessions`,
+   * `main/excluded-sessions.ts` `setTodo`), as `TodoEntry` items. Not a setting, as
+   * `excludedSessions`; a missing key or a value that is not an array marks none, and an item that
+   * is not an entry drops out (`readTodoEntries`).
+   */
+  todoSessions: readonly TodoEntry[]
+  /**
    * When the account's weekly usage limit resets (`{ "weekday": 4, "time": "07:00" }`), which the
    * user writes by hand; the app never writes it, and a settings save keeps it as any key of the
    * file. Not a setting. Missing or malformed: not set (`readWeeklyReset`).
@@ -66,6 +75,7 @@ function defaultConfig(): StoredConfig {
     skippedVersion: undefined,
     excludedSessions: [],
     dueSessions: [],
+    todoSessions: [],
     weeklyReset: undefined,
   }
 }
@@ -180,6 +190,7 @@ export async function loadConfig(dir: string): Promise<StoredConfig> {
       skippedVersion,
       excludedSessions,
       dueSessions,
+      todoSessions,
       weeklyReset,
     } = parsed
     return {
@@ -196,6 +207,7 @@ export async function loadConfig(dir: string): Promise<StoredConfig> {
       skippedVersion: versionOrUndefined(skippedVersion),
       excludedSessions: readExcludedEntries(excludedSessions),
       dueSessions: readDueEntries(dueSessions),
+      todoSessions: readTodoEntries(todoSessions),
       weeklyReset: readWeeklyReset(weeklyReset),
     }
   }
@@ -257,21 +269,22 @@ export async function saveSkippedVersion(dir: string, version: string): Promise<
 }
 
 /**
- * Persists the sessions the user excluded from the list (`excludedSessions`, the whole list) and the
- * due marks (`dueSessions`), in one write, with the same guarantees as `saveSkippedVersion`: the
- * file is read fresh, only these two keys change (so a save from the setup window, which rewrites
- * only its settings, keeps them), a broken or unreadable file is not written to, and the calls queue
+ * Persists the sessions the user excluded from the list (`excludedSessions`, the whole list), the
+ * due marks (`dueSessions`) and the to-do marks (`todoSessions`), in one write, with the same
+ * guarantees as `saveSkippedVersion`: the file is read fresh, only these three keys change (so a
+ * save from the setup window, which rewrites only its settings, keeps them), a broken or unreadable file is not written to, and the calls queue
  * per file, so the last call's lists are the ones that stay. Never throws; true if it was written.
  */
 export async function saveExcludedSessions(dir: string, stored: StoredExclusions): Promise<boolean> {
-  // Only the entries' own fields, so the file holds exactly the shapes `readExcludedEntries` and
-  // `readDueEntries` read.
+  // Only the entries' own fields, so the file holds exactly the shapes `readExcludedEntries`,
+  // `readDueEntries` and `readTodoEntries` read.
   const excludedSessions = stored.excluded.map(({ sessionId, whileRunning, until }) =>
     until === undefined ? { sessionId, whileRunning } : { sessionId, whileRunning, until },
   )
   const dueSessions = stored.due.map(({ sessionId, until }) => ({ sessionId, until }))
+  const todoSessions = stored.todo.map(({ sessionId, sticky, markedAt }) => ({ sessionId, sticky, markedAt }))
   try {
-    await transformConfig(dir, (existing) => ({ ...orDefaults(existing), excludedSessions, dueSessions }))
+    await transformConfig(dir, (existing) => ({ ...orDefaults(existing), excludedSessions, dueSessions, todoSessions }))
     return true
   } catch (error) {
     console.error('[claudeswitcher] could not save the excluded sessions; not overwriting the config file', error)

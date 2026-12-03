@@ -3,16 +3,18 @@ import type { WeeklyReset } from '../shared/excluded-sessions.js'
 import { t } from '../shared/i18n.js'
 import type { MarkerTone } from './session-marker.js'
 import { filterRows, type SearchableRow } from './session-search.js'
+import { todoTag, type TodoView } from './todo-mark.js'
 import { untilClock } from './until-time.js'
 
 /**
- * The list's cleanup keys: Backspace clears a finish's ✓ and the due mark of a session back from a
- * timed exclusion, Delete moves a session out of the list into the excluded group at its bottom, or
- * brings it back, and Shift+Delete opens the bar that excludes it until a time (`UntilBar.tsx`).
- * Pure; App owns the keys (in its window
- * handler `onKey`, outside every text field, so both keys still edit the search field and a deny
- * reason, and not in the peek), the group's open state (closed on every `shown`), and sends the
- * changes to the main process, which checks them against the daemon's state.
+ * The list's cleanup keys: Delete and Backspace are one "done with it" key (`isDoneKey`), which
+ * first clears a finish's ✓ and the due mark of a session back from a timed exclusion, then moves
+ * the session out of the list into the excluded group at its bottom, or brings it back
+ * (`doneKeyAction`); Shift with either opens the bar that excludes it until a time (`UntilBar.tsx`).
+ * Pure; App owns the keys (in its window handler `onKey`, outside every text field, so the keys
+ * still edit the search field and a deny reason, and not in the peek), the group's open state
+ * (closed on every `shown`), and sends the changes to the main process, which checks them against
+ * the daemon's state.
  */
 
 /** The fields of a keydown the keys read. */
@@ -31,40 +33,56 @@ function isPlain(event: KeyLike, key: string): boolean {
 }
 
 /**
+ * The keys of "done with it", which do the same (the owner, 2026-12-03: "a delete és a backspace
+ * legyen ugyanaz"). No letter: the decision panel's buttons are letters (`decision-actions.ts`
+ * `ACTION_BUTTONS`).
+ */
+const DONE_KEYS: ReadonlySet<string> = new Set(['Delete', 'Backspace'])
+
+/**
  * The key that opens the time bar under the selected row (`UntilBar.tsx`), to exclude its session
- * until a time, or to give an excluded one a new time: Shift+Delete, no Ctrl, Alt or Meta, not held.
- * It never excludes by itself: only a time the bar confirms does.
+ * until a time, or to give an excluded one a new time: Shift with Delete or Backspace (`DONE_KEYS`),
+ * no Ctrl, Alt or Meta, not held. It never excludes by itself: only a time the bar confirms does.
  */
 export function isTimedExcludeKey(event: KeyLike): boolean {
-  return event.key === 'Delete' && event.shiftKey && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey
+  return DONE_KEYS.has(event.key) && event.shiftKey && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey
 }
 
 /**
- * The key that clears the selected row's ✓ and its due mark (`dueMarkOf`): a plain Backspace
- * (`isPlain`). No letter: the decision panel's buttons are letters (`decision-actions.ts`
- * `ACTION_BUTTONS`).
+ * The "done with it" key on the selected row: a plain Delete or Backspace (`isPlain`), each doing
+ * what `doneKeyAction` says.
  */
-export function isClearFinishKey(event: KeyLike): boolean {
-  return isPlain(event, 'Backspace')
+export function isDoneKey(event: KeyLike): boolean {
+  return [...DONE_KEYS].some((key) => isPlain(event, key))
 }
 
 /** The markers of a finish's ✓: green unseen, blue seen (`session-marker.ts`). */
 const FINISH_TONES: ReadonlySet<MarkerTone> = new Set<MarkerTone>(['done', 'seen'])
 
 /**
- * Whether the row shows a finish's ✓ that Backspace clears: a row with a session whose marker is the
- * green or the blue ✓. Not a usage limit row (◷), whose turn finished too but which shows no ✓.
+ * Whether the row shows a finish's ✓ that the done key clears: a row with a session whose marker is
+ * the green or the blue ✓. Not a usage limit row (◷), whose turn finished too but which shows no ✓.
  */
 export function showsFinishMark(row: { session?: unknown; marker: { tone: MarkerTone } }): boolean {
   return row.session !== undefined && FINISH_TONES.has(row.marker.tone)
 }
 
 /**
- * The key that moves the selected row's session out of the list, or an excluded one back: a plain
- * Delete (`isPlain`).
+ * What the done key (`isDoneKey`) does on a row: `clear` takes its ✓ (`showsFinishMark`) and its due
+ * mark (`dueMarkOf`) off, each where there is one; on a row without either, `exclude` moves its
+ * session into the excluded group; on an excluded row, `include` brings it back at once, a ✓ or
+ * not (an excluded row carries no due mark, `dueMarkOf`, and a ✓ in the group is no reason to keep
+ * it out). So a finished row takes two presses to leave the list, and a second press never undoes
+ * the first. A ◷ row has no ✓ to take off (`showsFinishMark`), so its first press excludes it
+ * unless it has the due mark. A row without a session: `undefined`, nothing happens.
  */
-export function isExcludeKey(event: KeyLike): boolean {
-  return isPlain(event, 'Delete')
+export function doneKeyAction(
+  row: { sessionId: string; session?: unknown; marker: { tone: MarkerTone } },
+  exclusion: ExclusionState,
+): 'clear' | 'exclude' | 'include' | undefined {
+  if (row.session === undefined) return undefined
+  if (exclusion.excluded.has(row.sessionId)) return 'include'
+  return showsFinishMark(row) || dueMarkOf(row, exclusion) !== undefined ? 'clear' : 'exclude'
 }
 
 /** What ←/→ do around the excluded group (`groupArrow`). */
@@ -121,7 +139,7 @@ export const EXCLUDED_TEXT = {
   /** The tag of a session excluded until a time, wherever its row shows: until when (`untilClock`). */
   untilTag: (until: number, now: number): string => t('until.until', { when: untilClock(until, now) }),
   untilTitle: (until: number, now: number): string => t('excluded.untilTitle', { when: untilClock(until, now) }),
-  /** The tag of a session whose exclusion time has passed, until the first jump to it or a Backspace on its row. */
+  /** The tag of a session whose exclusion time has passed, until the first jump to it or a done key on its row. */
   get dueTag(): string {
     return t('excluded.dueTag')
   },
@@ -140,9 +158,14 @@ export interface ExclusionState {
   until: ReadonlyMap<string, number>
   /**
    * The sessions whose exclusion time has passed, to that time: back in the list with the due mark,
-   * until the first jump to each or a Backspace on its row.
+   * until the first jump to each or a done key (`isDoneKey`) on its row.
    */
   due: ReadonlyMap<string, number>
+  /**
+   * The sessions with a to-do mark set by hand (T, `todo-mark.ts`), to the mark and when it was set;
+   * the done key and an exclusion leave it alone.
+   */
+  todo: ReadonlyMap<string, TodoView>
   /** The weekly reset from `config.json`, for the bar's preset and the `limit` phrase; `undefined` while not set. */
   weeklyReset: WeeklyReset | undefined
 }
@@ -187,11 +210,14 @@ export interface RowTag {
 }
 
 /**
- * The time of the row's due mark, while it shows one: its session's exclusion time has passed, and
- * it is not excluded again. `undefined` otherwise, and on a row without a session.
+ * The time of the row's due mark, while it shows one: its session's exclusion time has passed, it
+ * is not excluded again, and it has no to-do mark set by hand, whose tag wins (`exclusionTags`).
+ * `undefined` otherwise, and on a row without a session. A due mark behind a to-do mark still ends
+ * with the first jump or a new exclusion (`main/excluded-sessions.ts`), but the done key
+ * (`doneKeyAction`) does not spend a press on a mark the row does not show.
  */
 export function dueMarkOf(row: { sessionId: string; session?: unknown }, exclusion: ExclusionState): number | undefined {
-  if (row.session === undefined || exclusion.excluded.has(row.sessionId)) return undefined
+  if (row.session === undefined || exclusion.excluded.has(row.sessionId) || exclusion.todo.has(row.sessionId)) return undefined
   return exclusion.due.get(row.sessionId)
 }
 
@@ -203,8 +229,9 @@ export function dueMarkOf(row: { sessionId: string; session?: unknown }, exclusi
  * excluded until a time, the until tag (`csütörtök 08:00-ig`), and on a session excluded while
  * running, the `futáskor se jön vissza` tag, both wherever the row shows, so in the group alone
  * too. On a session that came back because it started running (not excluded any more), the
- * `kizárt, de fut` tag; on one whose time has passed (`dueMarkOf`), the `teendő` tag. A row without
- * a session carries none.
+ * `kizárt, de fut` tag; on one whose time has passed (`dueMarkOf`), the `teendő` tag; on one with a
+ * to-do mark set by hand, wherever the row shows, its own tag (`todo-mark.ts` `todoTag`), which
+ * takes the due tag's place, so a row shows one to-do tag. A row without a session carries none.
  */
 export function exclusionTags(row: GroupableRow, place: RowPlace, exclusion: ExclusionState, now: number): RowTag[] {
   if (row.session === undefined) return []
@@ -222,6 +249,8 @@ export function exclusionTags(row: GroupableRow, place: RowPlace, exclusion: Exc
   }
   const due = dueMarkOf(row, exclusion)
   if (due !== undefined) tags.push({ text: EXCLUDED_TEXT.dueTag, title: EXCLUDED_TEXT.dueTitle(due, now) })
+  const todo = exclusion.todo.get(row.sessionId)
+  if (todo !== undefined) tags.push(todoTag(todo.mark))
   return tags
 }
 
@@ -290,17 +319,18 @@ function sideOf(ids: readonly string[], id: string): 'list' | 'group' | 'gone' {
 }
 
 /**
- * Where the selection goes when Delete has moved the row `moved` and the list's items change from
- * `before` to `after`. A selection on another row stays while that row is listed. A selection on the
- * moved row stays only while the row stays on its side of the group's header (a waiting row, which
- * keeps its place and only gains or loses its tag, `showsExcludedTag`); a row that went into the
- * group or came out of it leaves the selection behind, on the next item after it that is still
- * listed, else on the nearest one before it. So after Delete the selection is on the row below; after
- * the last row it is on the group's header when the group was there already (where a second Delete
- * does nothing), else, on the first exclusion, which only now adds the header, on the row above.
- * Never on a row the user did not see selected, and a second Delete does not undo the first, except
- * on a row that stays in place (a waiting one, whose tag shows the change). While the search is open
- * there is no header, so a row moved by Delete stays among the matches, on the same side, and keeps
+ * Where the selection goes when the done key (Delete or Backspace, `isDoneKey`) has moved the row
+ * `moved` and the list's items change from `before` to `after`. A selection on another row stays
+ * while that row is listed. A selection on the moved row stays only while the row stays on its side
+ * of the group's header (a waiting row, which keeps its place and only gains or loses its tag,
+ * `showsExcludedTag`); a row that went into the group or came out of it leaves the selection behind,
+ * on the next item after it that is still listed, else on the nearest one before it. So after the
+ * key the selection is on the row below; after the last row it is on the group's header when the
+ * group was there already (where a second press does nothing), else, on the first exclusion, which
+ * only now adds the header, on the row above. Never on a row the user did not see selected, and a
+ * second press does not undo the first, except on a row that stays in place (a waiting one, whose
+ * tag shows the change). While the search is open there is no header, so a row moved by the key
+ * stays among the matches, on the same side, and keeps
  * the selection: it only changes between the kept matches and the excluded ones, and its look and
  * tag show the change.
  */

@@ -1,9 +1,10 @@
 import { isRecord } from '@claudeswitcher/core/browser'
 
 /**
- * The shape of the excluded sessions: how `config.json` stores them (main `config.ts`
- * `StoredConfig.excludedSessions`, `dueSessions` and `weeklyReset`) and how the IPC reply carries
- * them (`OVERLAY_CHANNELS.excludedSessions`, `setExcluded`, `setExcludedUntil`, `clearDue`,
+ * The shape of the excluded sessions and of the rows' marks (the due marks, the to-do marks set by
+ * hand): how `config.json` stores them (main `config.ts` `StoredConfig.excludedSessions`,
+ * `dueSessions`, `todoSessions` and `weeklyReset`) and how the IPC reply carries them
+ * (`OVERLAY_CHANNELS.excludedSessions`, `setExcluded`, `setExcludedUntil`, `clearDue`, `setTodo`,
  * `excludedChanged`). The main process keeps them (`main/excluded-sessions.ts`), the overlay reads
  * them with a check (`renderer/useExcludedSessions.ts`). Compiled by both the main and the renderer
  * projects, so it imports no `node:` module.
@@ -18,8 +19,9 @@ export interface ExcludedEntry {
    */
   whileRunning: boolean
   /**
-   * Excluded until this time (epoch ms, Shift+Delete): at the time it comes back into the list with
-   * the due mark (`DueEntry`). Absent: excluded without a time (Delete), as before the field existed.
+   * Excluded until this time (epoch ms, Shift+Delete or Shift+Backspace): at the time it comes back
+   * into the list with the due mark (`DueEntry`). Absent: excluded without a time (Delete or
+   * Backspace), as before the field existed.
    */
   until?: number
 }
@@ -29,6 +31,30 @@ export interface DueEntry {
   sessionId: string
   /** The time it was excluded until (`ExcludedEntry.until`), which the mark's tooltip names. */
   until: number
+}
+
+/**
+ * A session the user marked as a to-do by hand (T on its row): `sticky` stays until the key cycles
+ * it off; otherwise (one-shot) it also ends with the first jump to the session from the overlay, or
+ * with an own prompt of the user in the session later than `markedAt`.
+ */
+export interface TodoEntry {
+  sessionId: string
+  /** Stays until the key takes it off; a one-shot mark (`false`) ends with a jump or a new prompt too. */
+  sticky: boolean
+  /**
+   * When the mark was set (epoch ms): an own prompt (core `SessionActivity.lastOwnPromptAt`) after it
+   * ends a one-shot mark.
+   */
+  markedAt: number
+}
+
+/** The state of a session's to-do mark the key cycles through, `none` without a mark. */
+export type TodoState = 'none' | 'once' | 'sticky'
+
+/** Whether a value is a `TodoState`: IPC input. */
+export function isTodoState(value: unknown): value is TodoState {
+  return value === 'none' || value === 'once' || value === 'sticky'
 }
 
 /**
@@ -43,14 +69,22 @@ export interface WeeklyReset {
   minute: number
 }
 
-/** The reply of `excludedSessions`, `setExcluded`, `setExcludedUntil` and `clearDue`, and the payload of `excludedChanged`. */
+/**
+ * The reply of `excludedSessions`, `setExcluded`, `setExcludedUntil`, `clearDue` and `setTodo`, and
+ * the payload of `excludedChanged`.
+ */
 export interface ExcludedReply {
   /** The excluded sessions, in the order they were excluded. */
   excluded: ExcludedEntry[]
   /** The sessions that came back because they started running, until the first jump to each. */
   returned: string[]
-  /** The sessions whose exclusion time has passed, until the first jump to each or a Backspace on its row. */
+  /**
+   * The sessions whose exclusion time has passed, until the first jump to each or a Delete or
+   * Backspace on its row.
+   */
   due: DueEntry[]
+  /** The sessions with a to-do mark set by hand (T), until the mark ends. */
+  todo: TodoEntry[]
   /** The weekly reset from `config.json`, when it is set there. */
   weeklyReset?: WeeklyReset
 }
@@ -104,6 +138,21 @@ export function readDueEntries(value: unknown): DueEntry[] {
     const sessionId = item['sessionId']
     const until = item['until']
     return nonEmptyString(sessionId) && finiteNumber(until) ? { sessionId, until } : undefined
+  })
+}
+
+/**
+ * The to-do marks from a stored or received value: the items with a non-empty `sessionId`, a
+ * boolean `sticky` and a finite `markedAt`, each session once, the first one kept. Anything else
+ * drops out, and a value that is not an array gives none. Never throws.
+ */
+export function readTodoEntries(value: unknown): TodoEntry[] {
+  return readUnique(value, (item) => {
+    if (!isRecord(item)) return undefined
+    const sessionId = item['sessionId']
+    const sticky = item['sticky']
+    const markedAt = item['markedAt']
+    return nonEmptyString(sessionId) && typeof sticky === 'boolean' && finiteNumber(markedAt) ? { sessionId, sticky, markedAt } : undefined
   })
 }
 

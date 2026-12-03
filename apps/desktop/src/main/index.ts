@@ -527,22 +527,23 @@ async function startApp(): Promise<void> {
 
   // The finishes the user has seen (`acknowledgeFinish`): by opening the session from the overlay
   // (`focusSession`), or by keeping its VS Code tab in front (`watchSeen`); and the ones whose ✓ the
-  // user cleared (`clearFinish`, Backspace in the list). The tray tick and the overlay
+  // user cleared (`clearFinish`, Delete or Backspace in the list). The tray tick and the overlay
   // (`OVERLAY_CHANNELS.finishesSeen`) read them. In memory only, as the daemon's `stoppedAt` itself
   // (`SessionStore`).
   const finishesSeen = new Map<string, SeenFinish>()
   // The watch that counts a finish as seen when its VS Code tab stays in front (`watchSeen` below);
   // here, before the jump handler, which holds it while a jump brings up a tab (`jumpedTo`).
   const seenWatch = createSeenWatch()
-  // The sessions the user moved out of the list (Delete, or Shift+Delete with a time) and the ones
-  // whose time passed (the due marks), kept in `config.json`, and the ones that came back because
-  // they started running (in memory only). A failed write is logged there (`saveExcludedSessions`);
+  // The sessions the user moved out of the list (Delete or Backspace, Shift with a time), the ones
+  // whose time passed (the due marks) and the to-do marks set by hand (T), kept in `config.json`,
+  // and the ones that came back because they started running (in memory only). A failed write is logged there (`saveExcludedSessions`);
   // the list then holds until the app quits. Its changes that the overlay did not ask for (the tray
   // tick's `observe`, a jump's `acknowledgeReturn`) go to it as a push (`pushExcluded`, defined once
   // the overlay exists).
   const excludedSessions = createExcludedSessions({
     initial: stored.excludedSessions,
     initialDue: stored.dueSessions,
+    initialTodo: stored.todoSessions,
     weeklyReset: stored.weeklyReset,
     persist: (exclusions) => {
       void saveExcludedSessions(userData, exclusions)
@@ -599,8 +600,14 @@ async function startApp(): Promise<void> {
     return excludedSessions.reply()
   })
   handleFrom(RENDERER, OVERLAY_CHANNELS.clearDue, (sessionId: unknown) => {
-    // IPC input, checked. Backspace on a row with the due mark: the mark ends, and is stored so.
+    // IPC input, checked. Delete or Backspace on a row with the due mark: the mark ends, and is stored so.
     if (typeof sessionId === 'string') excludedSessions.clearDue(sessionId)
+    return excludedSessions.reply()
+  })
+  handleFrom(RENDERER, OVERLAY_CHANNELS.setTodo, (sessionId: unknown, state: unknown) => {
+    // IPC input, checked here and in `setTodo`, which takes only a `TodoState` and marks only a
+    // session the daemon lists now. T on a row: the mark is stored at once.
+    if (typeof sessionId === 'string') excludedSessions.setTodo(sessionId, state, running.state().sessions, Date.now())
     return excludedSessions.reply()
   })
   handleFrom(RENDERER, OVERLAY_CHANNELS.autoAccept, () => autoAccept.entries())
@@ -667,7 +674,8 @@ async function startApp(): Promise<void> {
       // session that waits on the sessions it prompted records nothing (`acknowledgeFinish`).
       acknowledgeFinish(finishesSeen, view, sessions)
       // The first jump ends the mark of a session that came back because it started running or
-      // because its time passed (`acknowledgeReturn`), whatever the outcome, as the finish above.
+      // because its time passed, and its one-shot to-do mark (`acknowledgeReturn`), whatever the
+      // outcome, as the finish above.
       if (excludedSessions.acknowledgeReturn(view.sessionId)) pushExcluded()
       // The exact tab only AFTER the window, and only if every condition of `tabFocusUri` holds.
       // The decisions are read AFTER the focus: a file-write request may have arrived during the
@@ -1120,10 +1128,11 @@ async function startApp(): Promise<void> {
     const state = running.state()
     const now = Date.now()
     // Turns the exclusions whose time passed into due marks, brings back the sessions excluded while
-    // idle that started running, and drops the excluded ids and the marks whose session is gone
-    // (`EXCLUDED_GONE_AFTER_MS`); the overlay gets the change at once. Before the tray and the
-    // notifier read the set: a session that came back by running counts as any session's in this
-    // very tick, and one whose time passed stays quiet (`quietFinishes`).
+    // idle that started running, ends the one-shot to-do marks a new own prompt answered, and drops
+    // the excluded ids and the marks whose session is gone (`EXCLUDED_GONE_AFTER_MS`); the overlay
+    // gets the change at once. Before the tray and the notifier read the set: a session that came
+    // back by running counts as any session's in this very tick, and one whose time passed stays
+    // quiet (`quietFinishes`).
     if (excludedSessions.observe(state.sessions, now)) pushExcluded()
     // Starts an auto-accept count again at the session's new own prompt, and ends the mode of a
     // session that is gone (`AUTO_ACCEPT_GONE_AFTER_MS`); each change is pushed.

@@ -33,7 +33,7 @@ function fetchSeenFinishes(): Promise<unknown> {
  * finish only while the overlay is hidden, after hiding it when the user opens the session from the
  * overlay (`focusSession`), and never while it is visible when the session's VS Code tab is in front
  * (`watchSeen` in `main/index.ts`), so the next time the list is visible it has the fresh map. The
- * one change made while the list shows, a cleared ✓ (Backspace), answers with the whole map: App
+ * one change made while the list shows, a cleared ✓ (Delete or Backspace), answers with the whole map: App
  * passes that reply to the returned function, so the row redraws at once.
  */
 export function useSeenFinishes(): [SeenFinishes, (reply: Promise<unknown>) => void] {

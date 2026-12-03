@@ -258,6 +258,12 @@ messages:
   usage.titleStale:
     other: "Régi adat: {count} perce nem jött jelentés, vagy nem fut terminálos session."
 
+  # The to-do mark set by hand (T on a row).
+  todo.onceTag: "teendő"
+  todo.onceTitle: "Teendőnek jelölted. A következő ugrás a sessionhöz vagy a következő promptod után eltűnik. T: tartós jelölés. Ha egy korábbi megnyitáskor jelölted, a T leveszi."
+  todo.stickyTag: "teendő 📌"
+  todo.stickyTitle: "Tartós teendőnek jelölted: csak a T veszi le, az ugrás és az új prompt nem."
+
   # The excluded sessions and the time bar of a timed exclusion.
   excluded.group:
     other: "Kizárt ({count})"
@@ -271,7 +277,7 @@ messages:
   excluded.whileRunningTitle: "Futás közben zártad ki, ezért akkor sem jön vissza, ha újra elindul: csak a Delete hozza vissza, vagy a megadott időpont, ha adtál meg."
   excluded.untilTitle: "Eddig zártad ki: {when}. Akkor visszakerül a listába, teendő jelöléssel. Shift+Delete: új időpont. Delete: visszahozás most."
   excluded.dueTag: "teendő"
-  excluded.dueTitle: "Eddig zártad ki: {when}. Az első Enter vagy a Backspace után eltűnik ez a jelölés."
+  excluded.dueTitle: "Eddig zártad ki: {when}. Az első Enter, Delete vagy Backspace után eltűnik ez a jelölés."
   until.until: "{when}-ig"
   until.preset.oneHour: "1 óra"
   until.preset.tomorrowMorning: "holnap reggel"
@@ -308,12 +314,11 @@ messages:
   help.list.tab: "ugrás, ha nem látszik döntési panel"
   help.list.peekKeys: "Szóköz"
   help.list.peek: "betekintés a beszélgetésbe"
-  help.list.clearKeys: "Backspace"
-  help.list.clear: "a ✓ és a „{due}” jelölés levétele"
-  help.list.excludeKeys: "Delete"
-  help.list.exclude: "kizárás a listából, vagy visszahozás"
-  help.list.timedKeys: "Shift+Delete"
+  help.list.doneKeys: "Delete, Backspace"
+  help.list.done: "előbb a ✓ és a „{due}” jelölés levétele, utána kizárás a listából, vagy visszahozás"
+  help.list.timedKeys: "Shift+Delete, Shift+Backspace"
   help.list.timed: "kizárás egy időpontig"
+  help.list.todo: "teendő jelölés: egyszeri, tartós, nincs"
   help.list.groupKeys: "← →"
   help.list.group: "a kizárt csoport nyitása, zárása"
   help.list.autoKeys: "Shift+A"

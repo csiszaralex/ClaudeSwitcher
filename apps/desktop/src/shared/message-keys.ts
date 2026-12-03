@@ -107,10 +107,8 @@ export interface MessageParams {
   'help.keys': undefined
   'help.list.auto': { seconds: string | number }
   'help.list.autoKeys': undefined
-  'help.list.clear': { due: string | number }
-  'help.list.clearKeys': undefined
-  'help.list.exclude': undefined
-  'help.list.excludeKeys': undefined
+  'help.list.done': { due: string | number }
+  'help.list.doneKeys': undefined
   'help.list.group': undefined
   'help.list.groupKeys': undefined
   'help.list.help': undefined
@@ -128,6 +126,7 @@ export interface MessageParams {
   'help.list.tabKeys': undefined
   'help.list.timed': undefined
   'help.list.timedKeys': undefined
+  'help.list.todo': undefined
   'help.panel.guard': undefined
   'help.panel.letters': undefined
   'help.panel.tab': undefined
@@ -373,6 +372,10 @@ export interface MessageParams {
   'toast.finished': { name: string | number }
   'toast.request': { name: string | number }
   'toast.requestUnnamed': undefined
+  'todo.onceTag': undefined
+  'todo.onceTitle': undefined
+  'todo.stickyTag': undefined
+  'todo.stickyTitle': undefined
   'tray.installedOnly': { label: string | number; note: string | number }
   'tray.open': undefined
   'tray.openLog': undefined

@@ -15,7 +15,7 @@ import type { JSX } from 'react'
 import { onTestFinished, vi, type Mock } from 'vitest'
 import type { ClaudeSwitcherApi } from '../preload/api.js'
 import type { AutoAcceptEntry } from '../shared/auto-accept.js'
-import type { DueEntry, ExcludedReply, WeeklyReset } from '../shared/excluded-sessions.js'
+import type { DueEntry, ExcludedReply, TodoState, WeeklyReset } from '../shared/excluded-sessions.js'
 import { activeLanguage } from '../shared/i18n.js'
 import type { ConversationReply } from '../shared/overlay-channels.js'
 import { clearFinish, seenFinishesReply, type SeenFinish } from '../shared/session-finished.js'
@@ -43,6 +43,8 @@ export interface OverlaySetup {
   excludedUntil?: readonly DueEntry[]
   /** The sessions whose exclusion time has passed, with the due mark. */
   due?: readonly DueEntry[]
+  /** The sessions with a to-do mark set by hand (T): sticky or one-shot. */
+  todo?: readonly { sessionId: string; sticky: boolean }[]
   /** The weekly reset from `config.json`. */
   weeklyReset?: WeeklyReset
   /** The peek's reply (`OVERLAY_CHANNELS.conversation`); an empty history by default. */
@@ -63,6 +65,8 @@ interface FakeExclusion {
   returned: Set<string>
   /** Session id to the time it was excluded until, for those with the due mark. */
   due: Map<string, number>
+  /** Session id to whether its to-do mark is sticky, in the order they were marked. */
+  todo: Map<string, { sticky: boolean; markedAt: number }>
   weeklyReset: WeeklyReset | undefined
   push: Set<(raw: unknown) => void>
 }
@@ -78,13 +82,14 @@ function fakeExclusion(setup: OverlaySetup): FakeExclusion {
     until: new Map(timed.map((entry) => [entry.sessionId, entry.until])),
     returned: new Set(setup.returned ?? []),
     due: new Map((setup.due ?? []).map((entry) => [entry.sessionId, entry.until])),
+    todo: new Map((setup.todo ?? []).map((entry) => [entry.sessionId, { sticky: entry.sticky, markedAt: START - 60_000 }])),
     weeklyReset: setup.weeklyReset,
     push: new Set(),
   }
 }
 
 /** The excluded sessions in their wire format (`ExcludedReply`). */
-function excludedReply({ excluded, until, returned, due, weeklyReset }: FakeExclusion): ExcludedReply {
+function excludedReply({ excluded, until, returned, due, todo, weeklyReset }: FakeExclusion): ExcludedReply {
   return {
     excluded: [...excluded].map(([sessionId, whileRunning]) => {
       const time = until.get(sessionId)
@@ -92,16 +97,19 @@ function excludedReply({ excluded, until, returned, due, weeklyReset }: FakeExcl
     }),
     returned: [...returned],
     due: [...due].map(([sessionId, time]) => ({ sessionId, until: time })),
+    // The renderer does not read `markedAt`: only the main process ends a one-shot mark.
+    todo: [...todo].map(([sessionId, { sticky, markedAt }]) => ({ sessionId, sticky, markedAt })),
     ...(weeklyReset === undefined ? {} : { weeklyReset }),
   }
 }
 
 /**
  * The fake preload API. It answers like the main process: the state over IPC, the seen finishes,
- * the excluded sessions and the auto-accept sessions in their wire formats, a clear, a Delete, a
- * time from the bar, a Backspace on a due row and a completed Shift+A hold applied with the main
- * process's rules (only a listed session; `shared/session-finished.ts` `clearFinish`; a Delete
- * remembers whether the session was running and ends its returned and due marks, as
+ * the excluded sessions and the auto-accept sessions in their wire formats, a clear, an exclusion,
+ * a time from the bar, a Delete or Backspace on a due row, a to-do mark (T) and a completed Shift+A
+ * hold applied with the main process's rules (only a listed session; `shared/session-finished.ts`
+ * `clearFinish`; an exclusion remembers whether the session was running and ends its returned and
+ * due marks but keeps the to-do mark, as
  * `main/excluded-sessions.ts` `exclude`; a time must be a finite number in the future and keeps an
  * excluded session's `whileRunning`, as `excludeUntil`), and every decision accepted. A jump does not end a returned mark here: that is the main process's, which then pushes
  * (`pushExcluded`). The auto-accept toggle
@@ -117,7 +125,7 @@ function fakeApi(
   connectionPush: Set<(raw: unknown) => void>,
 ): FakeApi {
   const seen = new Map<string, SeenFinish>()
-  const { excluded, until, returned, due } = exclusion
+  const { excluded, until, returned, due, todo } = exclusion
   const autoAccept = new Map((setup.autoAccept ?? []).map((entry) => [entry.sessionId, entry.allowed]))
   const autoAcceptReply = (): AutoAcceptEntry[] => [...autoAccept].map(([sessionId, allowed]) => ({ sessionId, allowed }))
   const listed = (sessionId: string): SessionView | undefined => state.sessions.find((s) => s.sessionId === sessionId)
@@ -171,6 +179,11 @@ function fakeApi(
     }),
     clearDue: vi.fn((sessionId: string) => {
       due.delete(sessionId)
+      return Promise.resolve(excludedReply(exclusion))
+    }),
+    setTodo: vi.fn((sessionId: string, next: TodoState) => {
+      if (next === 'none') todo.delete(sessionId)
+      else if (listed(sessionId) !== undefined || todo.has(sessionId)) todo.set(sessionId, { sticky: next === 'sticky', markedAt: Date.now() })
       return Promise.resolve(excludedReply(exclusion))
     }),
     onExcludedChanged: vi.fn((callback: (raw: unknown) => void) => {
@@ -327,6 +340,8 @@ export async function renderOverlay(setup: OverlaySetup = {}): Promise<RenderedO
       for (const id of reply.returned) exclusion.returned.add(id)
       exclusion.due.clear()
       for (const entry of reply.due) exclusion.due.set(entry.sessionId, entry.until)
+      exclusion.todo.clear()
+      for (const entry of reply.todo) exclusion.todo.set(entry.sessionId, { sticky: entry.sticky, markedAt: entry.markedAt })
       act(() => {
         for (const callback of exclusion.push) callback(excludedReply(exclusion))
       })
