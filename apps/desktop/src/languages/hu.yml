@@ -67,6 +67,7 @@ messages:
   setup.captureFailed: "A gyorsbillentyű felvétele nem indult el: {error}"
   setup.saveFailed: "A mentés nem sikerült: {error}"
   setup.capturePrompt: "Nyomd le az új kombinációt"
+  setup.keyHelp: "A listában a ? megmutatja a billentyűket."
   setup.title.all: "Beállítások"
   setup.title.first: "Első beállítás"
   setup.intro: "A Mentés elfogadja mindazt, amit itt látsz. Később a tálcamenüben a Beállítások alatt módosíthatod."
@@ -248,10 +249,11 @@ messages:
   limit.statusTitle: "Egy munkamenet elérte a használati limitet"
 
   # The plan usage in the status bar, from the statusLine of terminal sessions.
-  usage.fiveHour: "5 óra: {percent}%, {time}-kor nullázódik"
+  usage.fiveHour: "5 óra: {percent}% ({time})"
   usage.sevenDay: "hét: {percent}%"
   usage.stale: "{usage} (régi adat)"
   usage.title: "A csomag kerete egy terminálos session statusLine-jából, utolsó jelentés: {time}."
+  usage.titleFiveHour: "Az 5 órás keret {time}-kor nullázódik."
   usage.titleWeek: "A heti keret {when}-kor nullázódik."
   usage.titleStale:
     other: "Régi adat: {count} perce nem jött jelentés, vagy nem fut terminálos session."
@@ -289,9 +291,8 @@ messages:
   autoAccept.tagTitle:
     other: "Automatikus engedélyezés: a legutóbbi saját promptod óta {count} kérést engedélyezett. Kikapcsolás: Shift+A, azonnal."
 
-  # The key help (?): the status bar's hint, its title, and its groups, each line as the keys and
-  # what they do.
-  help.hint: "?: billentyűk"
+  # The key help (?): its keys in the status bar, its title, and its groups, each line as the keys
+  # and what they do. The setup window tells about it (`setup.keyHelp`).
   help.keys: "Bezárás: ? vagy Esc"
   help.title: "Billentyűk"
   help.group.list: "A lista"

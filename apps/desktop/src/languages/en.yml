@@ -69,6 +69,7 @@ messages:
   setup.captureFailed: "The hotkey capture did not start: {error}"
   setup.saveFailed: "Saving failed: {error}"
   setup.capturePrompt: "Press the new combination"
+  setup.keyHelp: "In the list, ? shows the keys."
   setup.title.all: "Settings"
   setup.title.first: "First setup"
   setup.intro: "Save accepts everything you see here. You can change it later under Settings in the tray menu."
@@ -254,10 +255,11 @@ messages:
   limit.statusTitle: "A session reached the usage limit"
 
   # The plan usage in the status bar, from the statusLine of terminal sessions.
-  usage.fiveHour: "5 hours: {percent}%, resets at {time}"
+  usage.fiveHour: "5h: {percent}% ({time})"
   usage.sevenDay: "week: {percent}%"
   usage.stale: "{usage} (stale)"
   usage.title: "The plan's usage from a terminal session's statusLine, last report: {time}."
+  usage.titleFiveHour: "The 5-hour window resets at {time}."
   usage.titleWeek: "The weekly window resets at {when}."
   usage.titleStale:
     one: "Stale: no report for {count} minute, or no terminal session runs."
@@ -297,9 +299,8 @@ messages:
     one: "Auto-accept: allowed {count} request since your last own prompt. Off: Shift+A, at once."
     other: "Auto-accept: allowed {count} requests since your last own prompt. Off: Shift+A, at once."
 
-  # The key help (?): the status bar's hint, its title, and its groups, each line as the keys and
-  # what they do.
-  help.hint: "?: keys"
+  # The key help (?): its keys in the status bar, its title, and its groups, each line as the keys
+  # and what they do. The setup window tells about it (`setup.keyHelp`).
   help.keys: "Close: ? or Esc"
   help.title: "Keys"
   help.group.list: "The list"

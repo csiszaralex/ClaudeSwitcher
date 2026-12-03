@@ -44,10 +44,10 @@ describe('planUsageNote', () => {
     expect(planUsageNote(undefined, [TERMINAL], NOW, ZONE)).toBeUndefined()
   })
 
-  it('shows both windows, the 5-hour one with its reset time, in Hungarian', () => {
+  it('shows both windows, the 5-hour one with its reset time in brackets and in full in the tooltip, in Hungarian', () => {
     expect(planUsageNote(usage(), [TERMINAL], NOW, ZONE)).toEqual({
-      text: '5 óra: 7%, 0:40-kor nullázódik · hét: 1%',
-      title: '5 óra: 7%, 0:40-kor nullázódik · hét: 1%\nA csomag kerete egy terminálos session statusLine-jából, utolsó jelentés: 20:00. A heti keret csütörtök 7:00-kor nullázódik.',
+      text: '5 óra: 7% (0:40) · hét: 1%',
+      title: '5 óra: 7% (0:40) · hét: 1%\nA csomag kerete egy terminálos session statusLine-jából, utolsó jelentés: 20:00. Az 5 órás keret 0:40-kor nullázódik. A heti keret csütörtök 7:00-kor nullázódik.',
       stale: false,
     })
   })
@@ -55,15 +55,15 @@ describe('planUsageNote', () => {
   it('shows the same in English', () => {
     useBuiltInLanguage('en')
     expect(planUsageNote(usage(), [TERMINAL], NOW, ZONE)).toEqual({
-      text: '5 hours: 7%, resets at 0:40 · week: 1%',
-      title: "5 hours: 7%, resets at 0:40 · week: 1%\nThe plan's usage from a terminal session's statusLine, last report: 20:00. The weekly window resets at Thursday 7:00.",
+      text: '5h: 7% (0:40) · week: 1%',
+      title: "5h: 7% (0:40) · week: 1%\nThe plan's usage from a terminal session's statusLine, last report: 20:00. The 5-hour window resets at 0:40. The weekly window resets at Thursday 7:00.",
       stale: false,
     })
   })
 
   it('keeps a stale value, marked and with the reason in its tooltip', () => {
     const note = planUsageNote(usage(), [VSCODE], NOW, ZONE)
-    expect(note?.text).toBe('5 óra: 7%, 0:40-kor nullázódik · hét: 1% (régi adat)')
+    expect(note?.text).toBe('5 óra: 7% (0:40) · hét: 1% (régi adat)')
     expect(note?.stale).toBe(true)
     expect(note?.title.split('\n')[0]).toBe(note?.text)
     expect(note?.title).toMatch(/Régi adat: 10 perce nem jött jelentés, vagy nem fut terminálos session\.$/)
@@ -72,7 +72,7 @@ describe('planUsageNote', () => {
   it('marks a stale value in English too', () => {
     useBuiltInLanguage('en')
     const note = planUsageNote(usage(), [TERMINAL], NOW + PLAN_USAGE_STALE_MS + 1, ZONE)
-    expect(note?.text).toBe('5 hours: 7%, resets at 0:40 · week: 1% (stale)')
+    expect(note?.text).toBe('5h: 7% (0:40) · week: 1% (stale)')
     expect(note?.title).toMatch(/Stale: no report for 10 minutes, or no terminal session runs\.$/)
   })
 

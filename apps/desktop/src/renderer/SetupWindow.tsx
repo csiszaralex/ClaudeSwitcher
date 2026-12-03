@@ -239,6 +239,8 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
             {capturing ? t('setup.capturePrompt') : form.values.hotkey}
           </button>
           {holds ? undefined : <span className="setup-note warning">{hotkeyLabel(state.hotkey)}</span>}
+          {/* The hotkey opens the list; the list's own keys are one ? away. The overlay's status bar has no hint for it. */}
+          <span className="setup-note">{t('setup.keyHelp')}</span>
         </div>
       )
     }

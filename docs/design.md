@@ -574,8 +574,9 @@ does not find Git Bash.
   line, on one line without control characters. The desktop's daemon host builds it in the GUI
   language (`shared/plan-usage.ts` `statusLineText`), for example `Opus 5.5 · 5ó 7% (0:40) · hét 1%`;
   the host gets the language from main with its `start` and on every change.
-- **The status bar** (`renderer/plan-usage.ts` `planUsageNote`): `5 óra: 7%, 0:40-kor nullázódik ·
-  hét: 1%`; a window whose reset passed is left out, and nothing shows before the first report.
+- **The status bar** (`renderer/plan-usage.ts` `planUsageNote`): `5 óra: 7% (0:40) · hét: 1%`,
+  the reset time said in words in its tooltip; a window whose reset passed is left out, and nothing
+  shows before the first report.
 - **Stale** (`planUsageStale`): when no report came for `PLAN_USAGE_STALE_MS` (10 minutes), or no
   session with the `cli` entrypoint runs. The value stays, grey, with `(régi adat)`.
 - **The red border** (`atUsageLimit`): while a live window is at 100 % or more, or a session stopped
@@ -719,7 +720,9 @@ is now `ACTION_BUTTONS`, read by `shortcutFor`):
   In its field the arrows, Enter and Esc act on the matches, and the first Esc closes the search.
 - added later: ? opens a key help in place of the list (`key-help.ts`, README "Key help"), and
   the status bar's hint names ? instead of the search's keys. While it shows, the list and the
-  panel are not drawn, as in the peek, so no letter can decide a request behind it.
+  panel are not drawn, as in the peek, so no letter can decide a request behind it. Later the hint
+  left the status bar for the setup window (`setup.keyHelp`, under the hotkey), to make room for the
+  bar's other texts: a new user needs it once.
 - added later (issue #5): a question is answered one question at a time from the keyboard
   (`QuestionForm`, the keys in `question-keys.ts` `questionKeyCommand`). Tab from the list enters
   the form; Esc, or a new show of the overlay, leaves it with the answers kept. Inside, the form
