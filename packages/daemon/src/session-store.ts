@@ -1,5 +1,6 @@
 import {
   lastPathSegment,
+  POLL_INTERVAL_MS,
   type LiveSession,
   type SessionActivity,
   type SessionView,
@@ -23,6 +24,14 @@ const UNMATCHED_WAIT_GRACE_MS = 10_000
  * through the pending decision anyway.
  */
 const LATE_PROMPT_WINDOW_MS = 10_000
+
+/**
+ * The longest an allow from the app keeps its session working by itself (`#allowedAt`). After the
+ * allow the registry's new status shows at the first scan (one `POLL_INTERVAL_MS`), and the mark
+ * gives way to it then; three polls leave room for a slow or failed scan. A record without a status
+ * (Claude Code before 2.1.296) has only this bound, and the transcript's running tool by then.
+ */
+const ALLOW_WORKING_MS = 3 * POLL_INTERVAL_MS
 
 interface WaitState {
   since: number
@@ -74,6 +83,18 @@ export class SessionStore {
    * stamp is always smaller.
    */
   readonly #clearedAt = new Map<string, number>()
+  /**
+   * When the app last allowed one of the session's requests (the panel, a rule, an answer, the
+   * auto-accept mode), while that still says the session works. After an allow the session surely
+   * goes on (the tool runs, then the model), but until the next scan the snapshot knows nothing
+   * newer than the prompt: the registry's `waiting`, stale since the decision (`#clearedAt`), and
+   * maybe no tool in the transcript. Without this the session showed idle until then.
+   *
+   * It ends with the first snapshot whose registry status is newer than the allow (the registry
+   * knows the real state then), after `ALLOW_WORKING_MS`, at a Stop or SessionEnd, and at a deny or
+   * a native No of a later request. A wait shows over it, as over any work.
+   */
+  readonly #allowedAt = new Map<string, number>()
   readonly #listeners: Array<() => void> = []
 
   onChange(listener: () => void): void {
@@ -171,6 +192,12 @@ export class SessionStore {
     for (const [id, at] of [...this.#resolvedAt]) {
       if (now - at >= LATE_PROMPT_WINDOW_MS) this.#resolvedAt.delete(id)
     }
+    // An allow's mark gives way to a registry status written after it, and ends after its bound
+    // (which also drops a vanished session's).
+    for (const [id, at] of [...this.#allowedAt]) {
+      const changedAt = this.#sessions.get(id)?.record.statusUpdatedAt
+      if (now - at >= ALLOW_WORKING_MS || (changedAt !== undefined && changedAt > at)) this.#allowedAt.delete(id)
+    }
     this.#emit()
   }
 
@@ -200,6 +227,8 @@ export class SessionStore {
   applyLifecycle(event: LifecycleEvent, now: number = Date.now()): void {
     if (event.kind === 'end') this.#sessions.delete(event.sessionId)
     this.#clearWait(event.sessionId, now)
+    // The turn or the session is over: whatever the allow started has ended.
+    this.#allowedAt.delete(event.sessionId)
     if (event.kind === 'stop') this.#stoppedAt.set(event.sessionId, now)
     // An ended session is not "just finished": if the registry still shows it for one more round, it must not come back so.
     if (event.kind === 'end') this.#stoppedAt.delete(event.sessionId)
@@ -240,12 +269,16 @@ export class SessionStore {
    * connection (measured, 2026-10-25), so only this can clear the Notification wait. In the same step
    * as for the app's decision, but the late prompt window (`#resolvedAt`) does NOT open: it is for
    * the race with the app's decision, and after a native answer a new prompt is a real wait.
+   * @param allowedByApp Equal to `resolvedByApp` when the app's decision allowed the call: the
+   * session works on from here (`#allowedAt`). A deny from the app, or a native No, ends an earlier
+   * allow's mark: the code does not know that the session goes on after a deny.
    */
   applyPending(
     pendingSince: ReadonlyMap<string, number>,
     now: number = Date.now(),
     resolvedByApp?: string,
     abortedByClient?: string,
+    allowedByApp?: string,
   ): void {
     // A newly pending decision is a new PermissionRequest: the session moved again after the Stop.
     for (const id of pendingSince.keys()) {
@@ -255,8 +288,13 @@ export class SessionStore {
     if (resolvedByApp !== undefined) {
       this.#clearWait(resolvedByApp, now)
       this.#resolvedAt.set(resolvedByApp, now)
+      if (allowedByApp === resolvedByApp) this.#allowedAt.set(resolvedByApp, now)
+      else this.#allowedAt.delete(resolvedByApp)
     }
-    if (abortedByClient !== undefined) this.#clearWait(abortedByClient, now)
+    if (abortedByClient !== undefined) {
+      this.#clearWait(abortedByClient, now)
+      this.#allowedAt.delete(abortedByClient)
+    }
     this.#emit()
   }
 
@@ -282,7 +320,11 @@ export class SessionStore {
       // A wait (hook, decision, registry) wins over a subagent's work too.
       const status =
         wait !== undefined || pending !== undefined || registryWait !== undefined ? 'waiting'
-        : activity.runningTool !== undefined || subagentWorking || this.#registryBusy(sessionId) ? 'working'
+        : activity.runningTool !== undefined ||
+            subagentWorking ||
+            this.#registryBusy(sessionId) ||
+            this.#allowedAt.has(sessionId)
+          ? 'working'
         : 'idle'
 
       views.push({

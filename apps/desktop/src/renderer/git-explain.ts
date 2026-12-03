@@ -5,8 +5,10 @@ import { BASH_TOOL, isRecord } from '@claudeswitcher/core/browser'
 /**
  * A plain Hungarian line for each git call of a Bash permission request (the decision panel shows
  * them, `DecisionContent`). A fixed table of the common subcommands and the flags that change their
- * meaning; a call it cannot classify with confidence gets no line. Where git itself decides by what
- * exists in the repository (`git checkout <name>`: a file or a branch), the line names both outcomes.
+ * meaning; a call it cannot classify with confidence gets no line, and neither does a call that only
+ * reads (`git status`, `git log`, a listing, a dry run): the lines are there for what a call changes.
+ * Where git itself decides by what exists in the repository (`git checkout <name>`: a file or a
+ * branch), the line names both outcomes.
  *
  * Pure and IO-free. It reads the command the way bash would split it, conservatively: it never
  * explains a command inside a `$(...)` or backtick substitution, and a call whose subcommand,
@@ -14,7 +16,7 @@ import { BASH_TOOL, isRecord } from '@claudeswitcher/core/browser'
  * An option's value and a path after `--` may come from one.
  */
 
-/** Two levels only: `danger` drops work or rewrites history. A read-only call is `normal`. */
+/** Two levels only: `danger` drops work or rewrites history. */
 export type GitLevel = 'normal' | 'danger'
 
 export interface GitLine {
@@ -81,8 +83,6 @@ function isDynamic(token: Token): boolean {
 
 interface Call {
   tokens: Token[]
-  /** An output redirection to a file (`> out.txt`; not `/dev/null`, `NUL` or a descriptor). */
-  writesFile: boolean
 }
 
 /** Thrown at an unclosed quote, substitution or arithmetic (`explainGitCommand` then explains nothing). */
@@ -112,23 +112,15 @@ function lexCalls(src: string): Call[] | undefined {
 /** A brace expansion (`{a,b}`, `{1..3}`) starting at a `{`: bash turns it into several words. */
 const BRACE_EXPANSION = /^\{[^\s{}]*(?:,|\.\.)[^\s{}]*\}/
 
-/** The redirection targets that write no file. */
-function isNullDevice(word: string): boolean {
-  return word === '/dev/null' || word.toLowerCase() === 'nul'
-}
-
 class Lexer {
   private pos = 0
   private readonly calls: Call[] = []
   private tokens: Token[] = []
-  private writesFile = false
   private word = ''
   private inWord = false
   private dynamicAt: number | undefined
   /** What the next finished word is: an argument, a redirection target or a here-document delimiter. */
   private next: 'arg' | 'target' | 'heredoc' = 'arg'
-  /** Whether the pending redirection target is written (`>`), not read (`<`). */
-  private targetWritten = false
   private heredocStrip = false
   private heredocs: Heredoc[] = []
   private readonly src: string
@@ -223,7 +215,6 @@ class Lexer {
     if (src.startsWith('<<<', this.pos)) {
       this.pos += 3
       this.next = 'target'
-      this.targetWritten = false
       return
     }
     if (src.startsWith('<<', this.pos)) {
@@ -247,16 +238,12 @@ class Lexer {
       }
     }
     this.next = 'target'
-    this.targetWritten = operator.includes('>')
   }
 
   private endWord(): void {
     if (!this.inWord) return
     if (this.next === 'heredoc') this.heredocs.push({ delimiter: this.word, strip: this.heredocStrip })
-    else if (this.next === 'target') {
-      // A target from an expansion may be any file.
-      if (this.targetWritten && (this.dynamicAt !== undefined || !isNullDevice(this.word))) this.writesFile = true
-    } else this.tokens.push({ text: this.word, dynamicAt: this.dynamicAt ?? this.word.length })
+    else if (this.next === 'arg') this.tokens.push({ text: this.word, dynamicAt: this.dynamicAt ?? this.word.length })
     this.next = 'arg'
     this.word = ''
     this.inWord = false
@@ -266,9 +253,8 @@ class Lexer {
   private endCall(): void {
     this.endWord()
     this.next = 'arg'
-    if (this.tokens.length > 0) this.calls.push({ tokens: this.tokens, writesFile: this.writesFile })
+    if (this.tokens.length > 0) this.calls.push({ tokens: this.tokens })
     this.tokens = []
-    this.writesFile = false
   }
 }
 
@@ -458,7 +444,7 @@ function isGit(word: string): boolean {
   return name === 'git' || name === 'git.exe'
 }
 
-function explainCall({ tokens, writesFile }: Call): GitLine | undefined {
+function explainCall({ tokens }: Call): GitLine | undefined {
   let at = 0
   let fromXargs = false
   for (;;) {
@@ -496,8 +482,7 @@ function explainCall({ tokens, writesFile }: Call): GitLine | undefined {
   if (explain === undefined) return undefined
   const args = tokens.slice(at + 1)
   const result = explain(fromXargs ? [...args, XARGS_INPUT] : args)
-  // `git status > status.txt` writes a file: not read-only any more.
-  if (result === undefined || (result.readOnly === true && writesFile)) return undefined
+  if (result === undefined) return undefined
   return {
     call: result.decider === undefined ? `git ${sub}` : `git ${sub} ${result.decider}`,
     level: result.level,
@@ -630,11 +615,6 @@ function hasOptions(args: Args): boolean {
   return args.shorts.size > 0 || args.longs.size > 0
 }
 
-/** Whether every option of the call is one of these. */
-function onlyOptions(args: Args, shorts: string, longs: readonly string[]): boolean {
-  return [...args.shorts.keys()].every((letter) => shorts.includes(letter)) && [...args.longs.keys()].every((name) => longs.includes(name))
-}
-
 /** Two option words as a label, once when they are the same word (`-SW`, `-df`). */
 function both(first: string, second: string): string {
   return first === second ? first : `${first} ${second}`
@@ -648,18 +628,13 @@ interface Explained {
   decider?: string | undefined
   level: GitLevel
   text: string
-  /** The line says the call changes nothing (read-only, or a dry run). */
-  readOnly?: boolean
 }
 
+/** `undefined`: no line, for a call it cannot classify or one that only reads. */
 type Explain = (tokens: readonly Token[]) => Explained | undefined
-
-const READ_ONLY = (): string => t('git.readOnly')
 
 const normal = (text: string, decider?: string): Explained => ({ level: 'normal', text, decider })
 const danger = (text: string, decider?: string): Explained => ({ level: 'danger', text, decider })
-/** A line that says the call changes nothing: a read-only call or a dry run. */
-const unchanged = (text: string, decider?: string): Explained => ({ level: 'normal', text, decider, readOnly: true })
 
 /** `checkout -- <path>`, `checkout .`, `restore <path>`: the files go back, their changes are lost. */
 const RESTORE_PATHS = (): string => t('git.restorePaths')
@@ -682,19 +657,10 @@ const CHECKOUT_NAME = (): string => t('git.checkoutName')
 const CHECKOUT_NAME_LEVEL: GitLevel = 'danger'
 
 /**
- * The options that put `git branch` and `git tag` into list mode even with a name, which is then a
- * pattern (measured, git 2.55: `branch --points-at`, `branch --no-merged`, `tag --merged`).
+ * The options that put `git tag` into list mode even with a name, which is then a pattern
+ * (measured, git 2.55: `tag --merged`).
  */
 const LIST_MODE_OPTIONS = ['list', 'contains', 'no-contains', 'merged', 'no-merged', 'points-at']
-
-/** A read-only subcommand; `--output=<file>` would write a file, so it gets no line. */
-function readOnly(text: () => string, options: { output: boolean }): Explain {
-  return (tokens) => {
-    const args = parseArgs(tokens, { deciding: options.output ? ['output'] : [] })
-    if (args === undefined || (options.output && args.longs.has('output'))) return undefined
-    return unchanged(`${text()} ${READ_ONLY()}`)
-  }
-}
 
 /**
  * A revision by its suffix form only: `name~2`, `name^`, `HEAD~`, `name@{1}`, `@{-1}`, `@`, and
@@ -766,10 +732,6 @@ function switchBranch(tokens: readonly Token[]): Explained | undefined {
   return normal(args.positionals[0] === '-' ? SWITCH_BACK() : SWITCH())
 }
 
-/** The options of `git branch` that only list. */
-const BRANCH_LIST_SHORTS = 'varl'
-const BRANCH_LIST_LONGS = ['all', 'remotes', 'verbose', 'sort', 'format', 'color', 'no-color', 'column', 'no-column', 'ignore-case', 'abbrev', 'no-abbrev', ...LIST_MODE_OPTIONS]
-
 function branch(tokens: readonly Token[]): Explained | undefined {
   const args = parseArgs(tokens, {
     shortValues: 'u',
@@ -794,20 +756,11 @@ function branch(tokens: readonly Token[]): Explained | undefined {
     if (remote !== undefined) return undefined
     return normal(t('git.branch.delete'), del)
   }
-  if (!onlyOptions(args, BRANCH_LIST_SHORTS, BRANCH_LIST_LONGS)) return undefined
-  if (args.positionals.length === 0 || args.shorts.has('l') || LIST_MODE_OPTIONS.some((name) => args.longs.has(name))) {
-    return unchanged(`${t('git.branch.list')} ${READ_ONLY()}`)
-  }
-  // `git branch -v name` creates too, but `-a` or `-r` with a name is refused (measured, git 2.55).
-  if (hasOptions(args)) return undefined
+  // Without a name it lists. With options it may list too (`--list`, `--merged`: the name is then a
+  // pattern), or rename, move or set an upstream; `git branch -v name` creates, but `-a` or `-r`
+  // with a name is refused (measured, git 2.55). Only the plain form is certain to create.
+  if (args.positionals.length === 0 || hasOptions(args)) return undefined
   return normal(t('git.branch.create'))
-}
-
-function remote(tokens: readonly Token[]): Explained | undefined {
-  const args = parseArgs(tokens, { deciding: ['verbose'] })
-  // Only the listing form: no subcommand, at most `-v` (git remote takes no `-a`, `-r` or `--list`).
-  if (args === undefined || args.positionals.length > 0 || args.dashDash || !onlyOptions(args, 'v', ['verbose'])) return undefined
-  return unchanged(`${t('git.remote.list')} ${READ_ONLY()}`)
 }
 
 function fetch(tokens: readonly Token[]): Explained | undefined {
@@ -827,9 +780,8 @@ function fetch(tokens: readonly Token[]): Explained | undefined {
 
 function add(tokens: readonly Token[]): Explained | undefined {
   const args = parseArgs(tokens, { shortValues: 'U', longValues: ['pathspec-from-file', 'chmod', 'unified'], deciding: ['dry-run'] })
-  if (args === undefined) return undefined
-  const dry = flag(args, 'n', 'dry-run')
-  if (dry !== undefined) return unchanged(t('git.add.dryRun'), dry)
+  // A dry run only reads.
+  if (args === undefined || flag(args, 'n', 'dry-run') !== undefined) return undefined
   return normal(t('git.add'))
 }
 
@@ -841,9 +793,8 @@ function commit(tokens: readonly Token[]): Explained | undefined {
     deciding: ['amend', 'dry-run', 'short', 'porcelain', 'long'],
   })
   if (args === undefined) return undefined
-  // `--short`, `--porcelain` and `--long` imply `--dry-run` (measured: no commit made).
-  const dry = flag(args, undefined, 'dry-run', 'short', 'porcelain', 'long')
-  if (dry !== undefined) return unchanged(t('git.commit.dryRun'), dry)
+  // A dry run only reads; `--short`, `--porcelain` and `--long` imply `--dry-run` (measured: no commit made).
+  if (flag(args, undefined, 'dry-run', 'short', 'porcelain', 'long') !== undefined) return undefined
   const amend = args.longs.get('amend')
   if (amend !== undefined) return danger(t('git.commit.amend'), amend)
   return normal(t('git.commit'))
@@ -901,15 +852,12 @@ function stash(tokens: readonly Token[]): Explained | undefined {
       return normal(t('git.stash.pop'), decider)
     case 'apply':
       return normal(t('git.stash.apply'), decider)
-    case 'list':
-      return unchanged(`${t('git.stash.list')} ${READ_ONLY()}`, decider)
-    case 'show':
-      return unchanged(`${t('git.stash.show')} ${READ_ONLY()}`, decider)
     case 'drop':
       return danger(t('git.stash.drop'), decider)
     case 'clear':
       return danger(t('git.stash.clear'), decider)
     default:
+      // `list` and `show` only read; `branch`, `store` and the rest are not classified.
       return undefined
   }
 }
@@ -924,9 +872,9 @@ function tag(tokens: readonly Token[]): Explained | undefined {
   if (args === undefined || flag(args, 'v', 'verify') !== undefined) return undefined
   const del = flag(args, 'd', 'delete')
   if (del !== undefined) return normal(t('git.tag.delete'), del)
-  // `-n<k>` lists too, with a name as a pattern (measured: `git tag -n name` made no tag).
+  // Listing only reads. `-n<k>` lists too, with a name as a pattern (measured: `git tag -n name` made no tag).
   if (args.positionals.length === 0 || args.shorts.has('l') || args.shorts.has('n') || LIST_MODE_OPTIONS.some((name) => args.longs.has(name))) {
-    return unchanged(`${t('git.tag.list')} ${READ_ONLY()}`)
+    return undefined
   }
   const force = flag(args, 'f', 'force')
   if (force !== undefined) return normal(t('git.tag.force'), force)
@@ -986,7 +934,8 @@ function clean(tokens: readonly Token[]): Explained | undefined {
   const options = [...new Set([...args.shorts.values(), ...args.longs.values()])]
     .filter((word) => !word.startsWith('-e') && !word.startsWith('--exclude'))
     .join(' ')
-  if (flag(args, 'n', 'dry-run') !== undefined) return unchanged(t('git.clean.dryRun'), options)
+  // A dry run only reads.
+  if (flag(args, 'n', 'dry-run') !== undefined) return undefined
   // Without `-f` git refuses (`clean.requireForce` is on by default), unless the config turned it off.
   if (flag(args, 'f', 'force') === undefined) return undefined
   const what = args.shorts.has('d') ? t('git.clean.what.filesAndFolders') : t('git.clean.what.files')
@@ -1017,8 +966,8 @@ function push(tokens: readonly Token[]): Explained | undefined {
     deciding: ['force', 'force-with-lease', 'force-if-includes', 'delete', 'dry-run', 'prune', 'mirror'],
   })
   if (args === undefined) return undefined
-  const dry = flag(args, 'n', 'dry-run')
-  if (dry !== undefined) return unchanged(t('git.push.dryRun'), dry)
+  // A dry run only reads, whatever else it names (`--dry-run --force`).
+  if (flag(args, 'n', 'dry-run') !== undefined) return undefined
   // `:name` deletes it on the remote; a lone `:` pushes the matching branches.
   const deleted = flag(args, 'd', 'delete') ?? args.positionals.find((word) => word.startsWith(':') && word.length > 1)
   if (deleted !== undefined) return danger(t('git.push.delete'), deleted)
@@ -1036,16 +985,12 @@ function push(tokens: readonly Token[]): Explained | undefined {
   return normal(t('git.push'))
 }
 
-// A Map, not an object: a word like `constructor` must not find a prototype member.
+// A Map, not an object: a word like `constructor` must not find a prototype member. The subcommands
+// that only read (`status`, `diff`, `log`, `show`, `remote` listing) are not in it: they get no line.
 const SUBCOMMANDS: ReadonlyMap<string, Explain> = new Map(
   Object.entries({
-    status: readOnly(() => t('git.status'), { output: false }),
-    diff: readOnly(() => t('git.diff'), { output: true }),
-    log: readOnly(() => t('git.log'), { output: true }),
-    show: readOnly(() => t('git.show'), { output: true }),
     fetch,
     branch,
-    remote,
     add,
     commit,
     switch: switchBranch,

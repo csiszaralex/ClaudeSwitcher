@@ -349,9 +349,13 @@ describe('rule suggestion mark', () => {
 })
 
 describe('the rule box', () => {
-  it('holds the three rule buttons under its title, after allow and deny, each with its scope only', () => {
+  it('holds the three rule buttons below its title, after allow and deny, each with its scope only', () => {
     const html = render(bashDecision())
-    const box = /<div class="rule-group" role="group" aria-label="Szabály"><span class="rule-group-title">Szabály<\/span>(.*?)<\/div>/.exec(html)
+    // The title first, then the buttons in a row of their own: the CSS puts that row under the title.
+    const box =
+      /<div class="rule-group" role="group" aria-label="Szabály"><span class="rule-group-title">Szabály<\/span><div class="rule-group-buttons">(.*?)<\/div><\/div>/.exec(
+        html,
+      )
     expect(box).not.toBeNull()
     const labels = [...(box?.[1] ?? '').matchAll(/<kbd[^>]*>([A-Z])<\/kbd> ([^<]*)<\/button>/g)].map(
       (match) => `${match[1]} ${match[2]}`,

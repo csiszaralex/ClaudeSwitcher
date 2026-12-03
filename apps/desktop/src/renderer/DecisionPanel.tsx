@@ -261,23 +261,25 @@ export function DecisionPanel({
     switch (decision.kind) {
       case 'tool': {
         // Claude Code's suggestion fills the editor of every rule button, so each gets a mark: the key
-        // letter is inverted (orange background). The rule buttons sit in one titled box and show
-        // only their scope, so the row stays on one line; each tooltip says the full scope first,
-        // then the suggested rule.
+        // letter is inverted (orange background). The rule buttons sit in one box, its title above
+        // them, and show only their scope, so the row stays on one line; each tooltip says the full
+        // scope first, then the suggested rule.
         const suggestion = suggestionTooltip(decision.suggestedRules)
         const ruleKey = suggestion === undefined ? undefined : 'suggested'
         const buttons = ACTION_BUTTONS.tool
         return (
-          <div className="decision-row">
+          <div className="decision-row with-rules">
             {buttons.filter((button) => !isRuleAction(button.action)).map((button) => actionButton(button))}
             <div className="rule-group" role="group" aria-label={ruleGroupTitle()}>
               <span className="rule-group-title">{ruleGroupTitle()}</span>
-              {buttons.map((button) => {
-                const action = button.action
-                if (!isRuleAction(action)) return null
-                const title = [ruleScopeText(action), suggestion].filter((line) => line !== undefined).join('\n')
-                return actionButton(button, title, ruleKey, ruleScopeLabel(action))
-              })}
+              <div className="rule-group-buttons">
+                {buttons.map((button) => {
+                  const action = button.action
+                  if (!isRuleAction(action)) return null
+                  const title = [ruleScopeText(action), suggestion].filter((line) => line !== undefined).join('\n')
+                  return actionButton(button, title, ruleKey, ruleScopeLabel(action))
+                })}
+              </div>
             </div>
           </div>
         )

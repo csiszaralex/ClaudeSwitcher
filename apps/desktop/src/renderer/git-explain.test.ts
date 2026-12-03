@@ -14,43 +14,76 @@ function only(command: string): [string, GitLevel] | undefined {
   return lines[0]
 }
 
-const READ_ONLY = 'Csak olvas, nem változtat semmit.'
-
 describe('explainGitCommand: the language', () => {
   it('builds every line in the language active when it is asked', () => {
     useBuiltInLanguage('en')
-    expect(explainGitCommand('git status').map((line) => line.text)).toEqual(['Shows the state of the working tree. Only reads, changes nothing.'])
+    expect(explainGitCommand('git push').map((line) => line.text)).toEqual(['Pushes the local commits to the remote.'])
     expect(explainGitCommand('git clean -fd').map((line) => line.text)).toEqual(['Deletes the untracked files and folders for good.'])
     expect(explainGitCommand('git restore --staged a.ts').map((line) => line.text)).toEqual(['Unstages the given files. The changes in the files stay.'])
   })
 })
 
-describe('explainGitCommand: the read-only calls', () => {
+describe('explainGitCommand: a call that only reads gets no line', () => {
   it.each([
-    ['git status', 'git status'],
-    ['git status --short', 'git status'],
-    ['git diff', 'git diff'],
-    ['git diff --cached src/alpha.ts', 'git diff'],
-    ['git log --oneline -5', 'git log'],
-    ['git show HEAD~1', 'git show'],
-    ['git branch', 'git branch'],
-    ['git branch -v', 'git branch'],
-    ['git branch -vv', 'git branch'],
-    ['git branch -a', 'git branch'],
-    ['git branch -r', 'git branch'],
-    ['git branch --list "feat/*"', 'git branch'],
-    ['git branch --merged main', 'git branch'],
-    ['git remote', 'git remote'],
-    ['git remote -v', 'git remote'],
-    ['git stash list', 'git stash list'],
-    ['git stash show -p', 'git stash show'],
-    ['git tag', 'git tag'],
-    ['git tag -l "v1.*"', 'git tag'],
-  ])('%s is read-only', (command, call) => {
-    const [line] = explainGitCommand(command)
-    expect(line?.call).toBe(call)
-    expect(line?.level).toBe('normal')
-    expect(line?.text).toContain(READ_ONLY)
+    'git status',
+    'git status --short',
+    'git diff',
+    'git diff --cached src/alpha.ts',
+    'git diff --output=changes.diff',
+    'git log --oneline -5',
+    'git log --output changes.txt',
+    'git show HEAD~1',
+    'git branch',
+    'git branch -v',
+    'git branch -vv',
+    'git branch -a',
+    'git branch -r',
+    'git branch --list "feat/*"',
+    'git branch --merged main',
+    'git remote',
+    'git remote -v',
+    'git stash list',
+    'git stash show -p',
+    'git tag',
+    'git tag -l "v1.*"',
+    // `-n<k>` lists too, with a name as a pattern.
+    'git tag -n5',
+    'git tag -n v1.2.0',
+  ])('%s', (command) => {
+    expect(calls(command)).toEqual([])
+  })
+
+  it('gives a dry run no line, whatever else it names', () => {
+    for (const command of [
+      'git push --dry-run --force',
+      'git push -n origin main',
+      'git clean -fdn',
+      'git clean -f --dry-run',
+      'git commit --amend --dry-run',
+      // `--short`, `--porcelain` and `--long` imply `--dry-run`.
+      'git commit --short',
+      'git commit --porcelain -a',
+      'git commit --amend --long',
+      'git add -n .',
+    ]) {
+      expect(calls(command), command).toEqual([])
+    }
+  })
+
+  it('gives no line either when the output goes to a file: the shell writes it, not git', () => {
+    for (const command of ['git status > status.txt', 'git log >> log.txt', 'git diff &> changes.diff', 'git branch > "$OUT"', 'git push -n > push.txt']) {
+      expect(calls(command), command).toEqual([])
+    }
+  })
+
+  it('keeps the lines of the calls that change something around the ones that only read', () => {
+    // The owner's example (v0.35.1): five lines before, two now.
+    const command =
+      'git commit -m "Add alpha" && git add src/alpha.ts && git log --oneline -1 && git diff --cached --stat && git status --short | grep alpha'
+    expect(calls(command)).toEqual([
+      ['git commit', 'normal'],
+      ['git add', 'normal'],
+    ])
   })
 
   it('says fetch downloads but leaves the work and the local branches alone', () => {
@@ -78,19 +111,6 @@ describe('explainGitCommand: the read-only calls', () => {
     }
   })
 
-  it('gives no line to a read-only call that writes a file (`--output`)', () => {
-    expect(only('git diff --output=changes.diff')).toBeUndefined()
-    expect(only('git log --output changes.txt')).toBeUndefined()
-    expect(only('git show --out=x.txt')).toBeUndefined()
-  })
-
-  it('gives the remote listing only to its own options: git remote has no -a, -r or --list', () => {
-    expect(only('git remote --verbose')).toEqual(['git remote', 'normal'])
-    expect(only('git remote -a')).toBeUndefined()
-    expect(only('git remote --list')).toBeUndefined()
-    expect(only('git remote add upstream https://example.invalid/x.git')).toBeUndefined()
-    expect(only('git remote show origin')).toBeUndefined()
-  })
 })
 
 describe('explainGitCommand: the normal changes', () => {
@@ -170,15 +190,6 @@ describe('explainGitCommand: the normal changes', () => {
     expect(explainGitCommand('git branch feat/alpha')[0]?.text).toBe('Létrehoz egy új branchet, de nem vált át rá.')
     expect(explainGitCommand('git checkout -b feat/alpha')[0]?.text).toBe('Létrehoz egy új branchet, és átvált rá.')
     expect(explainGitCommand('git switch feat/alpha')[0]?.text).toBe('Átvált egy másik branchre.')
-  })
-
-  it('says a dry run changes nothing', () => {
-    expect(only('git push --dry-run --force')).toEqual(['git push --dry-run', 'normal'])
-    expect(only('git push -n origin main')).toEqual(['git push -n', 'normal'])
-    expect(only('git clean -fdn')).toEqual(['git clean -fdn', 'normal'])
-    expect(only('git clean -f --dry-run')).toEqual(['git clean -f --dry-run', 'normal'])
-    expect(only('git commit --amend --dry-run')).toEqual(['git commit --dry-run', 'normal'])
-    expect(only('git add -n .')).toEqual(['git add -n', 'normal'])
   })
 })
 
@@ -373,17 +384,17 @@ describe('explainGitCommand: parsing', () => {
       ['git commit', 'normal'],
       ['git push --force', 'danger'],
     ])
-    expect(calls('git status; git log -1 || git stash drop')).toEqual([
-      ['git status', 'normal'],
-      ['git log', 'normal'],
+    expect(calls('git fetch; git pull || git stash drop')).toEqual([
+      ['git fetch', 'normal'],
+      ['git pull', 'normal'],
       ['git stash drop', 'danger'],
     ])
     expect(calls('git fetch\ngit reset --hard origin/main')).toEqual([
       ['git fetch', 'normal'],
       ['git reset --hard', 'danger'],
     ])
-    expect(calls('git diff | head -20 & git clean -fd')).toEqual([
-      ['git diff', 'normal'],
+    expect(calls('git stash | head -20 & git clean -fd')).toEqual([
+      ['git stash', 'normal'],
       ['git clean -fd', 'danger'],
     ])
     expect(calls('(cd p:/proj/alpha && git push -f)')).toEqual([['git push -f', 'danger']])
@@ -391,10 +402,10 @@ describe('explainGitCommand: parsing', () => {
 
   it('shows the same line twice in a row once, but keeps a repeat after another line', () => {
     expect(calls('git add src/a.ts && git add src/b.ts')).toEqual([['git add', 'normal']])
-    expect(calls('git status && git add . && git status')).toEqual([
-      ['git status', 'normal'],
+    expect(calls('git fetch && git add . && git fetch')).toEqual([
+      ['git fetch', 'normal'],
       ['git add', 'normal'],
-      ['git status', 'normal'],
+      ['git fetch', 'normal'],
     ])
   })
 
@@ -431,9 +442,9 @@ describe('explainGitCommand: parsing', () => {
       ['git commit', 'normal'],
       ['git push', 'normal'],
     ])
-    expect(calls('git commit -F - <<-EOF\n\tgit reset --hard\n\tEOF\ngit status')).toEqual([
+    expect(calls('git commit -F - <<-EOF\n\tgit reset --hard\n\tEOF\ngit fetch')).toEqual([
       ['git commit', 'normal'],
-      ['git status', 'normal'],
+      ['git fetch', 'normal'],
     ])
   })
 
@@ -448,18 +459,19 @@ describe('explainGitCommand: parsing', () => {
   it('allows an expansion in an option value or a path after `--`', () => {
     expect(calls('git commit -m "$MSG"')).toEqual([['git commit', 'normal']])
     expect(calls('git commit -m"$MSG"')).toEqual([['git commit', 'normal']])
-    expect(calls('git log --since="$START"')).toEqual([['git log', 'normal']])
-    expect(calls('git -C "$DIR" status')).toEqual([['git status', 'normal']])
+    expect(calls('git commit --author="$AUTHOR" -m x')).toEqual([['git commit', 'normal']])
+    expect(calls('git -C "$DIR" fetch')).toEqual([['git fetch', 'normal']])
     expect(calls('git checkout -- "$FILE"')).toEqual([['git checkout --', 'danger']])
   })
 
   it('ignores redirections and comments', () => {
     expect(calls('git push origin main 2>&1')).toEqual([['git push', 'normal']])
-    expect(calls('git status 2> /dev/null')).toEqual([['git status', 'normal']])
-    expect(calls('git diff > NUL')).toEqual([['git diff', 'normal']])
-    expect(calls('git log < input.txt')).toEqual([['git log', 'normal']])
+    expect(calls('git fetch 2> /dev/null')).toEqual([['git fetch', 'normal']])
+    expect(calls('git add . > NUL')).toEqual([['git add', 'normal']])
+    expect(calls('git commit -F - < message.txt')).toEqual([['git commit', 'normal']])
+    expect(calls('git push --force > push.log 2>&1')).toEqual([['git push --force', 'danger']])
     expect(calls('git push origin main # --force later')).toEqual([['git push', 'normal']])
-    expect(calls('# git reset --hard\ngit status')).toEqual([['git status', 'normal']])
+    expect(calls('# git reset --hard\ngit fetch')).toEqual([['git fetch', 'normal']])
   })
 
   it('treats escapes and line continuations like bash', () => {
@@ -469,40 +481,40 @@ describe('explainGitCommand: parsing', () => {
   })
 
   it('gives no lines to a command bash could not parse', () => {
-    expect(calls('git status && git commit -m "unclosed')).toEqual([])
-    expect(calls("git status; echo 'unclosed")).toEqual([])
-    expect(calls('git status; echo $(unclosed')).toEqual([])
+    expect(calls('git push && git commit -m "unclosed')).toEqual([])
+    expect(calls("git push; echo 'unclosed")).toEqual([])
+    expect(calls('git push; echo $(unclosed')).toEqual([])
   })
 
   it('skips leading environment assignments', () => {
     expect(calls('GIT_EDITOR=true git rebase --continue')).toEqual([['git rebase', 'danger']])
-    expect(calls('A=1 B="two words" git status')).toEqual([['git status', 'normal']])
+    expect(calls('A=1 B="two words" git fetch')).toEqual([['git fetch', 'normal']])
   })
 
   it('recognises git by a path and as git.exe', () => {
-    expect(calls('/usr/bin/git status')).toEqual([['git status', 'normal']])
-    expect(calls('git.exe status')).toEqual([['git status', 'normal']])
+    expect(calls('/usr/bin/git fetch')).toEqual([['git fetch', 'normal']])
+    expect(calls('git.exe fetch')).toEqual([['git fetch', 'normal']])
     expect(calls('"C:\\Program Files\\Git\\cmd\\git.exe" push -f')).toEqual([['git push -f', 'danger']])
-    expect(calls("'C:\\Program Files\\Git\\cmd\\git.exe' status")).toEqual([['git status', 'normal']])
-    expect(calls('"C:/Program Files/Git/cmd/Git.EXE" status')).toEqual([['git status', 'normal']])
+    expect(calls("'C:\\Program Files\\Git\\cmd\\git.exe' fetch")).toEqual([['git fetch', 'normal']])
+    expect(calls('"C:/Program Files/Git/cmd/Git.EXE" fetch')).toEqual([['git fetch', 'normal']])
   })
 
   it('skips the global options before the subcommand', () => {
-    expect(calls('git -C p:/proj/alpha status')).toEqual([['git status', 'normal']])
-    expect(calls('git -c core.pager=cat log')).toEqual([['git log', 'normal']])
-    expect(calls('git --no-pager diff')).toEqual([['git diff', 'normal']])
-    expect(calls('git -P log')).toEqual([['git log', 'normal']])
-    expect(calls('git --paginate log')).toEqual([['git log', 'normal']])
+    expect(calls('git -C p:/proj/alpha fetch')).toEqual([['git fetch', 'normal']])
+    expect(calls('git -c core.pager=cat push')).toEqual([['git push', 'normal']])
+    expect(calls('git --no-pager stash')).toEqual([['git stash', 'normal']])
+    expect(calls('git -P push')).toEqual([['git push', 'normal']])
+    expect(calls('git --paginate push')).toEqual([['git push', 'normal']])
     expect(calls('git --git-dir=p:/proj/alpha/.git --work-tree=p:/proj/alpha reset --hard')).toEqual([
       ['git reset --hard', 'danger'],
     ])
-    expect(calls('git --git-dir p:/proj/alpha/.git status')).toEqual([['git status', 'normal']])
+    expect(calls('git --git-dir p:/proj/alpha/.git fetch')).toEqual([['git fetch', 'normal']])
     expect(calls('git -C p:/proj/alpha -c user.name=alpha --no-pager push -f')).toEqual([['git push -f', 'danger']])
   })
 
   it('gives no line after an unknown global option', () => {
-    expect(calls('git --bare status')).toEqual([])
-    expect(calls('git --exec-path=p:/x status')).toEqual([])
+    expect(calls('git --bare fetch')).toEqual([])
+    expect(calls('git --exec-path=p:/x fetch')).toEqual([])
   })
 
   it('ignores commands that only mention git', () => {
@@ -517,8 +529,8 @@ describe('explainGitCommand: parsing', () => {
   })
 
   it('reads a CRLF command', () => {
-    expect(calls('git status\r\ngit push -f\r\n')).toEqual([
-      ['git status', 'normal'],
+    expect(calls('git fetch\r\ngit push -f\r\n')).toEqual([
+      ['git fetch', 'normal'],
       ['git push -f', 'danger'],
     ])
   })
@@ -559,34 +571,19 @@ describe('gitExplanation', () => {
 })
 
 describe('explainGitCommand: review round 1', () => {
-  it('makes no read-only claim on a call that writes its output to a file', () => {
-    for (const command of [
-      'git status > status.txt',
-      'git log >> log.txt',
-      'git diff &> changes.diff',
-      'git show HEAD >| out.txt',
-      'git branch > "$OUT"',
-      'git push -n > push.txt',
-    ]) {
-      expect(calls(command), command).toEqual([])
-    }
-    // A line that does not claim read-only stays: the redirection does not make it harmless.
-    expect(calls('git push --force > push.log 2>&1')).toEqual([['git push --force', 'danger']])
-  })
-
   it('gives no line when a `-c` or the environment sets a config key that changes the call', () => {
     for (const command of [
       'git -c pull.rebase=true pull',
       'git -c push.default=matching push',
       'git -c clean.requireForce=false clean -d',
       'git -c alias.st=status st',
-      'git -c Branch.autoSetupRebase=always status',
+      'git -c Branch.autoSetupRebase=always fetch',
       'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=pull.rebase GIT_CONFIG_VALUE_0=true git pull',
-      'git -c "$SETTING" status',
+      'git -c "$SETTING" fetch',
     ]) {
       expect(calls(command), command).toEqual([])
     }
-    expect(calls('git -c core.pager=cat log')).toEqual([['git log', 'normal']])
+    expect(calls('git -c core.pager=cat push')).toEqual([['git push', 'normal']])
     expect(calls('git -c user.name=alpha commit -m "x"')).toEqual([['git commit', 'normal']])
   })
 
@@ -605,18 +602,18 @@ describe('explainGitCommand: review round 1', () => {
   })
 
   it('skips the shell keywords and wrappers before git', () => {
-    expect(calls('if git diff --quiet; then git commit -m "x"; else git stash drop; fi')).toEqual([
-      ['git diff', 'normal'],
+    expect(calls('if git pull; then git commit -m "x"; else git stash drop; fi')).toEqual([
+      ['git pull', 'normal'],
       ['git commit', 'normal'],
       ['git stash drop', 'danger'],
     ])
     expect(calls('while git fetch; do sleep 1; done')).toEqual([['git fetch', 'normal']])
     expect(calls('until git push; do sleep 1; done')).toEqual([['git push', 'normal']])
-    expect(calls('! git diff --quiet')).toEqual([['git diff', 'normal']])
-    expect(calls('{ git status; }')).toEqual([['git status', 'normal']])
+    expect(calls('! git push')).toEqual([['git push', 'normal']])
+    expect(calls('{ git fetch; }')).toEqual([['git fetch', 'normal']])
     expect(calls('time git push -f')).toEqual([['git push -f', 'danger']])
     expect(calls('command git push -f')).toEqual([['git push -f', 'danger']])
-    expect(calls('exec git status')).toEqual([['git status', 'normal']])
+    expect(calls('exec git fetch')).toEqual([['git fetch', 'normal']])
     expect(calls('sudo git clean -fdx')).toEqual([['git clean -fdx', 'danger']])
     expect(calls('nohup git fetch')).toEqual([['git fetch', 'normal']])
     expect(calls('env GIT_EDITOR=true git rebase --continue')).toEqual([['git rebase', 'danger']])
@@ -624,7 +621,7 @@ describe('explainGitCommand: review round 1', () => {
   })
 
   it('gives no line when a wrapper has options of its own', () => {
-    for (const command of ['command -v git', 'sudo -u alpha git status', 'env -i git status', 'xargs -0 git add', 'time -p git status']) {
+    for (const command of ['command -v git', 'sudo -u alpha git fetch', 'env -i git fetch', 'xargs -0 git add', 'time -p git fetch']) {
       expect(calls(command), command).toEqual([])
     }
   })
@@ -650,17 +647,6 @@ describe('explainGitCommand: review round 1', () => {
     expect(calls('git checkout -- src/{a,b}.ts')).toEqual([['git checkout --', 'danger']])
     // No comma and no `..`: no expansion.
     expect(calls('git stash drop stash@{1}')).toEqual([['git stash drop', 'danger']])
-  })
-
-  it('lists tags with -n', () => {
-    expect(explainGitCommand('git tag -n5')[0]?.text).toBe('Kilistázza a tageket. Csak olvas, nem változtat semmit.')
-    expect(explainGitCommand('git tag -n v1.2.0')[0]?.text).toBe('Kilistázza a tageket. Csak olvas, nem változtat semmit.')
-  })
-
-  it('takes commit --short, --porcelain and --long as dry runs', () => {
-    expect(only('git commit --short')).toEqual(['git commit --short', 'normal'])
-    expect(only('git commit --porcelain -a')).toEqual(['git commit --porcelain', 'normal'])
-    expect(only('git commit --amend --long')).toEqual(['git commit --long', 'normal'])
   })
 
   it('says a push may delete a tag too', () => {
@@ -693,11 +679,10 @@ describe('explainGitCommand: review round 1', () => {
   it('does not open a here-document in an arithmetic', () => {
     expect(calls('(( x = 1 << 2 ))\ngit push -f')).toEqual([['git push -f', 'danger']])
     expect(calls('echo $(( 1 << 2 ))\ngit push -f')).toEqual([['git push -f', 'danger']])
-    expect(calls('git status; (( x = 1 << 2 ')).toEqual([])
+    expect(calls('git push; (( x = 1 << 2 ')).toEqual([])
   })
 
   it('words the Hungarian lines as agreed', () => {
-    expect(explainGitCommand('git status')[0]?.text).toBe('Megmutatja a munkakönyvtár állapotát. Csak olvas, nem változtat semmit.')
     expect(explainGitCommand('git branch -D feat/alpha')[0]?.text).toBe(
       'Töröl egy helyi branchet akkor is, ha a commitjai nincsenek beolvasztva. Ezek a commitok elveszhetnek.',
     )

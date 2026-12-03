@@ -885,6 +885,25 @@ Not IO-free; the Node-free part is available through the `/browser` entry point 
   **Not** the next `PreToolUse`: Claude Code can start tool calls in parallel within one session,
   and the `PreToolUse` of another call would close a still pending, legitimate request. What stays
   open this way is closed by the release at 590 s.
+- **Working right after an allow** (`session-store.ts` `#allowedAt`, 2026-12-03). The owner saw a
+  row turn grey (idle) for a few seconds after allowing it in the app, then blue. The cause in the
+  code: the decision clears the pending request and the wait at once (`applyPending`), but the
+  session's status then falls back to the last snapshot, which knows nothing newer than the prompt:
+  its registry `waiting` is stale since the decision (`#clearedAt`) and is not `busy`, and the
+  transcript need not show a running tool. So the row was idle until the next scan read the
+  registry's new status (up to `POLL_INTERVAL_MS`, 3 s, plus the scan). Not measured: whether the
+  transcript holds the call's `tool_use` while its prompt is open (with it, the row would have been
+  blue, so the grey rows fit a scanned transcript without it). The fix: an allow from the app (the panel's allow, a rule, the
+  edits mode, a question's answers, the auto-accept mode; everything whose answer is
+  `behavior: 'allow'`, `DecisionChange.allowed`) marks the session working at once. The mark gives
+  way to the first snapshot whose registry status is newer than the allow (then the registry tells
+  the real state), and ends at a `Stop` or `SessionEnd`, at a deny or a native No of a later request,
+  and at the first scan after `ALLOW_WORKING_MS` (three polls, 9 s: room for a slow or failed scan;
+  for a record without a status, before Claude Code 2.1.296, it is the only end besides the hooks).
+  A wait shows over it. A deny does not mark: after one Claude Code usually goes on with the reason,
+  but the code does not know that. A native allow is not marked either: the daemon learns of it
+  only from its `PostToolUse`, after the tool ran. Not measured live: that the registry's status
+  changes right after an allow (the same open point as the acknowledgement watch, "Diagnostics").
 - ~~**`PresencePolicy`**~~: **removed** (§6).
 - ~~**`Watchers`**: file watchers with a debounce.~~ There is no file watcher: the daemon re-reads
   the registry, the locks and the transcripts every `POLL_INTERVAL_MS` (3 s), and also right
