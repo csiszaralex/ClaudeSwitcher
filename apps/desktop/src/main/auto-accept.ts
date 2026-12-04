@@ -1,15 +1,8 @@
-import { POLL_INTERVAL_MS, type UserDecision } from '@claudeswitcher/core'
+import type { UserDecision } from '@claudeswitcher/core'
 import type { AutoDecidedOutcome } from '../daemon-host/host.js'
-import { ALLOW_DECISION, autoAcceptTakes, type AutoAcceptEntry, type AutoAcceptRequest } from '../shared/auto-accept.js'
+import { ALLOW_DECISION, autoAcceptTakes, type AutoAcceptRequest } from '../shared/auto-accept.js'
 import type { HostDecideResult } from '../shared/decision-refusal.js'
-
-/**
- * How long a session in the mode must be missing from the daemon's state, without a break, before
- * it leaves the mode (`createAutoAccept` `observe`). Ten polls (`POLL_INTERVAL_MS`), as the daemon's
- * `ABSENT_SESSION_GRACE_MS`: a scan drops a session whose registry file it cannot read at that
- * moment (daemon `scanner.ts`), and one such scan must not end the mode. A bound, not a measurement.
- */
-export const AUTO_ACCEPT_GONE_AFTER_MS = 10 * POLL_INTERVAL_MS
+import type { AllowCount, CountSession } from './allow-count.js'
 
 /** The part of a pending request the controller reads; the daemon's `PendingDecisionView` fits it. */
 interface ModeRequest extends AutoAcceptRequest {
@@ -18,16 +11,9 @@ interface ModeRequest extends AutoAcceptRequest {
   toolName: string
 }
 
-/** The part of a listed session the controller reads; the daemon's `SessionView` fits it. */
-interface ModeSession {
-  sessionId: string
-  /** When the user last sent the session a prompt of his own (core `SessionActivity.lastOwnPromptAt`). */
-  activity?: { lastOwnPromptAt?: number | undefined } | undefined
-}
-
 /** The part of the daemon's state the controller reads; `DaemonState` fits it. */
 export interface ModeState {
-  sessions: readonly ModeSession[]
+  sessions: readonly CountSession[]
   decisions: readonly ModeRequest[]
 }
 
@@ -38,6 +24,11 @@ export interface ModeDaemon {
 }
 
 export interface AutoAcceptOptions {
+  /**
+   * The shared counter (`main/allow-count.ts`), whose `auto-accept` counts are the sessions in the
+   * mode: a session is in the mode exactly while it has one. The overlay's push reads its `entries`.
+   */
+  counts: AllowCount
   /** Writes one line to the main log; `console.log` in the app. */
   log: (line: string) => void
   /** Called after every change of the sessions in the mode or of their counts (the overlay's push). */
@@ -67,15 +58,14 @@ export interface AutoAccept {
    */
   set(sessionId: string, on: boolean, daemon: ModeDaemon): Promise<boolean>
   /**
-   * From the daemon's state at `now`: sets the count of a session in the mode back to 0 when the
-   * session shows an own prompt later than the one the count started at (the user spoke to it), and
-   * drops the sessions that have been gone for `AUTO_ACCEPT_GONE_AFTER_MS` (neither listed nor with a
-   * pending request). Called with every tray tick, so it works while the overlay is closed. Calls
-   * `onChange` for a count that changed; true when the set changed.
+   * From the daemon's state at `now`, through the shared counter's one rule (`AllowCount.observe`):
+   * sets the count of a session in the mode back to 0 when the session shows an own prompt later
+   * than the one the count started at (the user spoke to it), and drops the sessions that have been
+   * gone for `ALLOW_COUNT_GONE_AFTER_MS` (neither listed nor with a pending request). Called with
+   * every tray tick, so it works while the overlay is closed. Calls `onChange` for a count that
+   * changed; true when the set changed.
    */
   observe(state: ModeState, now: number): boolean
-  /** The sessions in the mode and their counts, in the order they were turned on: the IPC reply. */
-  entries(): AutoAcceptEntry[]
 }
 
 /**
@@ -87,45 +77,30 @@ export interface AutoAccept {
  * the toasts (`main/notifier.ts`) and the tray (`main/tray-state.ts`), ever see it. A request it
  * does not take is held as without the mode. The host reports each outcome (`decided`).
  *
- * When a session counts as gone: as for the excluded sessions (`main/excluded-sessions.ts`), an
- * empty session list is no picture (before the first scan, a scan without a process snapshot), so
- * it restarts every absence (`missingSince`) and drops nothing; a session with a pending request is
- * never gone.
+ * The sessions in the mode and how many requests it allowed for each since the user's last own
+ * prompt to it (or since it was turned on, when that is later) are the shared counter's
+ * `auto-accept` counts (`options.counts`), which also says when a session counts as gone.
  */
 export function createAutoAccept(options: AutoAcceptOptions): AutoAccept {
-  /**
-   * The sessions in the mode and how many requests it allowed for each since the user's last own
-   * prompt to it (or since it was turned on, when that is later).
-   */
-  const allowed = new Map<string, number>()
-  /**
-   * The own prompt each count started at (`SessionActivity.lastOwnPromptAt`, epoch ms), so a later
-   * one resets the count; absent while the session showed none. A transcript time compared with a
-   * transcript time, never with the clock.
-   */
-  const countFrom = new Map<string, number>()
-  /** Since when each session in the mode has been missing from a non-empty state. */
-  const missingSince = new Map<string, number>()
+  const { counts } = options
 
   /**
    * Counts and logs one request the mode allowed, for a session still in it (a count is never
    * started by an allow alone). Never the command or the file's content.
    */
   function record(request: { sessionId: string; toolName: string }): void {
-    const before = allowed.get(request.sessionId)
-    if (before === undefined) {
+    const count = counts.add('auto-accept', request.sessionId)
+    if (count === undefined) {
       options.log(`[claudeswitcher] auto-accept: allowed ${request.toolName} of session ${request.sessionId}, which had left the mode meanwhile`)
       return
     }
-    const count = before + 1
-    allowed.set(request.sessionId, count)
     options.log(
       `[claudeswitcher] auto-accept: allowed ${request.toolName} of session ${request.sessionId} (${String(count)} since the last own prompt)`,
     )
   }
 
   const sessionsChanged = (): void => {
-    options.onSessions([...allowed.keys()])
+    options.onSessions(counts.sessions('auto-accept'))
   }
 
   return {
@@ -142,24 +117,20 @@ export function createAutoAccept(options: AutoAcceptOptions): AutoAccept {
     },
     async set(sessionId, on, daemon) {
       if (!on) {
-        missingSince.delete(sessionId)
-        countFrom.delete(sessionId)
-        if (!allowed.delete(sessionId)) return false
+        if (!counts.drop('auto-accept', sessionId)) return false
         sessionsChanged()
         options.log(`[claudeswitcher] auto-accept: off for session ${sessionId}`)
         options.onChange()
         return true
       }
-      if (allowed.has(sessionId)) return false
+      if (counts.has('auto-accept', sessionId)) return false
       const state = daemon.state()
       const known =
         state.sessions.some((s) => s.sessionId === sessionId) || state.decisions.some((d) => d.sessionId === sessionId)
       if (!known) return false
-      allowed.set(sessionId, 0)
+      counts.start('auto-accept', sessionId, state.sessions.find((s) => s.sessionId === sessionId)?.activity?.lastOwnPromptAt)
       // Before the waiting requests are allowed: a request that arrives meanwhile is the host's to decide.
       sessionsChanged()
-      const promptAt = state.sessions.find((s) => s.sessionId === sessionId)?.activity?.lastOwnPromptAt
-      if (promptAt !== undefined) countFrom.set(sessionId, promptAt)
       options.log(`[claudeswitcher] auto-accept: on for session ${sessionId}`)
       // The requests that wait already (the owner's choice: the one waiting is allowed too). The
       // daemon's `decide` checks each again, so one decided meanwhile is only refused.
@@ -172,48 +143,16 @@ export function createAutoAccept(options: AutoAcceptOptions): AutoAccept {
       return true
     },
     observe(state, now) {
-      let counted = false
-      for (const session of state.sessions) {
-        const promptAt = session.activity?.lastOwnPromptAt
-        const count = allowed.get(session.sessionId)
-        if (count === undefined || promptAt === undefined) continue
-        const from = countFrom.get(session.sessionId)
-        if (from !== undefined && promptAt <= from) continue
-        countFrom.set(session.sessionId, promptAt)
-        if (count === 0) continue
-        allowed.set(session.sessionId, 0)
-        options.log(`[claudeswitcher] auto-accept: a new own prompt of session ${session.sessionId}; the count starts again`)
-        counted = true
+      const { restarted, gone } = counts.observe('auto-accept', state, now)
+      for (const sessionId of restarted) {
+        options.log(`[claudeswitcher] auto-accept: a new own prompt of session ${sessionId}; the count starts again`)
       }
-      if (counted) options.onChange()
-      if (state.sessions.length === 0) {
-        missingSince.clear()
-        return false
-      }
-      const live = new Set([...state.sessions, ...state.decisions].map((item) => item.sessionId))
-      let dropped = false
-      for (const sessionId of allowed.keys()) {
-        if (live.has(sessionId)) {
-          missingSince.delete(sessionId)
-          continue
-        }
-        const since = missingSince.get(sessionId)
-        if (since === undefined) {
-          missingSince.set(sessionId, now)
-        } else if (now - since >= AUTO_ACCEPT_GONE_AFTER_MS) {
-          allowed.delete(sessionId)
-          missingSince.delete(sessionId)
-          countFrom.delete(sessionId)
-          options.log(`[claudeswitcher] auto-accept: session ${sessionId} is gone; off`)
-          dropped = true
-        }
-      }
-      if (dropped) {
-        sessionsChanged()
-        options.onChange()
-      }
-      return dropped
+      if (restarted.length > 0) options.onChange()
+      for (const sessionId of gone) options.log(`[claudeswitcher] auto-accept: session ${sessionId} is gone; off`)
+      if (gone.length === 0) return false
+      sessionsChanged()
+      options.onChange()
+      return true
     },
-    entries: () => [...allowed].map(([sessionId, count]) => ({ sessionId, allowed: count })),
   }
 }

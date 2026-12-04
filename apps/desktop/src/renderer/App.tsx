@@ -54,12 +54,14 @@ import { isSearchChord, isSearchKey } from './session-search.js'
 import { hasRemoteControl, outsideAppMessage } from './session-marker.js'
 import { SourceLabel } from './SourceLabel.js'
 import { agentLabel, type AgentLabel } from './agent-label.js'
+import { ruleTagText, ruleTagTitle } from './app-rule-tag.js'
 import { isTodoKey, nextTodoState } from './todo-mark.js'
 import { UntilBar } from './UntilBar.js'
 import { atUsageLimit, planUsageNote } from './plan-usage.js'
 import { sessionUsageLimit, usageLimitStatusText } from './usage-limit.js'
 import { useAppVersion, withAppVersion } from './useAppVersion.js'
 import { useReleaseKey } from './useReleaseKey.js'
+import type { RowAllows } from './useAutoAccept.js'
 import type { OverlayState } from './useDaemonState.js'
 import type { SeenFinishes } from '../shared/session-finished.js'
 import { nameTooltip } from '../shared/session-name.js'
@@ -124,7 +126,8 @@ const SEARCH_FIELD_KEYS: ReadonlySet<string> = new Set(['ArrowDown', 'ArrowUp', 
  * @param trackExcluded Takes the reply of an exclusion by the done key (Delete or Backspace), of a
  * time from the bar, of the done key on a due row or of T, which answer with the excluded sessions,
  * and calls `onApplied` with them in the same update (`useExcludedSessions`).
- * @param autoAccept The sessions in the auto-accept mode and their counts (`useAutoAccept`).
+ * @param autoAccept The sessions in the auto-accept mode and their counts, and what the app rules
+ * allowed for each session (`useAutoAccept`).
  * @param trackAutoAccept Takes the reply of a completed Shift+A hold or of a Shift+A that turns the
  * mode off, which answer with them (`useAutoAccept`).
  */
@@ -142,7 +145,7 @@ export function App({
   trackSeen: (reply: Promise<unknown>) => void
   exclusion: ExclusionState
   trackExcluded: (reply: Promise<unknown>, onApplied?: (exclusion: ExclusionState) => void) => void
-  autoAccept: ReadonlyMap<string, number>
+  autoAccept: RowAllows
   trackAutoAccept: (reply: Promise<unknown>) => void
 }): JSX.Element {
   const { sessions, connected, stopped, checkedAt, decisions, usage } = overlay
@@ -571,7 +574,7 @@ export function App({
         event.preventDefault()
         const row = selectedRowView
         if (!event.repeat && row !== undefined) {
-          if (autoAccept.has(row.sessionId)) {
+          if (autoAccept.modes.has(row.sessionId)) {
             setHold(undefined)
             trackAutoAccept(window.claudeswitcher.setAutoAccept(row.sessionId, false))
           } else {
@@ -725,7 +728,9 @@ export function App({
     const note = promptedByNote(row.promptedBy)
     const isSelected = !headerSelected && row.sessionId === selectedItem
     // In the auto-accept mode: the green row and the `auto` tag with the mode's count.
-    const autoAllowed = autoAccept.get(row.sessionId)
+    const autoAllowed = autoAccept.modes.get(row.sessionId)
+    // What an app rule allowed since the last own prompt: a neutral tag only, never the mode's look.
+    const ruleAllows = autoAccept.rules.get(row.sessionId)
     const rowHold = hold?.sessionId === row.sessionId ? hold : undefined
     const session = row.session
     return (
@@ -770,6 +775,11 @@ export function App({
             {autoAllowed !== undefined && (
               <span className="auto-tag" title={autoTagTitle(autoAllowed)}>
                 {autoTagText(autoAllowed)}
+              </span>
+            )}
+            {ruleAllows !== undefined && ruleAllows.allowed > 0 && (
+              <span className="rule-tag" title={ruleTagTitle(ruleAllows.lastRule)}>
+                {ruleTagText(ruleAllows.allowed)}
               </span>
             )}
             {exclusionTags(row, place, exclusion, now).map((tag) => (

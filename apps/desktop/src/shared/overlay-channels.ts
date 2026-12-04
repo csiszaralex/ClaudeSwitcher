@@ -86,7 +86,8 @@ export const OVERLAY_CHANNELS = {
    */
   excludedChanged: 'session:excluded-changed',
   /**
-   * The sessions in the auto-accept mode and their counts (main `auto-accept.ts`), as an array of
+   * The sessions in the auto-accept mode and their counts (main `auto-accept.ts`), and the ones an
+   * app rule allowed for, with that count and the last rule (main `allow-count.ts`), as an array of
    * `AutoAcceptEntry`; the renderer reads it with a check (`readAutoAccept`).
    */
   autoAccept: 'session:auto-accept',
@@ -97,8 +98,9 @@ export const OVERLAY_CHANNELS = {
    */
   setAutoAccept: 'session:set-auto-accept',
   /**
-   * Pushed by the main process whenever the sessions in the auto-accept mode or their counts change
-   * (a request allowed by the mode while the overlay shows, a session gone), with the same array as
+   * Pushed by the main process whenever the sessions in the auto-accept mode, the app rules' counts
+   * or their rule change (a request allowed by the mode or by an app rule while the overlay shows,
+   * a count set back to 0, a session gone), with the same array as
    * `autoAccept`.
    */
   autoAcceptChanged: 'session:auto-accept-changed',

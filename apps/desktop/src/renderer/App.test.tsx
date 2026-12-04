@@ -1127,6 +1127,60 @@ describe('the auto-accept hold (Shift+A)', () => {
     await flush()
     expect(tagOf('beta')).toBeUndefined()
   })
+
+  it('starts the hold on a row with app rule allows only, as on any row not in the mode', async () => {
+    const { api } = await renderOverlay({ sessions: LIST, autoAccept: [{ sessionId: sessionId(1), ruleAllowed: 2, lastRule: 'Bash(pnpm lint *)' }] })
+    fakeClock()
+    down()
+    expect(summaryOf('alpha')).toBe('Automatikus engedélyezés bekapcsolása: még 3 mp, tartsd lenyomva')
+    expect(api.setAutoAccept).not.toHaveBeenCalled()
+    advance(3_000)
+    expect(api.setAutoAccept.mock.calls).toEqual([[sessionId(1), true]])
+    await flush()
+    expect(row('alpha').classList.contains('auto-accept')).toBe(true)
+    expect(tagOf('alpha')).toBe('auto 0')
+  })
+})
+
+describe('the app rule tag', () => {
+  // Invented app rules.
+  const LINT = 'Bash(pnpm lint *)'
+  const STATUS = 'Bash(git status *)'
+
+  const ruleTagOf = (name: string): HTMLElement | null => row(name).querySelector('.rule-tag')
+
+  it('shows the count since the last own prompt, with the last rule in its tooltip, on a row that stays uncoloured', async () => {
+    await renderOverlay({ sessions: LIST, autoAccept: [{ sessionId: sessionId(1), ruleAllowed: 2, lastRule: STATUS }] })
+    expect(ruleTagOf('alpha')?.textContent).toBe('szabály 2')
+    expect(ruleTagOf('alpha')?.title).toBe(`Az app ezzel a szabállyal engedélyezett: ${STATUS}`)
+    expect(row('alpha').classList.contains('auto-accept')).toBe(false)
+    expect(row('alpha').querySelector('.auto-tag')).toBeNull()
+    expect(ruleTagOf('beta')).toBeNull()
+  })
+
+  it('shows no tag at 0, after an own prompt', async () => {
+    await renderOverlay({ sessions: LIST, autoAccept: [{ sessionId: sessionId(1), ruleAllowed: 0, lastRule: LINT }] })
+    expect(ruleTagOf('alpha')).toBeNull()
+  })
+
+  it('shows both tags on a session in the mode with app rule allows', async () => {
+    await renderOverlay({ sessions: LIST, autoAccept: [{ sessionId: sessionId(1), allowed: 3, ruleAllowed: 1, lastRule: LINT }] })
+    expect(row('alpha').classList.contains('auto-accept')).toBe(true)
+    expect(row('alpha').querySelector('.auto-tag')?.textContent).toBe('auto 3')
+    expect(ruleTagOf('alpha')?.textContent).toBe('szabály 1')
+    expect(ruleTagOf('alpha')?.title).toBe(`Az app ezzel a szabállyal engedélyezett: ${LINT}`)
+  })
+
+  it('follows the main process push', async () => {
+    const { pushAutoAccept } = await renderOverlay({ sessions: LIST })
+    expect(ruleTagOf('gamma')).toBeNull()
+    pushAutoAccept([{ sessionId: sessionId(3), ruleAllowed: 1, lastRule: LINT }])
+    await act(() => Promise.resolve())
+    expect(ruleTagOf('gamma')?.textContent).toBe('szabály 1')
+    pushAutoAccept([])
+    await act(() => Promise.resolve())
+    expect(ruleTagOf('gamma')).toBeNull()
+  })
 })
 
 describe('the timed exclusion (Shift+Delete, Shift+Backspace)', () => {

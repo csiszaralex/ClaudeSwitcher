@@ -49,7 +49,10 @@ export interface OverlaySetup {
   weeklyReset?: WeeklyReset
   /** The peek's reply (`OVERLAY_CHANNELS.conversation`); an empty history by default. */
   conversation?: ConversationReply
-  /** The sessions already in the auto-accept mode, with their counts (`main/auto-accept.ts`). */
+  /**
+   * The sessions already in the auto-accept mode, with their counts, and the ones an app rule
+   * allowed for, with that count and the last rule (`main/allow-count.ts` `entries`).
+   */
   autoAccept?: readonly AutoAcceptEntry[]
 }
 
@@ -126,8 +129,8 @@ function fakeApi(
 ): FakeApi {
   const seen = new Map<string, SeenFinish>()
   const { excluded, until, returned, due, todo } = exclusion
-  const autoAccept = new Map((setup.autoAccept ?? []).map((entry) => [entry.sessionId, entry.allowed]))
-  const autoAcceptReply = (): AutoAcceptEntry[] => [...autoAccept].map(([sessionId, allowed]) => ({ sessionId, allowed }))
+  const autoAccept = new Map((setup.autoAccept ?? []).map((entry) => [entry.sessionId, { ...entry }]))
+  const autoAcceptReply = (): AutoAcceptEntry[] => [...autoAccept.values()].map((entry) => ({ ...entry }))
   const listed = (sessionId: string): SessionView | undefined => state.sessions.find((s) => s.sessionId === sessionId)
   return {
     state: vi.fn(() => Promise.resolve(structuredClone(state))),
@@ -194,8 +197,15 @@ function fakeApi(
     }),
     autoAccept: vi.fn(() => Promise.resolve(autoAcceptReply())),
     setAutoAccept: vi.fn((sessionId: string, on: boolean) => {
-      if (on && listed(sessionId) !== undefined && !autoAccept.has(sessionId)) autoAccept.set(sessionId, 0)
-      if (!on) autoAccept.delete(sessionId)
+      // As main's counter: the mode's part comes and goes, an app rule's count stays.
+      const entry = autoAccept.get(sessionId)
+      if (on && listed(sessionId) !== undefined && entry?.allowed === undefined) autoAccept.set(sessionId, { ...entry, sessionId, allowed: 0 })
+      if (!on && entry !== undefined) {
+        const rest = { ...entry }
+        delete rest.allowed
+        if (rest.ruleAllowed === undefined) autoAccept.delete(sessionId)
+        else autoAccept.set(sessionId, rest)
+      }
       return Promise.resolve(autoAcceptReply())
     }),
     onAutoAcceptChanged: vi.fn((callback: (raw: unknown) => void) => {

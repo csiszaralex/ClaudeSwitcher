@@ -47,7 +47,8 @@ export type AutoDecidedOutcome = OmitEach<Extract<HostToMain, { kind: 'auto-deci
  *
  * Every outcome goes to `report` with the part that allowed it (`source`, and the app rule's text);
  * main counts and logs the mode's (`main/auto-accept.ts` `decided`) and logs an app rule's
- * (`main/app-rules.ts` `appRuleOutcomeLine`). The broker calls `decided` synchronously right after
+ * (`main/app-rules.ts` `appRuleOutcomeLine`) and counts it with its rule (`main/allow-count.ts`
+ * `addRule`). The broker calls `decided` synchronously right after
  * the `decisionFor` that gave the decision, with the same request, so the source is kept by the
  * request's id only until then.
  */

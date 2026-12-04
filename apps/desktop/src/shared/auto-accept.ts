@@ -47,11 +47,25 @@ export function autoAcceptTakes(request: AutoAcceptRequest): boolean {
 }
 
 /**
- * One session in the mode, on the wire: its id and how many requests the mode allowed since the
- * user's last own prompt to the session, or since it was turned on when that is later
- * (`main/auto-accept.ts` `observe`).
+ * One session on the wire of the auto-accept push (`OVERLAY_CHANNELS.autoAccept`, `setAutoAccept`,
+ * `autoAcceptChanged`), from the shared counter (`main/allow-count.ts` `AllowCount.entries`): a
+ * session in the mode, one an app rule allowed for, or both. Only `allowed` says the session is in
+ * the mode, so an entry without it (app rule allows only) never reads as in the mode, also to a
+ * reader that knows only `allowed`.
  */
 export interface AutoAcceptEntry {
   sessionId: string
-  allowed: number
+  /**
+   * Present only while the session is in the mode: how many requests the mode allowed since the
+   * user's last own prompt to the session, or since it was turned on when that is later
+   * (`main/auto-accept.ts` `observe`).
+   */
+  allowed?: number
+  /**
+   * Present, with `lastRule`, once an app rule allowed a request of the session: how many since the
+   * user's last own prompt to it (0 after such a prompt; `main/allow-count.ts` `restart`).
+   */
+  ruleAllowed?: number
+  /** The rule text of the last such allow (`shared/app-rules.ts` `appRuleDecision`). */
+  lastRule?: string
 }

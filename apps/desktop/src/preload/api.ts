@@ -53,7 +53,10 @@ export interface ClaudeSwitcherApi {
    * only the payload.
    */
   onExcludedChanged: (callback: (raw: unknown) => void) => () => void
-  /** The sessions in the auto-accept mode and their counts; the renderer reads them with `readAutoAccept`. */
+  /**
+   * The sessions in the auto-accept mode and their counts, and the app rules' counts with their last
+   * rule; the renderer reads them with `readAutoAccept`.
+   */
   autoAccept: () => Promise<unknown>
   /** Turns the auto-accept mode on (`true`) or off (`false`) for the session; answers like `autoAccept`. */
   setAutoAccept: (sessionId: string, on: boolean) => Promise<unknown>

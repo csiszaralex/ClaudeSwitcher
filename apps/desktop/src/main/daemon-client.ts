@@ -59,7 +59,8 @@ export interface DaemonClientOptions {
   onTimed: (job: DaemonJob, ms: number, chars?: number) => void
   /**
    * The outcome of a decision of the host's decider, with its source: the auto-accept mode's
-   * (`main/auto-accept.ts` `decided`) or an app rule's (`main/app-rules.ts` `appRuleOutcomeLine`).
+   * (`main/auto-accept.ts` `decided`) or an app rule's (`main/app-rules.ts` `appRuleOutcomeLine`,
+   * counted by `main/allow-count.ts` `addRule`).
    */
   onAutoDecided: (outcome: AutoDecidedOutcome) => void
   /**

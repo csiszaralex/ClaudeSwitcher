@@ -299,6 +299,11 @@ messages:
   autoAccept.tagTitle:
     other: "Automatikus engedélyezés: a legutóbbi saját promptod óta {count} kérést engedélyezett. Kikapcsolás: Shift+A, azonnal."
 
+  # What the app rules allowed for a session since the user's last own prompt (renderer/app-rule-tag.ts).
+  appRule.tag:
+    other: "szabály {count}"
+  appRule.tagTitle: "Az app ezzel a szabállyal engedélyezett: {rule}"
+
   # The key help (?): its keys in the status bar, its title, and its groups, each line as the keys
   # and what they do. The setup window tells about it (`setup.keyHelp`).
   help.keys: "Bezárás: ? vagy Esc"

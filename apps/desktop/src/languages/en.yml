@@ -307,6 +307,11 @@ messages:
     one: "Auto-accept: allowed {count} request since your last own prompt. Off: Shift+A, at once."
     other: "Auto-accept: allowed {count} requests since your last own prompt. Off: Shift+A, at once."
 
+  # What the app rules allowed for a session since the user's last own prompt (renderer/app-rule-tag.ts).
+  appRule.tag:
+    other: "rule {count}"
+  appRule.tagTitle: "The app allowed with this rule: {rule}"
+
   # The key help (?): its keys in the status bar, its title, and its groups, each line as the keys
   # and what they do. The setup window tells about it (`setup.keyHelp`).
   help.keys: "Close: ? or Esc"

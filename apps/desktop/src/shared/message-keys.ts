@@ -17,6 +17,8 @@ export interface MessageParams {
   'action.scopeText.rule-project': { label: string | number }
   'action.scopeText.rule-session': { label: string | number }
   'action.session-edits': undefined
+  'appRule.tag': { count: number }
+  'appRule.tagTitle': { rule: string | number }
   'autoAccept.hold': { seconds: string | number }
   'autoAccept.tag': { count: number }
   'autoAccept.tagTitle': { count: number }

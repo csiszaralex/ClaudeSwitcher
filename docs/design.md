@@ -1306,8 +1306,8 @@ mode in which the app allows the session's requests by itself. The decisions:
 - *Memory only.* The set of sessions in the mode lives in the main process (`main/auto-accept.ts`)
   and is empty after a restart: a mode that allows by itself should not outlive the moment the user
   chose it. A session leaves it once it has been gone (not listed, no pending request) for
-  `AUTO_ACCEPT_GONE_AFTER_MS` (30 s, ten polls), so the set stays bounded; an empty session list
-  counts as no picture, as for the excluded sessions.
+  `ALLOW_COUNT_GONE_AFTER_MS` (`main/allow-count.ts`; 30 s, ten polls), so the set stays bounded;
+  an empty session list counts as no picture, as for the excluded sessions.
 - *Shift+A never allows.* The panel's letters lower-case the key (`shortcutFor`), so before this
   change Shift+A allowed the selected request. The letters now skip any key with Shift
   (`key-guard.ts` `shortcutAllowed`), and the hold ignores the key's auto-repeat, so the countdown

@@ -114,8 +114,10 @@ body {
   font-weight: 400;
   cursor: default;
 }
-/* The tags of a row's exclusion, such as `kizárt` (list-cleanup.ts `exclusionTags`). */
-.excluded-tag {
+/* The tags of a row's exclusion, such as `kizárt` (list-cleanup.ts `exclusionTags`), and the neutral
+   tag of what an app rule allowed (app-rule-tag.ts `ruleTagText`): no mode, so not the green `auto` tag. */
+.excluded-tag,
+.rule-tag {
   flex: none;
   margin-left: 4px;
   padding: 0 4px;
