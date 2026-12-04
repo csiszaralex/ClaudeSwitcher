@@ -407,6 +407,82 @@ process, for a session the daemon lists, and keeps the last reply while the tran
 last write stay the same (`main/conversation-reader.ts`), so the peek's poll every second reads
 the file only when it changed.
 
+#### A resumed subagent (measured 2026-12-03, Claude Code 2.1.332)
+
+The subagent files are `<sessionId>/subagents/agent-<id>.jsonl` (its transcript) and
+`agent-<id>.meta.json` (type, description, and `finished: true` once it finished; core
+`subagent.ts`). The daemon lists a session's subagents by the transcript's last write within
+`SUBAGENT_STALE_MS` (5 min), reads their meta, and drops the finished ones
+(`scanner.ts` `readSubagents`). Before the fix below, a listed subagent made the session working
+only while its transcript tail had a `tool_use` without its `tool_result` (`session-store.ts`
+`views`).
+
+The owner saw a VS Code session's row grey (idle) while its background subagent worked. Its
+transcript, read for record types and times only: the subagent ran from 21:11Z and at 21:21:02Z
+called `SubagentHandback` (the `tool_result` carries `toolEndsTurn`). 32 minutes later, at
+21:53:25Z, a `user` record with `origin.kind: "coordinator"` arrived (the main agent continued
+it), and it worked until 22:02:36Z, handed back again, was continued again at 22:07:54Z and handed
+back at 22:08:56Z. Its meta now says `finished: true`, written 10 ms after the transcript's last
+write. The registry said `idle` for the session: the main agent's turn had ended.
+
+Over all 639 subagents on the owner's machine whose meta says `finished: true`, the transcript's
+last write minus the meta's was between -491 ms and +177 ms (median +65 ms): at a finish the two
+are written together. For the 561 without `finished` the transcript was always newer (at least
+1.1 s). Measured read only, with a throwaway script that is not in the repo: the write times of
+every `agent-*.jsonl` under `~/.claude/projects` and of its meta, and the meta's `finished`.
+
+The cause in the code: at 21:54Z the transcript was fresh, so the listing picked the subagent,
+but its meta still said `finished: true` from 21:21Z, so the reader dropped it as finished. Not
+measured: whether Claude Code rewrites the meta at the resume (the evidence is gone); if it kept
+`finished: true` in a rewrite, the fix below sees the resume at the transcript's next write.
+
+The fix (core `subagent.ts` `subagentFinished`, read in `scanner.ts` `readSubagents`): a meta that
+says `finished: true` counts only when the transcript was not written more than
+`SUBAGENT_RESUME_TOLERANCE_MS` (5 s, far above the 177 ms measured) after the meta. A newer
+transcript means the subagent was resumed, and it counts as running, under the same stale window
+as any unfinished subagent. The selection already goes by the transcript's write, not the meta's,
+so a meta older than the stale window does not hide it.
+
+That alone was not enough: a listed subagent made the row working only while a tool ran, and at
+21:54Z the subagent was waiting on the model (an `api-request` record at 21:53:26Z, the next
+`assistant` record at 21:55:18Z). Replaying its records after the two resumes (21:53:25Z to
+22:02:36Z and 22:07:54Z to 22:08:56Z, 612.6 s in all), a tool was open for 47.5 s of it (8 %): the
+rest was model calls. The main agent's thinking shows as working through the registry's `busy`; a
+background subagent's does not, since the registry tracks only the main agent.
+
+So a listed subagent now also makes the session working while its turn is open (core `subagent.ts`
+`subagentTurnOpen`, computed from the same transcript tail in `scanner.ts` `readSubagents` as
+`SubagentReading.turnOpen`, which the daemon keeps out of the UI's `SubagentView`; `subagentWorking`
+in `session-store.ts`, for the status in `views` and for clearing the main turn's ✓ in
+`applySnapshot`): the last `user` or `assistant` record of the tail does not end the
+turn. A `user` record (a prompt, the main agent's message, a `tool_result`) means it waits on the
+model; an `assistant` record means the model is answering, unless it ends the turn
+(`stop_reason: "end_turn"` or a synthetic record, `cross-session.ts` `isTurnEnd`). Three records
+end it: such an `assistant` record, the hand-back's `tool_result` (`toolEndsTurn: true`), and the
+interruption (`[Request interrupted by user`, which has no field of its own). By the same replay
+the row shows working for all 612.6 s after the resumes, and idle between a hand-back and the next
+resume (318.2 s): the hand-back's `tool_result` ends the turn, whatever the meta said then.
+
+The last `user` or `assistant` record of every subagent transcript on the machine (1 201), by its
+meta: of the 640 finished ones (one more than above, a later run), 511 end with the hand-back's `tool_result` (`toolEndsTurn`), 128 with an
+`end_turn` text, 1 with a text without a `stop_reason`. Of the unfinished ones (older versions, a
+crash, a stop), 452 end with `end_turn`, 3 with a synthetic record, 6 with the interruption, 78 with
+a text without a `stop_reason` (all from Claude Code 2.1.296 or older), 12 with a `tool_result`
+(10 of them an error, up to 2.1.322) and 10 with an assistant `tool_use` or thinking block. Measured
+read only, with a throwaway script that is not in the repo: record types, keys and stop reasons,
+never their text.
+
+The cost: a subagent that stops without ending its turn (a crash or a kill after a `tool_result`, an
+older version's final text without a `stop_reason`) shows as working until the stale window ends,
+5 minutes after its last write, and not before; with a running tool it already did. The same 5
+minutes that keep a long Bash run visible. The tail is `SUBAGENT_TAIL_BYTES` (64 KB), and its cut
+first line is dropped (`transcript.ts` `tailLines`). A tail with no whole `user` or `assistant`
+record counts as closed: after a `tool_result` longer than 64 KB (161 of the 56 058 `user` records
+of the subagent transcripts, the longest 976 KB) the row is grey while the model answers, until
+its next record. Between two of its tools the row's text is the subagent's name without a tool
+(renderer `format.ts` `summarize`): a `tool_result` clears the tool (`transcript.ts`
+`readActivityFromLines`), so no stale tool shows.
+
 ### 3.4 Hooks: measured in the VS Code extension
 
 The original text worked from the documentation. What follows is the **measured** behaviour

@@ -1,13 +1,22 @@
 import {
   lastPathSegment,
   POLL_INTERVAL_MS,
+  subagentWorking,
   type LiveSession,
   type SessionActivity,
   type SessionView,
   type SubagentView,
 } from '@claudeswitcher/core'
 import type { LifecycleEvent, NotificationEvent } from './hook-server.js'
+import type { SubagentReading } from './scanner.js'
 import { WAITING_TYPES } from './notification-types.js'
+
+/** What the UI gets of a subagent: the reading without `turnOpen`, which only the daemon uses. */
+function subagentView(reading: SubagentReading): SubagentView {
+  const view: SubagentReading = { ...reading }
+  delete view.turnOpen
+  return view
+}
 
 /**
  * How long a wait is kept whose session is not in the snapshot yet. Well over one poll
@@ -62,8 +71,8 @@ function displayName(record: LiveSession['record']): string {
 export class SessionStore {
   #sessions = new Map<string, LiveSession>()
   #activities = new Map<string, SessionActivity>()
-  /** The active subagents per session from the latest snapshot. Display only. */
-  #subagents: ReadonlyMap<string, readonly SubagentView[]> = new Map()
+  /** The active subagents per session from the latest snapshot: shown, and counted for the status (`subagentWorking`). */
+  #subagents: ReadonlyMap<string, readonly SubagentReading[]> = new Map()
   readonly #waiting = new Map<string, WaitState>()
   /** Per session, the start of the oldest pending (or released but still open) decision. */
   #pending: ReadonlyMap<string, number> = new Map()
@@ -150,7 +159,7 @@ export class SessionStore {
     sessions: LiveSession[],
     activities: Map<string, SessionActivity>,
     now: number = Date.now(),
-    subagents: ReadonlyMap<string, readonly SubagentView[]> = new Map(),
+    subagents: ReadonlyMap<string, readonly SubagentReading[]> = new Map(),
   ): void {
     const ids = new Set(sessions.map((s) => s.record.sessionId))
     this.#sessions = new Map(sessions.map((s) => [s.record.sessionId, s]))
@@ -161,9 +170,10 @@ export class SessionStore {
     for (const [id, activity] of activities) {
       if (activity.runningTool !== undefined) this.#stoppedAt.delete(id)
     }
-    // Likewise a subagent's running tool: a background subagent keeps working after the main turn's Stop.
+    // Likewise a working subagent (a running tool or an open turn, core `subagentWorking`): a
+    // background subagent keeps working after the main turn's Stop.
     for (const [id, list] of subagents) {
-      if (list.some((subagent) => subagent.runningTool !== undefined)) this.#stoppedAt.delete(id)
+      if (list.some(subagentWorking)) this.#stoppedAt.delete(id)
     }
     // Likewise a registry `busy` or `waiting` that started AFTER the Stop: a new turn has begun. One
     // from before the Stop is a leftover of a lagging snapshot and does not clear "just finished".
@@ -315,13 +325,13 @@ export class SessionStore {
       const pending = this.#pending.get(sessionId)
       const registryWait = this.#registryWaitSince(sessionId)
       const subagents = this.#subagents.get(sessionId) ?? []
-      const subagentWorking = subagents.some((subagent) => subagent.runningTool !== undefined)
+      const anySubagentWorking = subagents.some(subagentWorking)
 
       // A wait (hook, decision, registry) wins over a subagent's work too.
       const status =
         wait !== undefined || pending !== undefined || registryWait !== undefined ? 'waiting'
         : activity.runningTool !== undefined ||
-            subagentWorking ||
+            anySubagentWorking ||
             this.#registryBusy(sessionId) ||
             this.#allowedAt.has(sessionId)
           ? 'working'
@@ -346,7 +356,7 @@ export class SessionStore {
         // turn's Stop. Only masked, not cleared: a subagent thinking between two tools is no new
         // activity, and when it disappears the old Stop shows again.
         stoppedAt: subagents.length > 0 ? undefined : this.#stoppedAt.get(sessionId),
-        ...(subagents.length > 0 ? { subagents: [...subagents] } : {}),
+        ...(subagents.length > 0 ? { subagents: subagents.map(subagentView) } : {}),
       })
     }
 

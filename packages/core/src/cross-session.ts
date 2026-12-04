@@ -127,7 +127,7 @@ export function peerMessageOf(rec: Record<string, unknown>): { sender: PromptSen
   return sender === undefined || typeof body !== 'string' ? undefined : { sender, body }
 }
 
-/** Whether the record ends a turn (see `RECORD`). */
+/** Whether the record ends a turn (see `RECORD`). A subagent's turn too (`subagent.ts` `subagentTurnOpen`). */
 export function isTurnEnd(rec: Record<string, unknown>): boolean {
   if (rec['type'] !== 'assistant' || !isRecord(rec['message'])) return false
   return rec['message']['stop_reason'] === RECORD.endTurn || rec['message']['model'] === RECORD.synthetic

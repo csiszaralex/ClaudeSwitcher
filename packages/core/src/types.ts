@@ -179,14 +179,14 @@ export interface SessionView {
    * The time of the session's last `Stop` event (ms), as long as it has shown no new activity since
    * (PreToolUse, PermissionRequest, a waiting Notification, a running tool in the snapshot). It
    * shows that the session "just finished"; `status` itself is `idle` then too. Absent while a
-   * subagent is active: background work goes on after the main turn's Stop, and a running tool of
-   * a subagent clears it as well.
+   * subagent is active: background work goes on after the main turn's Stop, and a working subagent
+   * (a running tool or an open turn, `subagent.ts` `subagentWorking`) clears it as well.
    */
   stoppedAt?: number | undefined
   /**
    * The session's active subagents, most recently written first; present only when there is one.
-   * Active: its meta does not say finished, and its transcript was written within
-   * `SUBAGENT_STALE_MS`. Display only.
+   * Active: it is not finished (`subagent.ts` `subagentFinished`: a resumed subagent is not), and its
+   * transcript was written within `SUBAGENT_STALE_MS`. Display only.
    */
   subagents?: SubagentView[] | undefined
 }

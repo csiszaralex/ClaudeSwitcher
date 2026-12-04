@@ -166,7 +166,7 @@ function subagentLine(tool: string, input: Record<string, unknown>): string {
 async function addSubagent(
   dir: string,
   agentId: string,
-  opts: { meta?: string | Record<string, unknown> | undefined; lines?: string[]; ageMs?: number },
+  opts: { meta?: string | Record<string, unknown> | undefined; lines?: string[]; ageMs?: number; metaAgeMs?: number },
 ): Promise<void> {
   const sub = path.join(dir, 'projects', 'encoded-alpha', 'sid-100', 'subagents')
   await mkdir(sub, { recursive: true })
@@ -175,7 +175,12 @@ async function addSubagent(
   await writeFile(jsonl, [noise, ...(opts.lines ?? [])].join('\n') + '\n')
   if (opts.meta !== undefined) {
     const meta = typeof opts.meta === 'string' ? opts.meta : JSON.stringify(opts.meta)
-    await writeFile(path.join(sub, `agent-${agentId}.meta.json`), meta)
+    const metaFile = path.join(sub, `agent-${agentId}.meta.json`)
+    await writeFile(metaFile, meta)
+    if (opts.metaAgeMs !== undefined) {
+      const metaAt = (Date.now() - opts.metaAgeMs) / 1000
+      await utimes(metaFile, metaAt, metaAt)
+    }
   }
   const at = (Date.now() - (opts.ageMs ?? 0)) / 1000
   await utimes(jsonl, at, at)
@@ -293,6 +298,69 @@ describe('scanSessions: subagents', () => {
     const dir = await fixture()
     await addSubagent(dir, 'done', { meta: { ...runningMeta, finished: true }, lines: [subagentLine('Bash', { command: 'x' })], ageMs: 10 * 60_000 })
     expect((await scanSessions(dir, aliveProbe, Date.now(), new Set(['done']))).subagents.get('sid-100') ?? []).toEqual([])
+  })
+
+  it('reports a resumed subagent: its meta says finished, but its transcript was written after it', async () => {
+    // The main agent continued a subagent that had handed back: the meta keeps `finished: true` from
+    // the first finish (here 30 minutes ago, beyond the stale window), the transcript is fresh.
+    const dir = await fixture()
+    await addSubagent(dir, 'resumed', {
+      meta: { ...runningMeta, finished: true },
+      lines: [subagentLine('Bash', { command: 'x' })],
+      ageMs: 1_000,
+      metaAgeMs: 30 * 60_000,
+    })
+    const list = (await scanSessions(dir, aliveProbe)).subagents.get('sid-100') ?? []
+    expect(list.map((s) => [s.agentId, s.description, s.runningTool])).toEqual([['resumed', 'Teszt hullám', 'Bash']])
+  })
+
+  it("reports whether a subagent's turn is open from its transcript tail", async () => {
+    const dir = await fixture()
+    const result = JSON.stringify({ type: 'user', agentId: 'x', isSidechain: true, message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_c1', content: 'ok' }] } })
+    const message = JSON.stringify({ type: 'user', agentId: 'x', isSidechain: true, origin: { kind: 'coordinator' }, message: { content: 'Folytasd.' } })
+    const ended = JSON.stringify({ type: 'assistant', agentId: 'x', isSidechain: true, message: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Kész.' }] } })
+    await addSubagent(dir, 'between', { meta: runningMeta, lines: [subagentLine('Bash', { command: 'x' }), result] })
+    await addSubagent(dir, 'continued', { meta: runningMeta, lines: [ended, message], ageMs: 1_000 })
+    await addSubagent(dir, 'ended', { meta: runningMeta, lines: [result, ended], ageMs: 2_000 })
+    const list = (await scanSessions(dir, aliveProbe)).subagents.get('sid-100') ?? []
+    expect(list.map((s) => [s.agentId, s.runningTool, s.turnOpen])).toEqual([
+      ['between', undefined, true],
+      ['continued', undefined, true],
+      ['ended', undefined, false],
+    ])
+  })
+
+  it('keeps a crashed subagent with an open turn until the stale window ends, and not beyond', async () => {
+    // Its last record is a tool_result, then silence: it looks like waiting on the model.
+    const result = JSON.stringify({ type: 'user', agentId: 'x', isSidechain: true, message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_c1', content: 'hiba' }] } })
+    const within = await fixture()
+    await addSubagent(within, 'crashed', { meta: runningMeta, lines: [subagentLine('Bash', { command: 'x' }), result], ageMs: 4 * 60_000 })
+    expect(((await scanSessions(within, aliveProbe)).subagents.get('sid-100') ?? []).map((s) => [s.agentId, s.turnOpen])).toEqual([['crashed', true]])
+    const beyond = await fixture()
+    await addSubagent(beyond, 'crashed', { meta: runningMeta, lines: [subagentLine('Bash', { command: 'x' }), result], ageMs: 6 * 60_000 })
+    expect((await scanSessions(beyond, aliveProbe)).subagents.get('sid-100') ?? []).toEqual([])
+  })
+
+  it('leaves out a finished subagent whose transcript was written with its meta', async () => {
+    const dir = await fixture()
+    await addSubagent(dir, 'done', {
+      meta: { ...runningMeta, finished: true },
+      lines: [subagentLine('Bash', { command: 'x' })],
+      ageMs: 60_000,
+      metaAgeMs: 60_000 + 2_000,
+    })
+    expect((await scanSessions(dir, aliveProbe)).subagents.get('sid-100') ?? []).toEqual([])
+  })
+
+  it('leaves out a resumed subagent silent for longer than the stale window', async () => {
+    const dir = await fixture()
+    await addSubagent(dir, 'resumed', {
+      meta: { ...runningMeta, finished: true },
+      lines: [subagentLine('Bash', { command: 'x' })],
+      ageMs: 6 * 60_000,
+      metaAgeMs: 30 * 60_000,
+    })
+    expect((await scanSessions(dir, aliveProbe)).subagents.get('sid-100') ?? []).toEqual([])
   })
 
   it('skips a directory that carries a subagent transcript name', async () => {
