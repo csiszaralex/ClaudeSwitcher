@@ -46,8 +46,9 @@ function setup() {
   const lines: string[] = []
   const sets: string[][] = []
   let changes = 0
+  // As `main/index.ts` routes them: only the mode's own outcomes reach it.
   const host = createHostAutoDecider((outcome) => {
-    mode.decided(outcome)
+    if (outcome.source === 'auto-accept') mode.decided(outcome)
   })
   const mode = createAutoAccept({
     log: (line) => lines.push(line),
@@ -204,7 +205,9 @@ describe('createAutoAccept with the host decider', () => {
     const t = setup()
     await t.mode.set(ALPHA, true, fakeDaemon([ALPHA], []))
     const closed = { ok: false, code: 'request-closed', reason: 'closed' } as const
-    t.host.decider.decided(command('r1', ALPHA) as unknown as PendingDecisionView, closed)
+    const view = command('r1', ALPHA) as unknown as PendingDecisionView
+    expect(t.host.decider.decisionFor(view, undefined)).toEqual({ type: 'allow' })
+    t.host.decider.decided(view, closed)
     expect(t.mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
     expect(t.changes()).toBe(1)
     expect(t.lines.at(-1)).toBe(`[claudeswitcher] auto-accept: the allow of Bash of session ${ALPHA} was refused: closed`)
@@ -214,7 +217,7 @@ describe('createAutoAccept with the host decider', () => {
     const t = setup()
     await t.mode.set(ALPHA, true, fakeDaemon([ALPHA], []))
     await t.mode.set(ALPHA, false, fakeDaemon([ALPHA], []))
-    t.mode.decided({ sessionId: ALPHA, toolName: 'Bash', result: { ok: true } })
+    t.mode.decided({ sessionId: ALPHA, toolName: 'Bash', result: { ok: true }, source: 'auto-accept' })
     expect(t.mode.entries()).toEqual([])
     expect(t.lines.at(-1)).toBe(`[claudeswitcher] auto-accept: allowed Bash of session ${ALPHA}, which had left the mode meanwhile`)
   })

@@ -1,5 +1,6 @@
 import { isRecord, parseUserDecision, type UserDecision } from '@claudeswitcher/core'
 import type { DaemonJob, DaemonState, DaemonUpdate, DiagnosticEvent } from '@claudeswitcher/daemon'
+import { readAppRuleProjects, type AppRuleProject } from '../shared/app-rules.js'
 import { isRefusalCode, type HostDecideResult } from '../shared/decision-refusal.js'
 import { readLanguage, type Language } from '../shared/i18n.js'
 
@@ -11,14 +12,15 @@ import { readLanguage, type Language } from '../shared/i18n.js'
  * mismatch or a bug, not a hostile peer: the daemon's state is checked in its outline (the arrays
  * and each item's ids), and the renderer still checks every field of it (`sanitizeState`).
  *
- * The token travels only in `start`. No log line on either side carries it: the host never logs a
- * message it received, and main logs only the kind of a malformed one (`describeMessage`).
+ * The token travels only in `start`. No log line on either side carries it: of a message it
+ * received the host logs only an app rule item it dropped (its folder and rule, `readMainToHost`),
+ * and main logs only the kind of a malformed one (`describeMessage`).
  */
 
 /**
  * Main to host: run the daemon on `port` with `token` over `claudeDir`, with these sessions in the
- * auto-accept mode, and with the GUI `language` for the statusLine's line (`shared/plan-usage.ts`
- * `statusLineText`).
+ * auto-accept mode, these app rules (`appRules`, main `app-rules.ts`), and with the GUI `language`
+ * for the statusLine's line (`shared/plan-usage.ts` `statusLineText`).
  */
 export interface StartMessage {
   kind: 'start'
@@ -26,6 +28,7 @@ export interface StartMessage {
   port: number
   token: string
   autoAccept: string[]
+  appRules: AppRuleProject[]
   language: Language
 }
 
@@ -38,6 +41,8 @@ export type MainToHost =
   | { kind: 'decide'; id: number; requestId: string; decision: UserDecision }
   /** The sessions in the auto-accept mode now, the whole set (main `auto-accept.ts`). */
   | { kind: 'auto-accept'; sessions: string[] }
+  /** The app rules now, every project (main `app-rules.ts`). */
+  | { kind: 'app-rules'; projects: AppRuleProject[] }
   /** The GUI language changed (main `index.ts` `applyLanguage`): the statusLine's line follows it. */
   | { kind: 'language'; language: Language }
   /** Stop the daemon (`Daemon.stop`, which releases every held request), answer `stopped`, and exit. */
@@ -56,8 +61,12 @@ export type HostToMain =
   | { kind: 'update'; update: DaemonUpdate }
   | { kind: 'refreshed'; id: number }
   | { kind: 'decided'; id: number; result: HostDecideResult }
-  /** The outcome of a decision the host's auto-accept decider gave (`AutoDecider.decided`). */
-  | { kind: 'auto-decided'; sessionId: string; toolName: string; result: HostDecideResult }
+  /**
+   * The outcome of a decision the host's decider gave (`AutoDecider.decided`), and which part of it
+   * gave the allow: the auto-accept mode, or an app rule, named by its text (the user's
+   * configuration, never the command).
+   */
+  | ({ kind: 'auto-decided'; sessionId: string; toolName: string; result: HostDecideResult } & AutoDecisionSource)
   /** One run of a periodic job of the daemon (`DaemonOptions.onTimed`), for main's `[perf]` line. */
   | { kind: 'timed'; job: DaemonJob; ms: number; chars?: number }
   /** One `console` line of the host, formatted there (`util.formatWithOptions`), for main's log. */
@@ -67,6 +76,9 @@ export type HostToMain =
   /** When the daemon's last hook arrived (`Daemon.lastHookAt`); sent after a scan, when it changed. */
   | { kind: 'last-hook'; at: number }
   | { kind: 'stopped' }
+
+/** Which part of the host's decider allowed a request by itself (`daemon-host/host.ts` `createHostAutoDecider`). */
+export type AutoDecisionSource = { source: 'auto-accept' } | { source: 'app-rule'; rule: string }
 
 /** Which process probe the host runs: the koffi one, or the PowerShell fallback when koffi did not load. */
 export type ProbeKind = 'native' | 'powershell'
@@ -164,17 +176,32 @@ function readUpdate(raw: unknown): DaemonUpdate | undefined {
   return state === undefined ? undefined : { kind: 'state', state }
 }
 
-/** A message the host may receive, or `undefined` for anything else. */
-export function readMainToHost(raw: unknown): MainToHost | undefined {
+const ignoreLine = (): void => undefined
+
+/**
+ * A message the host may receive, or `undefined` for anything else. The app rules (`start`'s
+ * `appRules`, `app-rules`) are read item by item as from the file (`shared/app-rules.ts`
+ * `readAppRuleProjects`): a bad item is dropped with a line to `log`, a value that is not a list
+ * makes the message malformed.
+ */
+export function readMainToHost(raw: unknown, log: (line: string) => void = ignoreLine): MainToHost | undefined {
   if (!isRecord(raw)) return undefined
   switch (raw['kind']) {
     case 'start': {
       const { claudeDir, port, token, autoAccept } = raw
       const language = readLanguage(raw['language'])
-      if (!isString(claudeDir) || !isPort(port) || !isString(token) || !isStringArray(autoAccept) || language === undefined) {
+      const appRules = readAppRuleProjects(raw['appRules'], log)
+      if (
+        !isString(claudeDir) ||
+        !isPort(port) ||
+        !isString(token) ||
+        !isStringArray(autoAccept) ||
+        appRules === undefined ||
+        language === undefined
+      ) {
         return undefined
       }
-      return { kind: 'start', claudeDir, port, token, autoAccept: [...autoAccept], language }
+      return { kind: 'start', claudeDir, port, token, autoAccept: [...autoAccept], appRules, language }
     }
     case 'refresh':
       return isId(raw['id']) ? { kind: 'refresh', id: raw['id'] } : undefined
@@ -186,6 +213,10 @@ export function readMainToHost(raw: unknown): MainToHost | undefined {
     }
     case 'auto-accept':
       return isStringArray(raw['sessions']) ? { kind: 'auto-accept', sessions: [...raw['sessions']] } : undefined
+    case 'app-rules': {
+      const projects = readAppRuleProjects(raw['projects'], log)
+      return projects === undefined ? undefined : { kind: 'app-rules', projects }
+    }
     case 'language': {
       const language = readLanguage(raw['language'])
       return language === undefined ? undefined : { kind: 'language', language }
@@ -219,10 +250,12 @@ export function readHostToMain(raw: unknown): HostToMain | undefined {
       return isId(raw['id']) && result !== undefined ? { kind: 'decided', id: raw['id'], result } : undefined
     }
     case 'auto-decided': {
-      const { sessionId, toolName } = raw
+      const { sessionId, toolName, source, rule } = raw
       const result = readDecideResult(raw['result'])
       if (!isString(sessionId) || !isString(toolName) || result === undefined) return undefined
-      return { kind: 'auto-decided', sessionId, toolName, result }
+      if (source === 'auto-accept') return { kind: 'auto-decided', sessionId, toolName, result, source }
+      if (source === 'app-rule' && isString(rule)) return { kind: 'auto-decided', sessionId, toolName, result, source, rule }
+      return undefined
     }
     case 'timed': {
       const { job, ms, chars } = raw

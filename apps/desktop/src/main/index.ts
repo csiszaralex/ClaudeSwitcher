@@ -19,6 +19,7 @@ import {
   shell,
 } from 'electron'
 import { APP_USER_MODEL_ID } from './app-id.js'
+import { appRuleOutcomeLine, appRulesPath, createAppRules } from './app-rules.js'
 import { createAutoAccept } from './auto-accept.js'
 import { createAutostart, type LoginItems } from './autostart.js'
 import { createConversationReader } from './conversation-reader.js'
@@ -499,6 +500,21 @@ async function startApp(): Promise<void> {
       running.setAutoAccept(sessionIds)
     },
   })
+  // The app rules (`app-rules.ts`, `app-rules.json` beside `config.json`, in the directory
+  // `loadConfig` above found or made): read before the daemon host starts, so its first `start` carries them.
+  // Every change goes to the host (`setAppRules`); `onChange` never runs before `running` exists,
+  // since only a change or the watch calls it, nothing changes the rules during the startup, and the
+  // watch starts once the daemon host runs (`appRules.watch` below).
+  const appRules = createAppRules({
+    file: appRulesPath(userData),
+    log: (line) => {
+      console.log(line)
+    },
+    onChange: (projects) => {
+      running.setAppRules(projects)
+    },
+  })
+  await appRules.load()
   // The daemon runs in a process of its own, the daemon host (`daemon-client.ts`, `host-process.ts`),
   // and `running` is main's client of it. A local, non-null constant: the handlers capture it, so no
   // `!` is needed, and the type guarantees that every handler sees the same client after startup.
@@ -508,12 +524,16 @@ async function startApp(): Promise<void> {
     fork: () => forkDaemonHost(DAEMON_HOST_ENTRY),
     start: { claudeDir: resolveClaudeDir(), port: DAEMON_PORT, token },
     language: languages.current(),
+    appRules: appRules.list(),
     isQuitting: quitSequence.isQuitting,
     onTimed: (job, ms, chars) => {
       perf.add(job, ms, chars)
     },
+    // Only the mode's own allows reach its count; an app rule's allow is logged (the session, the
+    // tool's name and the rule, never the command) and shows nowhere else yet.
     onAutoDecided: (outcome) => {
-      autoAccept.decided(outcome)
+      if (outcome.source === 'auto-accept') autoAccept.decided(outcome)
+      else console.log(appRuleOutcomeLine(outcome))
     },
     onDiagnostic: diagnostics.record,
   })
@@ -523,6 +543,10 @@ async function startApp(): Promise<void> {
     if (!(await stopWithin(() => running.stop()))) running.kill()
     return
   }
+  // A hand edit of `app-rules.json` reaches the host while the app runs, a removed rule included
+  // (`AppRules.watch`, which also reads the file once more for an edit since `load`). Stopped by the
+  // quit cleanup below.
+  appRules.watch()
   await running.refresh()
 
   // The finishes the user has seen (`acknowledgeFinish`): by opening the session from the overlay
@@ -1214,6 +1238,7 @@ async function startApp(): Promise<void> {
     stateRelay.stop()
     stopConnectionPush()
     stopSeenWatch()
+    appRules.stop()
     // Before the tray too: a download finishing during the quit must not reach the destroyed icon.
     updates?.stop()
     // A capture still running holds temporary shortcuts; end it before everything is released.

@@ -8,6 +8,7 @@ import {
   type MainToHost,
   type ProbeKind,
 } from '../daemon-host/protocol.js'
+import type { AppRuleProject } from '../shared/app-rules.js'
 import type { DaemonConnection } from '../shared/daemon-connection.js'
 import { hostRefusal, type HostDecideResult } from '../shared/decision-refusal.js'
 import type { Language } from '../shared/i18n.js'
@@ -50,11 +51,16 @@ export interface DaemonClientOptions {
   start: { claudeDir: string; port: number; token: string }
   /** The GUI language the first start gets; `setLanguage` changes it for the running host and every restart. */
   language: Language
+  /** The app rules the first start gets (main `app-rules.ts`); `setAppRules` changes them for the running host and every restart. */
+  appRules: readonly AppRuleProject[]
   /** True once the app quits: a lost host is then not restarted. */
   isQuitting: () => boolean
   /** One run of a daemon job (`DaemonOptions.onTimed`), for the `[perf]` line. */
   onTimed: (job: DaemonJob, ms: number, chars?: number) => void
-  /** The outcome of a decision of the host's auto-accept decider (`main/auto-accept.ts` `decided`). */
+  /**
+   * The outcome of a decision of the host's decider, with its source: the auto-accept mode's
+   * (`main/auto-accept.ts` `decided`) or an app rule's (`main/app-rules.ts` `appRuleOutcomeLine`).
+   */
   onAutoDecided: (outcome: AutoDecidedOutcome) => void
   /**
    * A diagnostic event (`main/diagnostics.ts` `record`): every one the host's daemon reports, and a
@@ -97,6 +103,8 @@ export interface DaemonClient extends StateSource {
   readonly decide: (id: string, decision: UserDecision) => Promise<HostDecideResult>
   /** The sessions in the auto-accept mode now; sent to the host when the set changed, and with every (re)start. */
   readonly setAutoAccept: (sessionIds: readonly string[]) => void
+  /** The app rules now, every project; sent to the running host at once, and with every (re)start. */
+  readonly setAppRules: (projects: readonly AppRuleProject[]) => void
   /** The GUI language now, for the statusLine's line; sent to the running host, and with every (re)start. */
   readonly setLanguage: (language: Language) => void
   /** Stops the daemon (its held requests get their empty 200s) and resolves once the host stopped or ended. No restart from then on. */
@@ -106,6 +114,11 @@ export interface DaemonClient extends StateSource {
 }
 
 type Phase = 'starting' | 'up' | 'down' | 'stopping' | 'stopped'
+
+/** A copy of the app rules, so a later change of the caller's value reaches neither the client nor a message. */
+function copyProjects(projects: readonly AppRuleProject[]): AppRuleProject[] {
+  return projects.map((project) => ({ folder: project.folder, rules: [...project.rules] }))
+}
 
 /** A started host's answer to `start`. */
 interface Started {
@@ -134,6 +147,7 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
   const pendingDecides = new Map<number, { resolve: (result: HostDecideResult) => void; timer: ReturnType<typeof setTimeout> }>()
   const pendingRefreshes = new Map<number, () => void>()
   let autoAccept: string[] = []
+  let appRules: AppRuleProject[] = copyProjects(options.appRules)
   let language = options.language
   /** The set the current host has, as a key; `undefined` while there is no host. */
   let sentAutoAccept: string | undefined
@@ -201,9 +215,15 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
         pending.resolve(message.result)
         return
       }
-      case 'auto-decided':
-        options.onAutoDecided({ sessionId: message.sessionId, toolName: message.toolName, result: message.result })
+      case 'auto-decided': {
+        const { sessionId, toolName, result } = message
+        options.onAutoDecided(
+          message.source === 'app-rule'
+            ? { sessionId, toolName, result, source: 'app-rule', rule: message.rule }
+            : { sessionId, toolName, result, source: 'auto-accept' },
+        )
         return
+      }
       case 'timed':
         options.onTimed(message.job, message.ms, message.chars)
         return
@@ -272,7 +292,7 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
         }
         lost(code)
       })
-      host.post({ kind: 'start', ...options.start, autoAccept: [...autoAccept], language })
+      host.post({ kind: 'start', ...options.start, autoAccept: [...autoAccept], appRules: copyProjects(appRules), language })
     })
   }
 
@@ -406,6 +426,10 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
       if (child === undefined || key === sentAutoAccept) return
       sentAutoAccept = key
       child.post({ kind: 'auto-accept', sessions: [...autoAccept] })
+    },
+    setAppRules: (projects) => {
+      appRules = copyProjects(projects)
+      child?.post({ kind: 'app-rules', projects: copyProjects(appRules) })
     },
     setLanguage: (next) => {
       language = next

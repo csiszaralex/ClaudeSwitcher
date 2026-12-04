@@ -2,6 +2,7 @@ import { formatWithOptions } from 'node:util'
 import type { ProcessProbe } from '@claudeswitcher/core'
 import type { AutoDecider, Daemon, DaemonOptions } from '@claudeswitcher/daemon'
 import type { ConsoleTarget } from '../main/log-file.js'
+import { appRuleDecision, type AppRuleProject } from '../shared/app-rules.js'
 import { ALLOW_DECISION, autoAcceptTakes } from '../shared/auto-accept.js'
 import { errorMessage } from '../shared/error-message.js'
 import { hostRefusal } from '../shared/decision-refusal.js'
@@ -10,6 +11,7 @@ import { statusLineText } from '../shared/plan-usage.js'
 import {
   describeMessage,
   readMainToHost,
+  type AutoDecisionSource,
   type HostToMain,
   type LogLevel,
   type ProbeKind,
@@ -26,29 +28,66 @@ export interface HostPort {
 /** The part of the running daemon the host uses; `startDaemon`'s `Daemon` fits it. */
 export type HostDaemon = Pick<Daemon, 'port' | 'subscribe' | 'refresh' | 'decide' | 'lastHookAt' | 'stop'>
 
-/** What one outcome of an auto-accept decision tells main (`HostToMain` `auto-decided`). */
-export type AutoDecidedOutcome = Omit<Extract<HostToMain, { kind: 'auto-decided' }>, 'kind'>
+/** `Omit` over each member of a union, so each keeps its own fields. */
+type OmitEach<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
+
+/** What one outcome of an automatic decision tells main (`HostToMain` `auto-decided`), with its source. */
+export type AutoDecidedOutcome = OmitEach<Extract<HostToMain, { kind: 'auto-decided' }>, 'kind'>
 
 /**
- * The auto-accept mode's decider in the host. `decisionFor` must answer synchronously inside the
- * broker's `hold`, so the host keeps the set of sessions in the mode, which main sends on every
- * change and with every start (`setSessions`), and decides with `autoAcceptTakes`. Every outcome
- * goes to `report`; main counts and logs it (`main/auto-accept.ts` `decided`).
+ * The host's decider: the auto-accept mode first, then the app rules. `decisionFor` must answer
+ * synchronously inside the broker's `hold`, so the host keeps what main sends on every change and
+ * with every start: the sessions in the mode (`setSessions`) and the app rules (`setProjects`).
+ *
+ * 1. A session in the mode whose request `autoAcceptTakes`: `ALLOW_DECISION`, as before app rules.
+ * 2. Else an app rule of the session's project (`shared/app-rules.ts` `appRuleDecision`, with the
+ *    session's registry facts the broker passes): `ALLOW_DECISION` too, the plain allow, never a
+ *    rule for Claude Code.
+ * 3. Else `undefined`: the request is held as usual.
+ *
+ * Every outcome goes to `report` with the part that allowed it (`source`, and the app rule's text);
+ * main counts and logs the mode's (`main/auto-accept.ts` `decided`) and logs an app rule's
+ * (`main/app-rules.ts` `appRuleOutcomeLine`). The broker calls `decided` synchronously right after
+ * the `decisionFor` that gave the decision, with the same request, so the source is kept by the
+ * request's id only until then.
  */
 export function createHostAutoDecider(report: (outcome: AutoDecidedOutcome) => void): {
   decider: AutoDecider
   setSessions: (sessionIds: readonly string[]) => void
+  setProjects: (projects: readonly AppRuleProject[]) => void
 } {
   let sessions = new Set<string>()
+  let projects: readonly AppRuleProject[] = []
+  /** The source of each decision `decisionFor` gave and `decided` has not reported yet, by request id. */
+  const sources = new Map<string, AutoDecisionSource>()
   return {
     decider: {
-      decisionFor: (request) => (sessions.has(request.sessionId) && autoAcceptTakes(request) ? ALLOW_DECISION : undefined),
+      decisionFor: (request, session) => {
+        if (sessions.has(request.sessionId) && autoAcceptTakes(request)) {
+          sources.set(request.id, { source: 'auto-accept' })
+          return ALLOW_DECISION
+        }
+        const allowed = appRuleDecision(request, session, projects)
+        if (allowed === undefined) return undefined
+        sources.set(request.id, { source: 'app-rule', rule: allowed.rule })
+        return ALLOW_DECISION
+      },
       decided: (request, result) => {
-        report({ sessionId: request.sessionId, toolName: request.toolName, result })
+        const source = sources.get(request.id)
+        sources.delete(request.id)
+        if (source === undefined) {
+          // The broker reports only a decision `decisionFor` gave; nothing to attribute this one to.
+          console.error(`[daemon-host] an automatic decision of ${request.toolName} without a source was not reported`)
+          return
+        }
+        report({ sessionId: request.sessionId, toolName: request.toolName, result, ...source })
       },
     },
     setSessions: (sessionIds) => {
       sessions = new Set(sessionIds)
+    },
+    setProjects: (next) => {
+      projects = next
     },
   }
 }
@@ -80,8 +119,9 @@ export interface HostDeps {
 
 /**
  * The daemon host: runs the daemon on main's `start` and answers main's messages (`MainToHost`),
- * keeping the GUI language main sends (`start`, `language`) for the statusLine's line,
- * forwarding the daemon's updates, timings, diagnostic events and auto-accept outcomes
+ * keeping the GUI language main sends (`start`, `language`) for the statusLine's line and the
+ * auto-accept set and app rules for its decider (`start`, `auto-accept`, `app-rules`),
+ * forwarding the daemon's updates, timings, diagnostic events and its decider's outcomes
  * (`HostToMain`), and after a scan the time of the last hook when it changed (`last-hook`). A message it
  * cannot read is logged by its kind only and dropped. One `start` per process: main forks a new host
  * for a restart. On `stop` it stops the daemon (a stop that failed is logged), answers `stopped`
@@ -98,6 +138,7 @@ export function runDaemonHost(deps: HostDeps): void {
 
   async function start(message: StartMessage): Promise<void> {
     auto.setSessions(message.autoAccept)
+    auto.setProjects(message.appRules)
     setLanguage(message.language)
     try {
       const { probe, kind } = deps.createProbe()
@@ -154,7 +195,9 @@ export function runDaemonHost(deps: HostDeps): void {
   }
 
   port.onMessage((raw) => {
-    const message = readMainToHost(raw)
+    const message = readMainToHost(raw, (line) => {
+      console.warn(`[daemon-host] ${line}`)
+    })
     if (message === undefined) {
       console.error(`[daemon-host] ignored ${describeMessage(raw)}`)
       return
@@ -177,6 +220,9 @@ export function runDaemonHost(deps: HostDeps): void {
       }
       case 'auto-accept':
         auto.setSessions(message.sessions)
+        return
+      case 'app-rules':
+        auto.setProjects(message.projects)
         return
       case 'language':
         setLanguage(message.language)

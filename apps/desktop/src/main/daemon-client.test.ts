@@ -21,6 +21,8 @@ const START = { claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN }
 /** Invented languages: what the host gets for the statusLine's line. */
 const ENGLISH = { code: 'en', name: 'English', messages: {} }
 const HUNGARIAN = { code: 'hu', name: 'Magyar', messages: {} }
+/** Invented app rules. */
+const ALPHA_RULES = [{ folder: 'P:\\proj\\alpha', rules: ['Bash(git commit *)'] }]
 
 /** An invented state with one session and one held request of it. */
 const HELD: DaemonState = {
@@ -90,6 +92,7 @@ function harness(overrides: Partial<DaemonClientOptions> = {}) {
     },
     start: START,
     language: ENGLISH,
+    appRules: [],
     isQuitting: () => quitting,
     onTimed: vi.fn(),
     onAutoDecided: vi.fn(),
@@ -142,7 +145,7 @@ describe('startDaemonClient: the start', () => {
   it('sends the start options and the empty auto-accept set, and resolves with the port and the probe', async () => {
     const h = harness()
     const client = await started(h)
-    expect(h.hosts[0]!.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [], language: ENGLISH })
+    expect(h.hosts[0]!.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [], appRules: [], language: ENGLISH })
     expect(client.port).toBe(47821)
     expect(client.probe).toBe('native')
     expect(client.pid()).toBe(1000)
@@ -259,15 +262,30 @@ describe('startDaemonClient: the requests', () => {
     expect(done).toBe(true)
   })
 
-  it('hands on the timings, the auto-accept outcomes and the log lines with their prefix', async () => {
+  it('hands on the timings, the automatic outcomes with their source and the log lines with their prefix', async () => {
     const lines = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const h = harness()
     await started(h)
     h.hosts[0]!.send({ kind: 'timed', job: 'broadcast', ms: 0.4, chars: 251 })
-    h.hosts[0]!.send({ kind: 'auto-decided', sessionId: ALPHA, toolName: 'Bash', result: { ok: true } })
+    h.hosts[0]!.send({ kind: 'auto-decided', sessionId: ALPHA, toolName: 'Bash', result: { ok: true }, source: 'auto-accept' })
+    h.hosts[0]!.send({
+      kind: 'auto-decided',
+      sessionId: BETA,
+      toolName: 'Bash',
+      result: { ok: true },
+      source: 'app-rule',
+      rule: 'Bash(git commit *)',
+    })
     h.hosts[0]!.send({ kind: 'log', level: 'warn', text: '[daemon] refresh failed' })
     expect(h.options.onTimed).toHaveBeenCalledWith('broadcast', 0.4, 251)
-    expect(h.options.onAutoDecided).toHaveBeenCalledWith({ sessionId: ALPHA, toolName: 'Bash', result: { ok: true } })
+    expect(h.options.onAutoDecided).toHaveBeenNthCalledWith(1, { sessionId: ALPHA, toolName: 'Bash', result: { ok: true }, source: 'auto-accept' })
+    expect(h.options.onAutoDecided).toHaveBeenNthCalledWith(2, {
+      sessionId: BETA,
+      toolName: 'Bash',
+      result: { ok: true },
+      source: 'app-rule',
+      rule: 'Bash(git commit *)',
+    })
     expect(lines).toHaveBeenCalledWith('[host] [daemon] refresh failed')
   })
 })
@@ -288,6 +306,25 @@ describe('startDaemonClient: the auto-accept set', () => {
   })
 })
 
+describe('startDaemonClient: the app rules', () => {
+  it('starts the host with the given rules, and sends every change to the running host', async () => {
+    const h = harness({ appRules: ALPHA_RULES })
+    const client = await started(h)
+    expect(h.hosts[0]!.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [], appRules: ALPHA_RULES, language: ENGLISH })
+    client.setAppRules([])
+    expect(lastPosted(h.hosts[0]!, 'app-rules')).toEqual({ kind: 'app-rules', projects: [] })
+  })
+
+  it('copies the rules, so a later change of the given value reaches no message', async () => {
+    const given = [{ folder: 'P:\\proj\\alpha', rules: ['Bash(git commit *)'] }]
+    const h = harness()
+    const client = await started(h)
+    client.setAppRules(given)
+    given[0]!.rules.push('Bash(git push *)')
+    expect(lastPosted(h.hosts[0]!, 'app-rules')).toEqual({ kind: 'app-rules', projects: ALPHA_RULES })
+  })
+})
+
 describe('startDaemonClient: the language', () => {
   it('sends every new language to the running host', async () => {
     const h = harness()
@@ -305,6 +342,7 @@ describe('startDaemonClient: a lost host', () => {
     const h = harness()
     const client = await started(h)
     client.setAutoAccept([ALPHA])
+    client.setAppRules(ALPHA_RULES)
     client.setLanguage(HUNGARIAN)
     h.hosts[0]!.send({ kind: 'update', update: { kind: 'state', state: HELD } })
     const connection: DaemonConnection[] = []
@@ -328,7 +366,7 @@ describe('startDaemonClient: a lost host', () => {
     await vi.advanceTimersByTimeAsync(1)
     expect(h.hosts).toHaveLength(2)
     const restarted = h.hosts[1]!
-    expect(restarted.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [ALPHA], language: HUNGARIAN })
+    expect(restarted.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [ALPHA], appRules: ALPHA_RULES, language: HUNGARIAN })
 
     // Up only after the restarted host scanned once.
     restarted.send({ kind: 'started', port: 47821, probe: 'native' })

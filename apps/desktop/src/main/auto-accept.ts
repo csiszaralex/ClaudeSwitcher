@@ -51,11 +51,12 @@ export interface AutoAcceptOptions {
 
 export interface AutoAccept {
   /**
-   * The outcome of an allow the host's decider gave (`daemon-host/host.ts` `createHostAutoDecider`):
+   * The outcome of an allow the host's decider gave by the mode (`daemon-host/host.ts`
+   * `createHostAutoDecider`, `source: 'auto-accept'`; an app rule's allow never comes here):
    * counted and logged for a session still in the mode. One for a session that left the mode while
    * the new set was on its way to the host is logged, not counted.
    */
-  decided(outcome: AutoDecidedOutcome): void
+  decided(outcome: Extract<AutoDecidedOutcome, { source: 'auto-accept' }>): void
   /**
    * Turns the mode on or off for a session. On needs a session the daemon knows now (listed, or with
    * a pending request), and allows every request of it that waits and that the mode takes
