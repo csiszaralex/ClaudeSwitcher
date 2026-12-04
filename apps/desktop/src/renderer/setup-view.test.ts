@@ -10,6 +10,7 @@ import {
   readInstallReply,
   readSaveReply,
   readSetupState,
+  readSetupView,
   statusLineView,
   visibleSettings,
 } from './setup-view.js'
@@ -208,5 +209,20 @@ describe('statusLineView', () => {
       disabled: true,
       note: 'Ismeretlen, a settings.json nem olvasható',
     })
+  })
+})
+
+describe('readSetupView', () => {
+  it('reads a tab and the rules tab folder', () => {
+    expect(readSetupView({ tab: 'settings' })).toEqual({ tab: 'settings' })
+    expect(readSetupView({ tab: 'rules' })).toEqual({ tab: 'rules' })
+    expect(readSetupView({ tab: 'rules', folder: 'P:\\proj\\alpha' })).toEqual({ tab: 'rules', folder: 'P:\\proj\\alpha' })
+  })
+
+  it('refuses an unknown tab, a folder that is no text, and no object', () => {
+    expect(readSetupView({ tab: 'hooks' })).toBeUndefined()
+    expect(readSetupView({ tab: 'rules', folder: 7 })).toBeUndefined()
+    expect(readSetupView({ tab: 'rules', folder: '' })).toBeUndefined()
+    expect(readSetupView('rules')).toBeUndefined()
   })
 })

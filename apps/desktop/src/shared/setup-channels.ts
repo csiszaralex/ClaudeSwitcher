@@ -1,8 +1,8 @@
 import type { AppRuleProblem, PermissionKind } from '@claudeswitcher/core'
 
 /**
- * The setup window's IPC channels: the main process handles the requests and sends `changed` and
- * `captured`, the setup preload (`preload/setup.ts`) invokes and listens. Only type imports here:
+ * The setup window's IPC channels: the main process handles the requests and sends `changed`,
+ * `captured`, `languageChanged` and `showView`, the setup preload (`preload/setup.ts`) invokes and listens. Only type imports here:
  * the preload bundles this module, and the overlay preload must never import it (a chunk shared by
  * the two preloads would not load in a sandboxed preload).
  */
@@ -50,7 +50,32 @@ export const SETUP_CHANNELS = {
    * renderer names the file by its source, never by a path.
    */
   rulesOpenFile: 'rules:open-file',
+  /**
+   * Pushed to an open window to show a tab, with a `SetupView` (`main/setup-window.ts` `open`): the
+   * rules tab, on a project folder when it names one, or the settings tab.
+   */
+  showView: 'setup:show-view',
+  /**
+   * The `SetupView` the window was last opened on; the page asks it once when it starts, since a push
+   * sent while the page loads would find no listener yet.
+   */
+  view: 'setup:view',
+  /** The tab the page shows now (a `SetupTab`), so main sizes the window for it; answers nothing. */
+  tab: 'setup:tab',
 } as const
+
+/** The setup window's tabs: today's settings page, and the rules of a project. */
+export type SetupTab = 'settings' | 'rules'
+
+const SETUP_TABS: readonly SetupTab[] = ['settings', 'rules']
+
+/** IPC input: one of the setup window's tabs. */
+export function isSetupTab(value: unknown): value is SetupTab {
+  return SETUP_TABS.some((tab) => tab === value)
+}
+
+/** Which tab the window shows, and for the rules tab the project folder to show first, if any. */
+export type SetupView = { tab: 'settings' } | { tab: 'rules'; folder?: string }
 
 /** The reply to `install`, `uninstall` and `statusLine`. */
 export interface InstallReply {
@@ -81,7 +106,7 @@ export type PickFolderReply =
   | { ok: false; code: 'cancelled' | 'folder-invalid' }
 
 /** The permission lists of one source (core `permission-lists.ts` `readPermissionLists`), and nothing else of the file. */
-interface RuleLists {
+export interface RuleLists {
   allow: string[]
   ask: string[]
   deny: string[]

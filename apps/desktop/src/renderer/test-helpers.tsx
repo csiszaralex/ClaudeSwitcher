@@ -3,7 +3,8 @@
  * happy-dom): a fake `window.claudeswitcher` that implements the whole preload API and records
  * every call and pushes the daemon's state as the main process does, the builders of the invented
  * sessions and requests, and `renderOverlay`, which renders the real `App` the way `main.tsx`
- * `Root` does, so a test states only its data. Only tests import it: the renderer's own type check
+ * `Root` does, so a test states only its data. It also holds the setup window's fake preload API
+ * (`fakeSetupApi`), for the setup window's and the rules tab's tests. Only tests import it: the renderer's own type check
  * (`tsconfig.web.json`) excludes it, the tests' one (`tsconfig.web.test.json`) checks it, and no
  * entry point of the bundle imports it.
  */
@@ -14,6 +15,7 @@ import { userEvent, type UserEvent } from '@testing-library/user-event'
 import type { JSX } from 'react'
 import { onTestFinished, vi, type Mock } from 'vitest'
 import type { ClaudeSwitcherApi } from '../preload/api.js'
+import type { SetupApi } from '../preload/setup-api.js'
 import type { AutoAcceptEntry } from '../shared/auto-accept.js'
 import type { DueEntry, ExcludedReply, TodoState, WeeklyReset } from '../shared/excluded-sessions.js'
 import { activeLanguage } from '../shared/i18n.js'
@@ -430,4 +432,49 @@ export function selectedName(): string | undefined {
 /** The search field, or `null` while the search is closed. */
 export function searchField(): HTMLInputElement | null {
   return document.querySelector<HTMLInputElement>('input.search-field')
+}
+
+/** The setup window's fake API: every method of `SetupApi` as a vitest mock. */
+export type FakeSetupApi = { [K in keyof SetupApi]: Mock<SetupApi[K]> }
+
+/**
+ * A fake `window.claudeswitcherSetup`: each method answers as given in `answers`, else with a reply
+ * of no note (no folders, a refused load, the settings tab). `showView` delivers a
+ * `setup:show-view` push to the page's listener, as main's `webContents.send` would.
+ */
+export function fakeSetupApi(answers: Partial<SetupApi> = {}): { api: FakeSetupApi; showView: (raw: unknown) => void } {
+  const listeners = new Set<(raw: unknown) => void>()
+  const unsubscribe = (): (() => void) => () => undefined
+  const api: FakeSetupApi = {
+    load: vi.fn(answers.load ?? (() => Promise.resolve(undefined))),
+    save: vi.fn(answers.save ?? (() => Promise.resolve({ ok: true }))),
+    installIntegration: vi.fn(answers.installIntegration ?? (() => Promise.resolve({ ok: true, message: '' }))),
+    uninstallIntegration: vi.fn(answers.uninstallIntegration ?? (() => Promise.resolve({ ok: true, message: '' }))),
+    setStatusLine: vi.fn(answers.setStatusLine ?? (() => Promise.resolve({ ok: true, message: '' }))),
+    setCapture: vi.fn(answers.setCapture ?? (() => Promise.resolve(undefined))),
+    onCaptured: vi.fn(answers.onCaptured ?? unsubscribe),
+    onChanged: vi.fn(answers.onChanged ?? unsubscribe),
+    language: vi.fn(answers.language ?? (() => Promise.resolve(undefined))),
+    onLanguageChanged: vi.fn(answers.onLanguageChanged ?? unsubscribe),
+    openLanguagesFolder: vi.fn(answers.openLanguagesFolder ?? (() => Promise.resolve(''))),
+    rulesFolders: vi.fn(answers.rulesFolders ?? (() => Promise.resolve([]))),
+    pickRulesFolder: vi.fn(answers.pickRulesFolder ?? (() => Promise.resolve({ ok: false, code: 'cancelled' }))),
+    loadRules: vi.fn(answers.loadRules ?? (() => Promise.resolve({ ok: false, code: 'folder-refused' }))),
+    editRule: vi.fn(answers.editRule ?? (() => Promise.resolve({ ok: true }))),
+    openRulesFile: vi.fn(answers.openRulesFile ?? (() => Promise.resolve({ ok: true }))),
+    view: vi.fn(answers.view ?? (() => Promise.resolve({ tab: 'settings' }))),
+    showTab: vi.fn(answers.showTab ?? (() => Promise.resolve(undefined))),
+    onShowView: vi.fn((callback: (raw: unknown) => void) => {
+      listeners.add(callback)
+      return () => {
+        listeners.delete(callback)
+      }
+    }),
+  }
+  const showView = (raw: unknown): void => {
+    act(() => {
+      for (const listener of listeners) listener(raw)
+    })
+  }
+  return { api, showView }
 }

@@ -1,6 +1,6 @@
 import { BrowserWindow } from 'electron'
 import type { Language } from '../shared/i18n.js'
-import { SETUP_CHANNELS } from '../shared/setup-channels.js'
+import { SETUP_CHANNELS, type SetupTab, type SetupView } from '../shared/setup-channels.js'
 import { hardenWindow, loadPage, secureWebPreferences } from './harden-window.js'
 import { captureStep } from './hotkey-capture.js'
 import type { RendererLocation } from './ipc-sender.js'
@@ -11,13 +11,37 @@ import type { RendererLocation } from './ipc-sender.js'
  */
 const SETUP_WIDTH = 480
 const SETUP_HEIGHT = 548
+/**
+ * Content width while the rules tab shows: a rule, its source and the buttons on one line, and the
+ * shadowing notes under it. The height stays what it is.
+ */
+const RULES_WIDTH = 760
+
+/** The content width of a tab: the rules tab is wider, the settings page keeps `SETUP_WIDTH`. */
+export function tabWidth(tab: SetupTab): number {
+  return tab === 'rules' ? RULES_WIDTH : SETUP_WIDTH
+}
+
+/** What `open` is asked for. */
+interface SetupOpenRequest {
+  /** The tray's settings item: every setting, not only the unconfirmed ones. The rules tab implies it. */
+  showAll: boolean
+  tab: SetupTab
+  /** For the rules tab: the project folder to show first. */
+  folder?: string
+}
 
 export interface SetupWindowController {
   /**
-   * Opens the window, or brings the open one to the front. `showAll` (the tray's settings item)
-   * also widens a window that was opened for the first run.
+   * Opens the window on a tab, or brings the open one to the front and shows that tab there
+   * (`SETUP_CHANNELS.showView`). `showAll` (the tray's settings item) and the rules tab also turn a
+   * window that was opened for the first run into the settings window.
    */
-  open(options: { showAll: boolean }): void
+  open(request: SetupOpenRequest): void
+  /** The view the window was last opened on, which the page asks for when it starts (`setup:view`). */
+  view(): SetupView
+  /** The page shows this tab now (`setup:tab`): the window takes its width (`tabWidth`). */
+  showTab(tab: SetupTab): void
   /** Whether the open window shows every setting; what `setup:load` reports. */
   showAll(): boolean
   /** Tells an open window to reload its state (`setup:changed`). */
@@ -66,6 +90,7 @@ export function createSetupWindowController(options: {
 }): SetupWindowController {
   let window: BrowserWindow | undefined
   let showAll = false
+  let view: SetupView = { tab: 'settings' }
 
   const isOpen = (current: BrowserWindow | undefined): current is BrowserWindow =>
     current !== undefined && !current.isDestroyed()
@@ -79,7 +104,7 @@ export function createSetupWindowController(options: {
 
   const create = (): BrowserWindow => {
     const created = new BrowserWindow({
-      width: SETUP_WIDTH,
+      width: tabWidth(view.tab),
       height: SETUP_HEIGHT,
       useContentSize: true,
       minWidth: 380,
@@ -125,18 +150,42 @@ export function createSetupWindowController(options: {
     return created
   }
 
+  /** Takes the tab's width when the tab changes; the height stays as the user left it. */
+  const setTab = (current: BrowserWindow, tab: SetupTab): void => {
+    if (tab === view.tab) return
+    const [, height] = current.getContentSize()
+    current.setContentSize(tabWidth(tab), height ?? SETUP_HEIGHT)
+  }
+
   return {
     open(request) {
+      const next: SetupView =
+        request.tab === 'settings'
+          ? { tab: 'settings' }
+          : request.folder === undefined
+            ? { tab: 'rules' }
+            : { tab: 'rules', folder: request.folder }
+      const all = request.showAll || request.tab === 'rules'
       if (isOpen(window)) {
-        if (request.showAll && !showAll) {
+        if (all && !showAll) {
           showAll = true
           notifyChanged()
         }
+        setTab(window, next.tab)
+        view = next
+        window.webContents.send(SETUP_CHANNELS.showView, next)
         bringToFront(window)
         return
       }
-      showAll = request.showAll
+      showAll = all
+      view = next
       window = create()
+    },
+    view: () => view,
+    showTab(tab) {
+      if (isOpen(window)) setTab(window, tab)
+      // The page chose the tab itself: a folder asked for earlier no longer applies.
+      view = tab === 'rules' ? { tab: 'rules' } : { tab: 'settings' }
     },
     showAll: () => showAll,
     notifyChanged,

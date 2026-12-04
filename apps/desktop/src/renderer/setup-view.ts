@@ -10,7 +10,7 @@ import {
   type SettingKey,
   type SettingValues,
 } from '../shared/settings.js'
-import type { InstallReply } from '../shared/setup-channels.js'
+import { isSetupTab, type InstallReply, type SetupView } from '../shared/setup-channels.js'
 import type { SetupState } from '../shared/setup-state.js'
 
 const HOTKEY_STATUSES: readonly HotkeyStatus[] = ['registered', 'taken', 'invalid']
@@ -190,4 +190,16 @@ export function readCaptured(raw: unknown): string | undefined {
   if (!isRecord(raw)) return undefined
   const { accelerator } = raw
   return typeof accelerator === 'string' && accelerator !== '' ? accelerator : undefined
+}
+
+/**
+ * The view main opened the window on (`setup:view`, and the `setup:show-view` push): a tab, and for
+ * the rules tab maybe a folder. `undefined` when malformed.
+ */
+export function readSetupView(raw: unknown): SetupView | undefined {
+  if (!isRecord(raw) || !isSetupTab(raw['tab'])) return undefined
+  if (raw['tab'] === 'settings') return { tab: 'settings' }
+  const { folder } = raw
+  if (folder === undefined) return { tab: 'rules' }
+  return typeof folder === 'string' && folder !== '' ? { tab: 'rules', folder } : undefined
 }

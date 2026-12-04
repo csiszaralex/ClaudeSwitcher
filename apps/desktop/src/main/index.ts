@@ -46,7 +46,7 @@ import { refusalText } from '../shared/decision-refusal.js'
 import { t, type Language } from '../shared/i18n.js'
 import { acknowledgeFinish, clearFinish, seenFinishesReply, type SeenFinish } from '../shared/session-finished.js'
 import { OVERLAY_CHANNELS, type ConversationReply } from '../shared/overlay-channels.js'
-import { SETUP_CHANNELS, type InstallReply } from '../shared/setup-channels.js'
+import { isSetupTab, SETUP_CHANNELS, type InstallReply } from '../shared/setup-channels.js'
 import { settingsToAsk } from '../shared/settings.js'
 import { hotkeyLogText } from './hotkey.js'
 import { createHotkeyController } from './hotkey-controller.js'
@@ -871,7 +871,7 @@ async function startApp(): Promise<void> {
       overlay.show()
     },
     onSettings: () => {
-      if (!quitSequence.isQuitting()) setupWindow.open({ showAll: true })
+      if (!quitSequence.isQuitting()) setupWindow.open({ showAll: true, tab: 'settings' })
     },
     onOpenLog: openLog,
     onQuit: () => {
@@ -879,7 +879,7 @@ async function startApp(): Promise<void> {
     },
     // The integration is handled in the setup window only; the notice line leads there.
     onNotice: () => {
-      if (!quitSequence.isQuitting()) setupWindow.open({ showAll: true })
+      if (!quitSequence.isQuitting()) setupWindow.open({ showAll: true, tab: 'settings' })
     },
     // `updates` is defined below. The update item is shown only with it (`onItem`), that is in the
     // installed app, and offers the install only while a downloaded update is on offer.
@@ -1061,6 +1061,12 @@ async function startApp(): Promise<void> {
     })
   })
   handleFrom(SETUP_PAGE, SETUP_CHANNELS.language, () => languages.current())
+  // The tab: the page asks once which one it was opened on, and reports each switch for the width.
+  handleFrom(SETUP_PAGE, SETUP_CHANNELS.view, () => setupWindow.view())
+  handleFrom(SETUP_PAGE, SETUP_CHANNELS.tab, (tab: unknown) => {
+    // IPC input: anything but a known tab is ignored.
+    if (isSetupTab(tab)) setupWindow.showTab(tab)
+  })
   handleFrom(
     SETUP_PAGE,
     SETUP_CHANNELS.openLanguages,
@@ -1144,7 +1150,7 @@ async function startApp(): Promise<void> {
   const startup = settings.snapshot()
   const toAsk = settingsToAsk(startup.confirmed, { installed: startup.installed })
   console.log(`[claudeswitcher] setup window: ${toAsk.length > 0 ? `asking ${toAsk.join(', ')}` : 'nothing to ask'}`)
-  if (toAsk.length > 0) setupWindow.open({ showAll: false })
+  if (toAsk.length > 0) setupWindow.open({ showAll: false, tab: 'settings' })
 
   // From here on a second start of the same build brings the overlay up (`becomePrimary`).
   showOverlayWhenStarted = overlay.show

@@ -4,8 +4,8 @@ import type { SetupApi } from './setup-api.js'
 
 /**
  * The setup window's preload. The request channels (`SETUP_CHANNELS`) belong to the main process's
- * `handleFrom` calls in `index.ts` (the rules tab's in `setup-ipc.ts` `registerRulesIpc`), `changed`
- * and `captured` to its `webContents.send`. It exposes nothing else: no daemon channel, so the setup
+ * `handleFrom` calls in `index.ts` (the rules tab's in `setup-ipc.ts` `registerRulesIpc`), `changed`, `captured`, `languageChanged` and `showView` to its
+ * `webContents.send`. It exposes nothing else: no daemon channel, so the setup
  * page never sees the token, and the rules channels answer only permission lists, never a file's text.
  */
 const api: SetupApi = {
@@ -40,6 +40,17 @@ const api: SetupApi = {
   loadRules: (folder) => ipcRenderer.invoke(SETUP_CHANNELS.rulesLoad, folder),
   editRule: (folder, edit) => ipcRenderer.invoke(SETUP_CHANNELS.rulesEdit, folder, edit),
   openRulesFile: (request) => ipcRenderer.invoke(SETUP_CHANNELS.rulesOpenFile, request),
+  view: () => ipcRenderer.invoke(SETUP_CHANNELS.view),
+  showTab: (tab) => ipcRenderer.invoke(SETUP_CHANNELS.tab, tab),
+  onShowView: (callback) => {
+    const listener = (_event: unknown, raw: unknown): void => {
+      callback(raw)
+    }
+    ipcRenderer.on(SETUP_CHANNELS.showView, listener)
+    return () => {
+      ipcRenderer.removeListener(SETUP_CHANNELS.showView, listener)
+    }
+  },
   onChanged: (callback) => {
     const listener = (): void => {
       callback()

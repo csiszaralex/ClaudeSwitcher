@@ -50,4 +50,13 @@ export interface SetupApi {
   editRule: (folder: string, edit: unknown) => Promise<unknown>
   /** Opens a project's settings file (`SETUP_CHANNELS.rulesOpenFile`, an `OpenRulesFileRequest`); the answer is an `OpenRulesFileReply`. */
   openRulesFile: (request: unknown) => Promise<unknown>
+  /** The view the window was opened on (`SETUP_CHANNELS.view`); the renderer reads it with `readSetupView`. */
+  view: () => Promise<unknown>
+  /** Tells main which tab the page shows (`SETUP_CHANNELS.tab`), so it sizes the window for it. */
+  showTab: (tab: unknown) => Promise<unknown>
+  /**
+   * Subscribes to `setup:show-view` (main opened the window on a tab, maybe with a folder; read with
+   * `readSetupView`); the returned function unsubscribes.
+   */
+  onShowView: (callback: (raw: unknown) => void) => () => void
 }

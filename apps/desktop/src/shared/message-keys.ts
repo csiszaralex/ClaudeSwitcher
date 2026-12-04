@@ -326,6 +326,64 @@ export interface MessageParams {
   'rule.submit': undefined
   'rule.suggests': undefined
   'rule.unparsable': { line: string | number; text: string | number }
+  'rules.add.heading': undefined
+  'rules.add.kind': undefined
+  'rules.add.none': undefined
+  'rules.add.placeholder': undefined
+  'rules.add.source': undefined
+  'rules.add.submit': undefined
+  'rules.additionalDirectories': { directories: string | number }
+  'rules.cancel': undefined
+  'rules.change': undefined
+  'rules.defaultMode': { mode: string | number }
+  'rules.editFailed': { error: string | number }
+  'rules.file.local': undefined
+  'rules.file.project': undefined
+  'rules.file.user': undefined
+  'rules.folderInvalid': undefined
+  'rules.folderTwin': { folder: string | number; name: string | number }
+  'rules.kind.allow': undefined
+  'rules.kind.ask': undefined
+  'rules.kind.deny': undefined
+  'rules.kindEmpty': undefined
+  'rules.loadFailed': { error: string | number }
+  'rules.noProject': undefined
+  'rules.offer': undefined
+  'rules.offer.exists': undefined
+  'rules.open': undefined
+  'rules.openFailed': { error: string | number }
+  'rules.pickFolder': undefined
+  'rules.project': undefined
+  'rules.refusal.changed-meanwhile': undefined
+  'rules.refusal.duplicate': undefined
+  'rules.refusal.file-missing': undefined
+  'rules.refusal.folder-refused': undefined
+  'rules.refusal.hand-formatted': undefined
+  'rules.refusal.invalid-request': undefined
+  'rules.refusal.invalid-rule': undefined
+  'rules.refusal.open-failed': undefined
+  'rules.refusal.unreadable': undefined
+  'rules.refusal.write-failed': undefined
+  'rules.refusal.wrong-types': undefined
+  'rules.remove': undefined
+  'rules.save': undefined
+  'rules.shadow.ask': { rule: string | number; source: string | number }
+  'rules.shadow.deny': { rule: string | number; source: string | number }
+  'rules.shadow.denyApp': { rule: string | number; source: string | number }
+  'rules.shadow.someAsk': { rule: string | number; source: string | number }
+  'rules.shadow.someDeny': { rule: string | number; source: string | number }
+  'rules.shadow.unknown': { rule: string | number; source: string | number }
+  'rules.source.app': undefined
+  'rules.source.local': { file: string | number }
+  'rules.source.project': { file: string | number }
+  'rules.source.user': { file: string | number }
+  'rules.sources': undefined
+  'rules.state.handFormatted': undefined
+  'rules.state.missingApp': undefined
+  'rules.state.missingLocal': undefined
+  'rules.state.missingProject': undefined
+  'rules.state.missingUser': undefined
+  'rules.state.unreadable': { message: string | number }
   'search.keys': undefined
   'search.label': undefined
   'search.placeholder': undefined
@@ -363,6 +421,8 @@ export interface MessageParams {
   'setup.save': undefined
   'setup.saveFailed': { error: string | number }
   'setup.showAll': undefined
+  'setup.tab.rules': undefined
+  'setup.tab.settings': undefined
   'setup.title.all': undefined
   'setup.title.first': undefined
   'setup.windowTitle': undefined
