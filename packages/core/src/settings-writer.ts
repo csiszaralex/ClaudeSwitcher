@@ -3,6 +3,7 @@ import { constants } from 'node:fs'
 import { copyFile, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isRecord } from './guards.js'
+import { lineEndOf, settingsText } from './permission-lists.js'
 
 /**
  * The few file operations this module uses. Replaceable for tests: a busy file (EBUSY), a read of
@@ -27,6 +28,12 @@ export interface SettingsWriteOptions {
    * our own config file does not need one.
    */
   backup?: boolean
+  /**
+   * Write CRLF line ends when every line end of the file as read uses CRLF (`permission-lists.ts`
+   * `lineEndOf`), decided again on each read. Off by default: then the file is always written with
+   * LF. A new file gets LF either way.
+   */
+  keepLineEnds?: boolean
 }
 
 /** The backup sits beside the target file, with this suffix. */
@@ -80,7 +87,8 @@ export function isMissingPathError(error: unknown): boolean {
  * first write, so one change would be lost even if the file stayed intact.
  *
  * The map holds only as many entries as there are distinct files written through it (the user's
- * settings.json and the desktop app's config file), so it does not grow without bound.
+ * settings.json, the desktop app's config file, and the project settings files the rules view
+ * edits), so it grows by one entry per file, not per write.
  */
 const writeQueues = new Map<string, Promise<unknown>>()
 
@@ -242,7 +250,8 @@ async function writeTransformed(
   const fs = options.fs ?? nodeFs
   for (let attempt = 1; attempt <= CONFLICT_ATTEMPTS; attempt++) {
     const snapshot = await readSnapshot(fs, filePath)
-    const data = JSON.stringify(transform(snapshot.existing), null, 2) + '\n'
+    const lineEnd = options.keepLineEnds === true && snapshot.raw !== undefined ? lineEndOf(snapshot.raw) : 'lf'
+    const data = settingsText(transform(snapshot.existing), lineEnd)
     // Unchanged content is not written, so it needs no backup either.
     if (data === snapshot.raw) return
     if (snapshot.raw !== undefined && options.backup !== false) await ensureBackup(fs, filePath)

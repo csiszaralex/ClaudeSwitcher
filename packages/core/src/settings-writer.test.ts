@@ -372,6 +372,51 @@ describe('transformSettingsFile never loses the existing settings', () => {
     expect(writes).toBe(0)
     expect(await readdir(dir)).toEqual(['settings.json'])
   })
+
+  describe('keepLineEnds', () => {
+    const CRLF = '{\r\n  "a": 1\r\n}\r\n'
+
+    it('keeps CRLF when every line end of the file is CRLF', async () => {
+      const dir = await tempDir('cs-writer-')
+      const file = path.join(dir, 'settings.json')
+      await writeFile(file, CRLF)
+      await transformSettingsFile(file, (existing) => ({ ...existing, b: [2] }), { keepLineEnds: true, backup: false })
+      expect(await readFile(file, 'utf8')).toBe('{\r\n  "a": 1,\r\n  "b": [\r\n    2\r\n  ]\r\n}\r\n')
+    })
+
+    it('writes nothing when the CRLF file is unchanged', async () => {
+      const dir = await tempDir('cs-writer-')
+      const file = path.join(dir, 'settings.json')
+      await writeFile(file, CRLF)
+      let writes = 0
+      const fs = fsWith({
+        writeFile: (target, data, encoding) => {
+          writes += 1
+          return realFs.writeFile(target, data, encoding)
+        },
+      })
+      await transformSettingsFile(file, (existing) => existing, { fs, keepLineEnds: true })
+      expect(writes).toBe(0)
+      expect(await readdir(dir)).toEqual(['settings.json'])
+    })
+
+    it('writes LF for mixed line ends, for a new file, and without the option', async () => {
+      const dir = await tempDir('cs-writer-')
+      const mixed = path.join(dir, 'mixed.json')
+      await writeFile(mixed, '{\r\n  "a": 1\n}\r\n')
+      await transformSettingsFile(mixed, (existing) => ({ ...existing, b: 2 }), { keepLineEnds: true, backup: false })
+      expect(await readFile(mixed, 'utf8')).toBe('{\n  "a": 1,\n  "b": 2\n}\n')
+
+      const fresh = path.join(dir, 'fresh.json')
+      await transformSettingsFile(fresh, () => ({ a: 1 }), { keepLineEnds: true })
+      expect(await readFile(fresh, 'utf8')).toBe('{\n  "a": 1\n}\n')
+
+      const plain = path.join(dir, 'plain.json')
+      await writeFile(plain, CRLF)
+      await transformSettingsFile(plain, (existing) => ({ ...existing, b: 2 }), { backup: false })
+      expect(await readFile(plain, 'utf8')).toBe('{\n  "a": 1,\n  "b": 2\n}\n')
+    })
+  })
 })
 
 describe('writeFileAtomic', () => {
