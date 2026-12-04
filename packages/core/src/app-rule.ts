@@ -81,6 +81,16 @@ function parseMcpRule(rule: string): Parsed {
   return { ok: true, rule: { kind: 'mcp', name: rule } }
 }
 
+/** The shape of a command rule's content, or `undefined` when a `*` is anywhere but the one trailing wildcard. */
+function commandShape(content: string): CommandPattern | undefined {
+  let pattern: CommandPattern
+  if (content.endsWith(' *') || content.endsWith(':*')) pattern = { kind: 'word-prefix', prefix: content.slice(0, -2) }
+  else if (content.endsWith('*')) pattern = { kind: 'prefix', prefix: content.slice(0, -1) }
+  else pattern = { kind: 'exact', text: content }
+  const literal = pattern.kind === 'exact' ? pattern.text : pattern.prefix
+  return literal.includes('*') ? undefined : pattern
+}
+
 function commandPattern(content: string): CommandPattern | AppRuleProblem {
   if (WILDCARD_ONLY.test(content)) return 'wildcard-only'
   // The shell removes quotes before it runs a word, so a quote shifts what a literal prefix means:
@@ -88,12 +98,7 @@ function commandPattern(content: string): CommandPattern | AppRuleProblem {
   if (/['"]/.test(content)) return 'quote'
   // A program name starts with a letter or digit; `/*` or `.*` would match every absolute path or `./x` program.
   if (!/^[A-Za-z0-9]/.test(content)) return 'no-program'
-  let pattern: CommandPattern
-  if (content.endsWith(' *') || content.endsWith(':*')) pattern = { kind: 'word-prefix', prefix: content.slice(0, -2) }
-  else if (content.endsWith('*')) pattern = { kind: 'prefix', prefix: content.slice(0, -1) }
-  else pattern = { kind: 'exact', text: content }
-  const literal = pattern.kind === 'exact' ? pattern.text : pattern.prefix
-  return literal.includes('*') ? 'inner-wildcard' : pattern
+  return commandShape(content) ?? 'inner-wildcard'
 }
 
 function fetchRule(content: string): Parsed {
@@ -525,4 +530,170 @@ export function appRuleMatch(
   }
 
   return accepted.find(({ rule }) => rule.kind === 'mcp' && rule.name === toolName)?.text
+}
+
+/**
+ * Of the requests `inner` matches, how many `outer` matches: `all`, `some` (not all, not none), `none`,
+ * or `unknown` when the app cannot tell.
+ */
+export type RuleCoverage = 'all' | 'some' | 'unknown' | 'none'
+
+/** Any permission rule of a settings file, as `ruleCovers` reads it (not only what an app rule may be). */
+type AnyRule =
+  | { kind: 'mcp'; server: string; tool: string | undefined }
+  | { kind: 'mcp-parenthesised' }
+  | { kind: 'tool'; tool: string; content: string | undefined }
+
+/** `mcp__<server>`, `mcp__<server>__*` (`tool` undefined: the whole server) or `mcp__<server>__<tool>`. */
+function parseMcpAnyRule(rule: string): AnyRule | undefined {
+  // Claude Code skips an `mcp__` rule with parentheses when it loads the settings file (design §1.3): it matches nothing.
+  if (rule.includes('(')) return { kind: 'mcp-parenthesised' }
+  const rest = rule.slice(MCP_TOOL_PREFIX.length)
+  const split = rest.indexOf('__')
+  const server = split === -1 ? rest : rest.slice(0, split)
+  const tool = split === -1 ? undefined : rest.slice(split + 2)
+  if (!MCP_NAME_PART.test(server)) return undefined
+  if (tool === undefined || tool === '*') return { kind: 'mcp', server, tool: undefined }
+  return MCP_NAME_PART.test(tool) ? { kind: 'mcp', server, tool } : undefined
+}
+
+/** `Tool`, `Tool(*)` (both `content` undefined: every call of the tool) or `Tool(content)`; `undefined` when it is not one rule. */
+function parseAnyRule(rule: string): AnyRule | undefined {
+  if (/[\r\n]/.test(rule)) return undefined
+  if (rule.startsWith(MCP_TOOL_PREFIX)) return parseMcpAnyRule(rule)
+  const parsed = parseRules(rule)
+  const only = parsed.ok && parsed.rules.length === 1 ? parsed.rules[0] : undefined
+  if (only === undefined || formatRule(only) !== rule) return undefined
+  const { toolName, ruleContent } = only
+  return { kind: 'tool', tool: toolName, content: ruleContent === '*' ? undefined : ruleContent }
+}
+
+function mcpCoverage(outer: { server: string; tool: string | undefined }, inner: { server: string; tool: string | undefined }): RuleCoverage {
+  if (outer.server !== inner.server) return 'none'
+  if (outer.tool === undefined) return 'all'
+  if (inner.tool === undefined) return 'some'
+  return outer.tool === inner.tool ? 'all' : 'none'
+}
+
+/**
+ * A command rule's content for `ruleCovers`: `'any'` for the bare tool, `undefined` when it cannot be
+ * compared (`*`, `:` and blanks only, other than the bare form; a `*` that is not the trailing one).
+ * PowerShell content is lower-cased, since Claude Code matches PowerShell rules case-insensitively
+ * (design §1.3), unlike the app's own matcher (`callMatches`), which is case-sensitive on purpose.
+ */
+function coverageCommandShape(tool: string, content: string | undefined): CommandPattern | 'any' | undefined {
+  if (content === undefined) return 'any'
+  if (WILDCARD_ONLY.test(content)) return undefined
+  return commandShape(tool === POWERSHELL_TOOL ? content.toLowerCase() : content)
+}
+
+/** True when `text` is `prefix` or starts with `prefix` and a space (what `p *` matches). */
+function startsWord(text: string, prefix: string): boolean {
+  return text === prefix || text.startsWith(`${prefix} `)
+}
+
+/**
+ * Sets of calls: exact `{c}`; word-prefix `{p} + {p x}`; prefix `{p x}` (`x` any text, also empty). For an
+ * outer pattern against an inner one: the inner set lies inside the outer (`all`), they overlap
+ * (`some`), or are disjoint (`none`).
+ */
+function commandCoverage(outer: CommandPattern, inner: CommandPattern | 'any'): RuleCoverage {
+  if (inner === 'any') return 'some'
+  switch (outer.kind) {
+    case 'exact':
+      if (inner.kind === 'exact') return inner.text === outer.text ? 'all' : 'none'
+      if (inner.kind === 'word-prefix') return startsWord(outer.text, inner.prefix) ? 'some' : 'none'
+      return outer.text.startsWith(inner.prefix) ? 'some' : 'none'
+    case 'word-prefix':
+      if (inner.kind === 'exact') return startsWord(inner.text, outer.prefix) ? 'all' : 'none'
+      if (inner.kind === 'word-prefix') {
+        if (startsWord(inner.prefix, outer.prefix)) return 'all'
+        return outer.prefix.startsWith(`${inner.prefix} `) ? 'some' : 'none'
+      }
+      if (inner.prefix.startsWith(`${outer.prefix} `)) return 'all'
+      return outer.prefix.startsWith(inner.prefix) ? 'some' : 'none'
+    case 'prefix':
+      if (inner.kind === 'exact') return inner.text.startsWith(outer.prefix) ? 'all' : 'none'
+      if (inner.prefix.startsWith(outer.prefix)) return 'all'
+      if (inner.kind === 'word-prefix') return outer.prefix.startsWith(`${inner.prefix} `) ? 'some' : 'none'
+      return outer.prefix.startsWith(inner.prefix) ? 'some' : 'none'
+  }
+}
+
+/** A WebFetch rule's content: `any` (the bare tool or `domain:*`), `*.host` or one host (lower-cased); `undefined` for any other form. */
+type FetchShape = { kind: 'any' } | { kind: 'subdomains'; host: string } | { kind: 'host'; host: string }
+
+function coverageFetchShape(content: string | undefined): FetchShape | undefined {
+  if (content === undefined) return { kind: 'any' }
+  const DOMAIN = 'domain:'
+  if (!content.startsWith(DOMAIN)) return undefined
+  const host = content.slice(DOMAIN.length).toLowerCase()
+  if (host === '*') return { kind: 'any' }
+  const subdomains = host.startsWith('*.')
+  const base = subdomains ? host.slice(2) : host
+  if (base === '' || base.includes('*')) return undefined
+  return { kind: subdomains ? 'subdomains' : 'host', host: base }
+}
+
+/** True when `host` is `base` or a subdomain of it. */
+function underHost(host: string, base: string): boolean {
+  return host === base || host.endsWith(`.${base}`)
+}
+
+function fetchCoverage(outer: FetchShape, inner: FetchShape): RuleCoverage {
+  if (outer.kind === 'any') return 'all'
+  if (inner.kind === 'any') return 'some'
+  if (outer.kind === 'subdomains') {
+    // `*.h` matches `h`'s subdomains at any depth, not `h` itself.
+    if (inner.kind === 'host') return inner.host.endsWith(`.${outer.host}`) ? 'all' : 'none'
+    if (underHost(inner.host, outer.host)) return 'all'
+    return outer.host.endsWith(`.${inner.host}`) ? 'some' : 'none'
+  }
+  if (inner.kind === 'host') return inner.host === outer.host ? 'all' : 'none'
+  return outer.host.endsWith(`.${inner.host}`) ? 'some' : 'none'
+}
+
+/**
+ * Whether the permission rule `outer` matches all, some or none of the requests the rule `inner`
+ * matches, as Claude Code reads rules (design §1.3, §2.2 "Rule against rule"). Both are any rule text
+ * of a settings file, not only what an app rule may be; `unknown` when either is not one rule in
+ * `formatRule` form, or when the app cannot compare them.
+ *
+ * - Different tools: `none`. The bare tool and `Tool(*)` as `outer` cover every `inner` of that tool;
+ *   as `inner` they are matched by a narrower `outer` in part (`some`).
+ * - Bash and PowerShell: literal prefix comparison as `appRuleMatch` does (exact, `p *` = `p:*`, `p*`).
+ *   A `*` that is not the trailing one, or content of only `*`, `:` and blanks besides `*`, gives
+ *   `unknown`. PowerShell contents are compared case-insensitively, because Claude Code matches
+ *   PowerShell rules that way; the app's own matcher stays case-sensitive. No alias canonicalisation
+ *   and no wrapper stripping.
+ * - MCP: `mcp__s` and `mcp__s__*` cover the whole server `s`; `mcp__s__t` one tool. A rule with
+ *   parentheses is skipped by Claude Code: `none` on either side.
+ * - WebFetch: `domain:*` (or the bare tool) covers every rule; `domain:*.h` the subdomains of `h` and
+ *   rules inside them, not `h` itself; hosts compared case-insensitively. Content without the
+ *   `domain:` form gives `unknown`.
+ * - Any other tool (Read, Edit…): `all` for identical text, else `unknown`; path globs are not compared.
+ */
+export function ruleCovers(outer: string, inner: string): RuleCoverage {
+  const first = parseAnyRule(outer)
+  const second = parseAnyRule(inner)
+  if (first === undefined || second === undefined) return 'unknown'
+  if (first.kind === 'mcp-parenthesised' || second.kind === 'mcp-parenthesised') return 'none'
+  if (first.kind === 'mcp' || second.kind === 'mcp') {
+    return first.kind === 'mcp' && second.kind === 'mcp' ? mcpCoverage(first, second) : 'none'
+  }
+  if (first.tool !== second.tool) return 'none'
+  if (first.content === undefined) return 'all'
+  const { tool } = first
+  if (tool === BASH_TOOL || tool === POWERSHELL_TOOL) {
+    const shapeOuter = coverageCommandShape(tool, first.content)
+    const shapeInner = coverageCommandShape(tool, second.content)
+    if (shapeOuter === undefined || shapeOuter === 'any' || shapeInner === undefined) return 'unknown'
+    return commandCoverage(shapeOuter, shapeInner)
+  }
+  if (tool === WEB_FETCH_TOOL) {
+    const shapeOuter = coverageFetchShape(first.content)
+    const shapeInner = coverageFetchShape(second.content)
+    return shapeOuter === undefined || shapeInner === undefined ? 'unknown' : fetchCoverage(shapeOuter, shapeInner)
+  }
+  return first.content === second.content ? 'all' : 'unknown'
 }
