@@ -62,8 +62,17 @@ type AppRule =
 
 type Parsed = { ok: true; rule: AppRule } | { ok: false; problem: AppRuleProblem }
 
-/** Only asterisks, colons and whitespace: matches every call of the tool (as desktop `rule-editor.ts` `broadRules` warns). */
+/** Only asterisks, colons and whitespace: matches every call of the tool. */
 const WILDCARD_ONLY = /^[\s*:]*$/
+
+/**
+ * True for rule content of only `*`, `:` and whitespace (`*`, `:*`, ` * `), which matches every call
+ * of its tool: refused as an app rule (`wildcard-only`), and the desktop rule editor's warning
+ * (`rule-editor.ts` `broadRules`) for any rule.
+ */
+export function isWildcardOnly(content: string): boolean {
+  return WILDCARD_ONLY.test(content)
+}
 
 /** The characters of an MCP server or tool name, as the rule syntax (`rule-text.ts`) allows them in a tool name. */
 const MCP_NAME_PART = /^[A-Za-z0-9_-]+$/

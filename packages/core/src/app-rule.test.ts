@@ -4,6 +4,7 @@ import {
   appRuleMatch,
   appRuleProblem,
   insideProject,
+  isWildcardOnly,
   needsConfirmation,
   projectFolder,
   projectKey,
@@ -105,6 +106,19 @@ describe('needsConfirmation', () => {
     ['mcp__ide__getDiagnostics', false],
   ])('%j: %s', (rule, expected) => {
     expect(needsConfirmation(rule)).toBe(expected)
+  })
+})
+
+describe('isWildcardOnly', () => {
+  it.each([
+    ['*', true],
+    [':*', true],
+    [' * ', true],
+    ['::', true],
+    ['git *', false],
+    ['*x', false],
+  ])('%j: %s', (content, expected) => {
+    expect(isWildcardOnly(content)).toBe(expected)
   })
 })
 
