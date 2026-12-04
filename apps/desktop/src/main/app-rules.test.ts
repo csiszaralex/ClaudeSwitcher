@@ -90,6 +90,7 @@ describe('createAppRules: load', () => {
   it('reads a missing file as no rules and does not create it', async () => {
     const t = await setup()
     expect(t.store.list()).toEqual([])
+    expect(t.store.readable()).toBe(true)
     expect(t.files.size).toBe(0)
     expect(t.lines).toEqual([])
   })
@@ -104,6 +105,7 @@ describe('createAppRules: load', () => {
     const broken = '{ "version": 1, "projects": [ '
     const t = await setup(broken)
     expect(t.store.list()).toEqual([])
+    expect(t.store.readable()).toBe(false)
     expect(t.lines.some((line) => line.includes('does not parse'))).toBe(true)
     expect(await t.store.add('P:\\proj\\alpha', [RULE])).toEqual({ ok: false, code: 'file-unreadable' })
     expect(await t.store.remove('P:\\proj\\alpha', RULE)).toEqual({ ok: false, code: 'file-unreadable' })
@@ -123,6 +125,7 @@ describe('createAppRules: load', () => {
     const future = JSON.stringify({ version: 2, projects: [] })
     const t = await setup(future)
     expect(t.store.list()).toEqual([])
+    expect(t.store.readable()).toBe(false)
     expect(await t.store.add('P:\\proj\\alpha', [RULE])).toEqual({ ok: false, code: 'file-unreadable' })
     expect(t.file()).toBe(future)
   })
@@ -131,9 +134,24 @@ describe('createAppRules: load', () => {
     const content = fileOf([{ folder: 'P:\\proj\\alpha', rules: [RULE, 'Bash(*)'] }])
     const t = await setup(content)
     expect(t.store.list()).toEqual([{ folder: 'P:\\proj\\alpha', rules: [RULE] }])
+    expect(t.store.readable()).toBe(true)
     expect(await t.store.add('P:\\proj\\alpha', [PUSH])).toEqual({ ok: false, code: 'file-unreadable' })
     expect(t.file()).toBe(content)
     expect(t.fs.writes).toBe(0)
+  })
+})
+
+describe('createAppRules: readable', () => {
+  it('follows the last read: broken by hand, then fixed', async () => {
+    const good = fileOf([{ folder: 'P:\\proj\\alpha', rules: [RULE] }])
+    const t = await setup(good)
+    expect(t.store.readable()).toBe(true)
+    t.store.watch()
+    await settle()
+    await t.touched('{ broken')
+    expect(t.store.readable()).toBe(false)
+    await t.touched(good)
+    expect(t.store.readable()).toBe(true)
   })
 })
 

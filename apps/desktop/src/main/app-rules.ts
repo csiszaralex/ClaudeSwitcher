@@ -136,6 +136,13 @@ export interface AppRules {
   /** Every project and its rules, a copy. */
   list(): AppRuleProject[]
   /**
+   * False after the last read (`load`, or the watch) found the file but could not read or parse
+   * it, or it was not a version 1 object with a `projects` list: then `list` is empty, no app rule
+   * applies, and every change refuses with `file-unreadable`. True otherwise, a missing file
+   * included (a file holding an item the reader drops reads as true; its changes still refuse).
+   */
+  readable(): boolean
+  /**
    * Adds `rules` to the project of `folder` (by `projectKey`), creating its entry (with `folder` in
    * its display form, `projectFolder`) when missing. A rule already present is skipped; any rule
    * `appRuleProblem` refuses refuses the whole call, so nothing is written.
@@ -327,6 +334,7 @@ export function createAppRules(options: AppRulesOptions): AppRules {
       stopWatch = undefined
     },
     list: () => copy(projects),
+    readable: () => !unreadable,
     add(folder, rules) {
       const target = folderOf(folder)
       if (target === undefined) return Promise.resolve({ ok: false, code: 'folder-invalid' })

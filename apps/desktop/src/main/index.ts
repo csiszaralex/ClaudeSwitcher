@@ -13,6 +13,7 @@ import {
 } from '@claudeswitcher/core'
 import {
   app,
+  BrowserWindow,
   dialog,
   globalShortcut,
   ipcMain,
@@ -72,9 +73,10 @@ import { createNotifier } from './notifier.js'
 import { createOverlayController } from './overlay-window.js'
 import { PERF_LOG_INTERVAL_MS, createPerfCounters } from './perf-log.js'
 import { createQuitSequence } from './quit-sequence.js'
+import { createRulesService } from './rules-service.js'
 import { SEEN_JUMP_HOLD_MS, SEEN_POLL_MS, createSeenWatch, showsSessionTab, watchesSeen } from './seen-elsewhere.js'
 import { createSettingsService } from './settings-service.js'
-import { parseSaveRequest, saveSetup, setupState, type SaveResult } from './setup-ipc.js'
+import { parseSaveRequest, registerRulesIpc, saveSetup, setupState, type SaveResult } from './setup-ipc.js'
 import { createSetupWindowController } from './setup-window.js'
 import { createStateRelay, type StateSource } from './state-relay.js'
 import {
@@ -1117,6 +1119,26 @@ async function startApp(): Promise<void> {
     else hotkeyController.endCapture()
     return hotkeyController.capturing()
   })
+  // The rules tab (`rules-service.ts`): the project files of a folder main knows (a listed
+  // session's registry `cwd` from the daemon's mirror, an app rule's project, or a folder this
+  // dialog returned), the user file, and the app rules. Only permission lists reach the page.
+  const rules = createRulesService({
+    claudeDir: resolveClaudeDir(),
+    sessionFolders: () => running.state().sessions.map((session) => session.cwd),
+    appRules,
+    chooseFolder: async () => {
+      // The setup window that asked is normally the focused one, and the dialog is then modal to it.
+      const parent = BrowserWindow.getFocusedWindow()
+      const options: Electron.OpenDialogOptions = { properties: ['openDirectory'] }
+      const result = parent === null ? await dialog.showOpenDialog(options) : await dialog.showOpenDialog(parent, options)
+      return result.canceled ? undefined : result.filePaths[0]
+    },
+    openPath: (file) => shell.openPath(file),
+    log: (line) => {
+      console.log(line)
+    },
+  })
+  registerRulesIpc(handleFrom, SETUP_PAGE, rules)
 
   // The window opens by itself only while a setting is unconfirmed; the integration never opens it.
   const startup = settings.snapshot()

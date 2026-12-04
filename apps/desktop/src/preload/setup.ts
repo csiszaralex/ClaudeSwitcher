@@ -4,8 +4,9 @@ import type { SetupApi } from './setup-api.js'
 
 /**
  * The setup window's preload. The request channels (`SETUP_CHANNELS`) belong to the main process's
- * `handleFrom` calls in `index.ts`, `changed` and `captured` to its `webContents.send`. It exposes
- * nothing else: no daemon channel, so the setup page never sees the token.
+ * `handleFrom` calls in `index.ts` (the rules tab's in `setup-ipc.ts` `registerRulesIpc`), `changed`
+ * and `captured` to its `webContents.send`. It exposes nothing else: no daemon channel, so the setup
+ * page never sees the token, and the rules channels answer only permission lists, never a file's text.
  */
 const api: SetupApi = {
   load: () => ipcRenderer.invoke(SETUP_CHANNELS.load),
@@ -34,6 +35,11 @@ const api: SetupApi = {
     }
   },
   openLanguagesFolder: () => ipcRenderer.invoke(SETUP_CHANNELS.openLanguages),
+  rulesFolders: () => ipcRenderer.invoke(SETUP_CHANNELS.rulesFolders),
+  pickRulesFolder: () => ipcRenderer.invoke(SETUP_CHANNELS.rulesPickFolder),
+  loadRules: (folder) => ipcRenderer.invoke(SETUP_CHANNELS.rulesLoad, folder),
+  editRule: (folder, edit) => ipcRenderer.invoke(SETUP_CHANNELS.rulesEdit, folder, edit),
+  openRulesFile: (request) => ipcRenderer.invoke(SETUP_CHANNELS.rulesOpenFile, request),
   onChanged: (callback) => {
     const listener = (): void => {
       callback()

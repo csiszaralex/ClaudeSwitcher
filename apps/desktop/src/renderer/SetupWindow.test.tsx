@@ -37,6 +37,11 @@ async function renderSetup(state: SetupState): Promise<void> {
     language: vi.fn(() => Promise.resolve(undefined)),
     onLanguageChanged: unsubscribe,
     openLanguagesFolder: vi.fn(() => Promise.resolve('')),
+    rulesFolders: vi.fn(() => Promise.resolve([])),
+    pickRulesFolder: vi.fn(() => Promise.resolve({ ok: false, code: 'cancelled' })),
+    loadRules: vi.fn(() => Promise.resolve({ ok: false, code: 'folder-refused' })),
+    editRule: vi.fn(() => Promise.resolve({ ok: false, code: 'folder-refused' })),
+    openRulesFile: vi.fn(() => Promise.resolve({ ok: false, code: 'folder-refused' })),
   }
   onTestFinished(cleanup)
   render(<SetupWindow api={api} />)
