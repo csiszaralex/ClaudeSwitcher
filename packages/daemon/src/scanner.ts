@@ -20,9 +20,11 @@ import {
   readActivityFromLines,
   resolveLiveSessions,
   sessionsDir,
+  subagentFinished,
   subagentIdFromFile,
   subagentMetaFile,
   subagentsDirOf,
+  subagentTurnOpen,
   tailLines,
 } from '@claudeswitcher/core'
 import { type TranscriptReader, uncachedTranscripts } from './transcript-cache.js'
@@ -120,27 +122,44 @@ function reportOnce(filePath: string, what: string, error: unknown): void {
   console.error(`[scan] ${what} failed for ${filePath}`, error)
 }
 
-async function readSubagentMeta(metaPath: string): Promise<SubagentMeta> {
+/**
+ * The subagent's meta and its last write (ms; `undefined` when it cannot be read), which tells a
+ * resumed subagent apart from a finished one (core `subagentFinished`).
+ */
+async function readSubagentMeta(metaPath: string): Promise<{ meta: SubagentMeta; metaMtimeMs: number | undefined }> {
   let raw: string
   try {
     raw = await readFile(metaPath, 'utf8')
   } catch (error) {
     // A missing meta file: no label, but the subagent may still run; the stale window bounds it.
     if (!isMissingPathError(error)) reportOnce(metaPath, 'subagent meta read', error)
-    return { finished: false }
+    return { meta: { finished: false }, metaMtimeMs: undefined }
   }
+  // Stat after the read, never before: a meta rewritten in between then has a write time at least as
+  // new as the content read, so a just-finished subagent is never mistaken for a resumed one.
+  const metaMtimeMs = await mtimeOf(metaPath)
   try {
-    return parseSubagentMeta(JSON.parse(raw))
+    return { meta: parseSubagentMeta(JSON.parse(raw)), metaMtimeMs }
   } catch (error) {
     reportOnce(metaPath, 'subagent meta parse', error)
-    return { finished: false }
+    return { meta: { finished: false }, metaMtimeMs }
   }
+}
+
+/**
+ * An active subagent as the scan reads it: what the UI gets (`SubagentView`), and whether its turn
+ * is open (core `subagentTurnOpen`), which only the daemon reads: `session-store.ts` counts the
+ * session working by it (core `subagentWorking`: the status in `views`, the ✓ in `applySnapshot`)
+ * and leaves it out of the view.
+ */
+export interface SubagentReading extends SubagentView {
+  turnOpen?: boolean | undefined
 }
 
 /**
  * The session's active subagents, the most recently written first. Cost per poll: one readdir, one
  * stat for every `agent-*.jsonl` (needed to pick the most recent ones), at most
- * `SUBAGENT_META_LIMIT` meta reads within the stale window, and the transcript tail only for the
+ * `SUBAGENT_META_LIMIT` meta reads and stats within the stale window, and the transcript tail only for the
  * `SUBAGENT_SCAN_LIMIT` most recent UNFINISHED subagents. Never throws: a faulty file takes only its
  * own subagent with it.
  *
@@ -153,7 +172,7 @@ async function readSubagents(
   transcript: string,
   now: number,
   heldAgents: ReadonlySet<string>,
-): Promise<SubagentView[]> {
+): Promise<SubagentReading[]> {
   const dir = subagentsDirOf(transcript)
   let names: string[]
   try {
@@ -187,10 +206,11 @@ async function readSubagents(
   const withMeta = await Promise.all(
     [...recent, ...held].map(async (candidate) => ({
       ...candidate,
-      meta: await readSubagentMeta(path.join(dir, subagentMetaFile(candidate.agentId))),
+      ...(await readSubagentMeta(path.join(dir, subagentMetaFile(candidate.agentId)))),
     })),
   )
-  const unfinished = withMeta.filter(({ meta }) => !meta.finished)
+  // A meta that says finished but is older than the transcript belongs to a resumed subagent.
+  const unfinished = withMeta.filter(({ meta, metaMtimeMs, mtimeMs }) => !subagentFinished(meta, metaMtimeMs, mtimeMs))
   const limited = unfinished.filter(({ agentId }) => !heldAgents.has(agentId)).slice(0, SUBAGENT_SCAN_LIMIT)
   // A subagent with a pending decision stays even beyond the limit; the order is most recently written first.
   const active = unfinished
@@ -198,14 +218,16 @@ async function readSubagents(
     .sort((a, b) => b.mtimeMs - a.mtimeMs)
 
   return Promise.all(
-    active.map(async ({ agentId, mtimeMs, file, meta }): Promise<SubagentView> => {
-      const activity = readActivityFromLines(await tailLines(file, SUBAGENT_TAIL_BYTES))
+    active.map(async ({ agentId, mtimeMs, file, meta }): Promise<SubagentReading> => {
+      const lines = await tailLines(file, SUBAGENT_TAIL_BYTES)
+      const activity = readActivityFromLines(lines)
       return {
         agentId,
         agentType: meta.agentType,
         description: meta.description,
         runningTool: activity.runningTool,
         toolDetail: activity.toolDetail,
+        turnOpen: subagentTurnOpen(lines),
         updatedAt: mtimeMs,
       }
     }),
@@ -215,7 +237,7 @@ async function readSubagents(
 /** The state read for one session: the main transcript's activity and its active subagents. */
 interface SessionReading {
   activity: SessionActivity
-  subagents: SubagentView[]
+  subagents: SubagentReading[]
 }
 
 /**
@@ -240,7 +262,7 @@ export async function scanSessions(
   droppedRecords: string[]
   activities: Map<string, SessionActivity>
   /** Holds only the sessions with at least one active subagent. */
-  subagents: Map<string, SubagentView[]>
+  subagents: Map<string, SubagentReading[]>
 }> {
   // The probe's synchronous answers come from its latest snapshot, so it is refreshed first, in
   // parallel with the file reads. The refresh does not block and never rejects.

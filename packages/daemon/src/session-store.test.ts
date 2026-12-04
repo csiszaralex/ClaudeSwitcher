@@ -1,4 +1,5 @@
 import { POLL_INTERVAL_MS, type LiveSession, type SessionActivity, type SubagentView } from '@claudeswitcher/core'
+import type { SubagentReading } from './scanner.js'
 import { describe, expect, it, vi } from 'vitest'
 import { SessionStore } from './session-store.js'
 
@@ -549,13 +550,19 @@ describe('SessionStore: subagents', () => {
     agentId: 'a1', agentType: 'general-purpose', description: 'Teszt hullám',
     runningTool: 'Grep', toolDetail: 'createPanel', updatedAt: 4_000,
   }
-  const thinking: SubagentView = { agentId: 'a2', description: 'Gondolkodó', updatedAt: 3_000 }
+  // Its last record ended the turn, but its meta does not say finished yet (or never will: an older
+  // version, a crash); the stale window ends it.
+  const closed: SubagentReading = { agentId: 'a2', description: 'Gondolkodó', turnOpen: false, updatedAt: 3_000 }
+  // Between two tools: its last record is a tool_result (or the main agent's message), the model answers next.
+  const thinking: SubagentReading = { agentId: 'a3', description: 'Tűnődő', turnOpen: true, updatedAt: 3_500 }
 
   it('carries the active subagents into the view, and nothing when there are none', () => {
     const store = new SessionStore()
-    store.applySnapshot([live('s1'), live('s2', { name: 'bravo' })], noActivity, 5_000, new Map([['s1', [searching, thinking]]]))
+    store.applySnapshot([live('s1'), live('s2', { name: 'bravo' })], noActivity, 5_000, new Map([['s1', [searching, closed]]]))
     const byId = new Map(store.views().map((v) => [v.sessionId, v]))
-    expect(byId.get('s1')?.subagents).toEqual([searching, thinking])
+    // `turnOpen` is the daemon's own: the view leaves it out.
+    expect(byId.get('s1')?.subagents).toEqual([searching, { agentId: 'a2', description: 'Gondolkodó', updatedAt: 3_000 }])
+    expect(byId.get('s1')?.subagents?.some((subagent) => 'turnOpen' in subagent)).toBe(false)
     expect(byId.get('s2')?.subagents).toBeUndefined()
     expect('subagents' in (byId.get('s2') ?? {})).toBe(false)
   })
@@ -571,15 +578,28 @@ describe('SessionStore: subagents', () => {
     expect(store.views()[0]?.stoppedAt).toBeUndefined()
   })
 
-  it('does not show "just finished" while a background subagent is active, even between its tools', () => {
+  it('reports working while a subagent waits on the model between its tools, even after the main Stop', () => {
     const store = new SessionStore()
     store.applySnapshot([live('s1')], noActivity, 1_000)
     store.applyLifecycle({ sessionId: 's1', cwd: 'c', kind: 'stop' }, 2_000)
     store.applySnapshot([live('s1')], noActivity, 3_000, new Map([['s1', [thinking]]]))
+    expect(store.views()[0]?.status).toBe('working')
+    expect(store.views()[0]?.stoppedAt).toBeUndefined()
+
+    // Fresh activity after the Stop: when the subagent disappears, the old Stop does not come back.
+    store.applySnapshot([live('s1')], noActivity, 4_000)
+    expect(store.views()[0]?.stoppedAt).toBeUndefined()
+  })
+
+  it('does not show "just finished" beside a subagent whose turn ended, nor count it working', () => {
+    const store = new SessionStore()
+    store.applySnapshot([live('s1')], noActivity, 1_000)
+    store.applyLifecycle({ sessionId: 's1', cwd: 'c', kind: 'stop' }, 2_000)
+    store.applySnapshot([live('s1')], noActivity, 3_000, new Map([['s1', [closed]]]))
     expect(store.views()[0]?.status).toBe('idle')
     expect(store.views()[0]?.stoppedAt).toBeUndefined()
 
-    // A subagent without a tool is no fresh activity: when it disappears, the old Stop shows again.
+    // A subagent whose turn ended is no fresh activity: when it disappears, the old Stop shows again.
     store.applySnapshot([live('s1')], noActivity, 4_000)
     expect(store.views()[0]?.stoppedAt).toBe(2_000)
   })
