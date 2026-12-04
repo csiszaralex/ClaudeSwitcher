@@ -7,7 +7,7 @@
  */
 
 import { flatText, isRecord, nonEmptyString } from './guards.js'
-import { isCommandTool, isEditTool } from './tool-names.js'
+import { isCommandTool, isEditTool, WEB_FETCH_TOOL } from './tool-names.js'
 
 /** A permission rule as Claude Code gives it in `permission_suggestions`. */
 export interface PermissionRule {
@@ -112,7 +112,7 @@ function requiredField(toolName: string): string | undefined {
   if (isCommandTool(toolName)) return 'command'
   if (toolName === 'NotebookEdit') return 'notebook_path'
   if (isEditTool(toolName)) return 'file_path'
-  if (toolName === 'WebFetch') return 'url'
+  if (toolName === WEB_FETCH_TOOL) return 'url'
   return undefined
 }
 
