@@ -1,10 +1,10 @@
 import type { SessionActivity } from '@claudeswitcher/core'
-import type { PendingDecisionView } from '@claudeswitcher/daemon'
+import type { PendingDecisionView, SessionFacts } from '@claudeswitcher/daemon'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { agentLabel } from './agent-label.js'
-import { ACTION_BUTTONS, DENY_BUTTON, SUBMIT_CHORD_LABEL, shortcutFor } from './decision-actions.js'
+import { ACTION_BUTTONS, DENY_BUTTON, offersAppRule, SUBMIT_CHORD_LABEL, shortcutFor } from './decision-actions.js'
 import { DecisionPanel } from './DecisionPanel.js'
 import { requestSource, sessionHost } from '../shared/request-source.js'
 import { RuleEditor } from './RuleEditor.js'
@@ -13,6 +13,9 @@ import { RuleEditor } from './RuleEditor.js'
 const SESSION_SCOPE = 'Sessionszabály: csak ebben a sessionben érvényes, amíg az véget nem ér, és nem kerül fájlba.'
 const PROJECT_SCOPE = 'Projektszabály: csak ebben a projektben (.claude/settings.local.json).'
 const MACHINE_SCOPE = 'Gépszintű szabály: minden projektre és sessionre érvényes (~/.claude/settings.json).'
+
+/** An invented VS Code session in an invented project, as the registry lists it. */
+const ALPHA_SESSION: SessionFacts = { cwd: 'p:\\proj\\alpha', entrypoint: 'claude-vscode' }
 
 function bashDecision(overrides: Partial<PendingDecisionView> = {}): PendingDecisionView {
   return {
@@ -33,12 +36,22 @@ function bashDecision(overrides: Partial<PendingDecisionView> = {}): PendingDeci
   }
 }
 
-/** The panel's first render, without effects: what the user sees at the moment it appears. */
-function render(decision: PendingDecisionView, shownArmedAt = 0, entrypoint?: string, activity?: SessionActivity): string {
+/**
+ * The panel's first render, without effects: what the user sees at the moment it appears. Without
+ * `session` the row has no session, as for a request the registry does not list.
+ */
+function render(
+  decision: PendingDecisionView,
+  shownArmedAt = 0,
+  entrypoint?: string,
+  activity?: SessionActivity,
+  session?: SessionFacts,
+): string {
   return renderToStaticMarkup(
     createElement(DecisionPanel, {
       decision,
       source: requestSource(entrypoint),
+      session,
       sourceAgent: agentLabel(activity),
       agentLabel: undefined,
       remoteControl: false,
@@ -228,7 +241,7 @@ describe('Ctrl+Enter label', () => {
       createElement(RuleEditor, {
         initial: 'Bash(node -e *)',
         multilineSuggestions: 0,
-        action: 'rule-project',
+        scope: { kind: 'claude', action: 'rule-project' },
         busy: false,
         host: sessionHost(undefined),
         onSubmit: () => undefined,
@@ -302,7 +315,7 @@ describe("the session's host in the texts", () => {
       createElement(RuleEditor, {
         initial: '',
         multilineSuggestions: 1,
-        action: 'rule-project',
+        scope: { kind: 'claude', action: 'rule-project' },
         busy: false,
         host: sessionHost('cli'),
         onSubmit: () => undefined,
@@ -387,7 +400,7 @@ describe('the session rule button', () => {
       createElement(RuleEditor, {
         initial: 'Bash(node -e *)',
         multilineSuggestions: 0,
-        action: 'rule-session',
+        scope: { kind: 'claude', action: 'rule-session' },
         busy: false,
         host: sessionHost(undefined),
         onSubmit: () => undefined,
@@ -450,14 +463,95 @@ describe('decision buttons', () => {
   it('every shortcut has a button with that key', () => {
     for (const decision of decisions) {
       for (const readable of [true, false]) {
-        const shortcuts = letters.filter((letter) => shortcutFor(decision.kind, letter, readable) !== undefined)
-        expect(buttonKeys(render({ ...decision, readable })), `${decision.kind}, readable: ${String(readable)}`).toEqual(
-          shortcuts,
-        )
+        // Without a session no "Itt mindig"; with an interactive one in a project, wherever `offersAppRule` holds.
+        for (const session of [undefined, ALPHA_SESSION]) {
+          const appRule = offersAppRule({ ...decision, readable }, requestSource(session?.entrypoint), session?.cwd)
+          const shortcuts = letters.filter((letter) => shortcutFor(decision.kind, letter, readable, appRule) !== undefined)
+          const html = render({ ...decision, readable }, 0, session?.entrypoint, undefined, session)
+          expect(buttonKeys(html), `${decision.kind}, readable: ${String(readable)}, app rule: ${String(appRule)}`).toEqual(shortcuts)
+        }
       }
       for (const button of ACTION_BUTTONS[decision.kind]) {
-        expect(shortcutFor(decision.kind, button.key, true)).toBe(button.action)
+        expect(shortcutFor(decision.kind, button.key, true, true)).toBe(button.action)
       }
     }
+  })
+})
+
+describe('the "Itt mindig" button', () => {
+  const scopeText = 'Itt mindig (app): ebben a projektben (P:\\proj\\alpha) az app engedélyezi, Claude Code szabályfájlja nem változik.'
+
+  it('comes last in the rule box with the letter I and its scope, the folder in its tooltip', () => {
+    const html = render(bashDecision(), 0, ALPHA_SESSION.entrypoint, undefined, ALPHA_SESSION)
+    const box = /<div class="rule-group-buttons">(.*?)<\/div>/.exec(html)?.[1] ?? ''
+    const labels = [...box.matchAll(/<kbd[^>]*>([A-Z])<\/kbd> ([^<]*)<\/button>/g)].map((match) => `${match[1]} ${match[2]}`)
+    expect(labels).toEqual(['S Session', 'P Projekt', 'G Gép', 'I Itt mindig'])
+    expect(/<button[^>]*><kbd[^>]*>I<\/kbd>[^<]*<\/button>/.exec(html)?.[0]).toContain(`title="${scopeText}"`)
+  })
+
+  it('is disabled on a freshly mounted panel, like every allowing button', () => {
+    const html = render(bashDecision(), Date.now() - 60_000, ALPHA_SESSION.entrypoint, undefined, ALPHA_SESSION)
+    expect(/<button[^>]*><kbd[^>]*>I<\/kbd>[^<]*<\/button>/.exec(html)?.[0]).toContain('disabled=""')
+  })
+
+  it('is not offered for a session that stands out, one without a session, or one whose folder names no project', () => {
+    const noI = (html: string): void => {
+      expect(html).not.toMatch(/<kbd[^>]*>I<\/kbd>/)
+    }
+    noI(render(bashDecision(), 0, 'sdk-cli', undefined, { cwd: ALPHA_SESSION.cwd, entrypoint: 'sdk-cli' }))
+    noI(render(bashDecision(), 0, 'claude-vscode'))
+    noI(render(bashDecision(), 0, 'claude-vscode', undefined, { cwd: 'proj\\alpha', entrypoint: 'claude-vscode' }))
+  })
+})
+
+describe('the "Itt mindig" editor', () => {
+  const request = bashDecision({ toolInput: { command: 'git commit -m x' }, summary: 'git commit -m x', description: undefined })
+
+  /** The editor's first render for `initial`, in the session `session`. */
+  function editor(initial: string, session: SessionFacts = ALPHA_SESSION): string {
+    return renderToStaticMarkup(
+      createElement(RuleEditor, {
+        initial,
+        multilineSuggestions: 0,
+        scope: { kind: 'app', request, session },
+        busy: false,
+        host: sessionHost(session.entrypoint),
+        onSubmit: () => undefined,
+        onCancel: () => undefined,
+      }),
+    )
+  }
+  const submit = (html: string): string | undefined => /<button type="submit"[^>]*>/.exec(html)?.[0]
+
+  it('names the scope with the folder and submits a rule that covers the request at once', () => {
+    const html = editor('Bash(git commit *)')
+    expect(html).toContain('Itt mindig (app): ebben a projektben (P:\\proj\\alpha) az app engedélyezi')
+    expect(submit(html)).not.toContain('disabled')
+    expect(html).not.toContain('Ez a szabály erre a kérésre nem illik')
+    expect(html).not.toContain('type="checkbox"')
+  })
+
+  it('shows the problem of a refused rule and cannot submit', () => {
+    const html = editor('Bash(git commit *)\nBash(git * main)')
+    expect(html).toContain('„Bash(git * main)”: csillag csak a végén lehet.')
+    expect(submit(html)).toContain('disabled=""')
+  })
+
+  it('asks a confirmation for a single-word prefix and cannot submit before it', () => {
+    const html = editor('Bash(git *)')
+    expect(html).toContain('Értem, hogy ez a szabály egy program minden hívását vagy egy domain minden aldomainjét engedi: Bash(git *)')
+    expect(submit(html)).toContain('disabled=""')
+  })
+
+  it('asks a confirmation for a project that is a whole drive', () => {
+    const html = editor('Bash(git commit *)', { cwd: 'p:\\', entrypoint: 'claude-vscode' })
+    expect(html).toContain('Értem, hogy a projekt mappája egy meghajtó vagy megosztás gyökere (P:\\)')
+    expect(submit(html)).toContain('disabled=""')
+  })
+
+  it('warns, but still lets submit, when the rule does not cover the request at hand', () => {
+    const html = editor('Bash(git push *)')
+    expect(html).toContain('Ez a szabály erre a kérésre nem illik, de a kérést most engedélyezem.')
+    expect(submit(html)).not.toContain('disabled')
   })
 })

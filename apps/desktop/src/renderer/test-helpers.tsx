@@ -218,6 +218,8 @@ function fakeApi(
     conversation: vi.fn(() => Promise.resolve(setup.conversation ?? { ok: true, version: 'v1', entries: [] })),
     hide: vi.fn(() => Promise.resolve()),
     decide: vi.fn(() => Promise.resolve({ ok: true })),
+    // Saved and allowed; the main side's checks and refusals are `main/app-rule-allow.test.ts`'s.
+    allowWithAppRule: vi.fn(() => Promise.resolve({ ok: true })),
     settings: vi.fn(() => Promise.resolve({ hideAfterLastDecision: true })),
     appVersion: vi.fn(() => Promise.resolve('0.0.0-test')),
     // The tests' language is the process's, `hu` (`main/i18n-test-setup.ts`); a switch is `language.test.ts`'s.

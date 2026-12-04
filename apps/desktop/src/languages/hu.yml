@@ -304,6 +304,39 @@ messages:
     other: "szabály {count}"
   appRule.tagTitle: "Az app ezzel a szabállyal engedélyezett: {rule}"
 
+  # The "Itt mindig" editor of the decision panel (renderer/rule-editor.ts `appRuleChecks`): why a
+  # rule cannot be an app rule (one per core `AppRuleProblem`), the confirmations and the warning.
+  appRule.problem.line-break: "„{rule}”: sortörés van benne."
+  appRule.problem.malformed: "„{rule}”: ez nem egy szabály Eszköz vagy Eszköz(tartalom) alakban."
+  appRule.problem.tool-not-allowed: "„{rule}”: app szabály csak Bash, PowerShell, WebFetch vagy MCP-tool lehet."
+  appRule.problem.bare-tool: "„{rule}”: az eszköz minden hívását engedné. Adj meg parancsot vagy domaint."
+  appRule.problem.wildcard-only: "„{rule}”: csak helyettesítő karakter van benne, az eszköz minden hívását engedné."
+  appRule.problem.quote: "„{rule}”: idézőjel nem lehet benne."
+  appRule.problem.no-program: "„{rule}”: betűvel vagy számjeggyel, a program nevével kell kezdődnie."
+  appRule.problem.inner-wildcard: "„{rule}”: csillag csak a végén lehet."
+  appRule.problem.webfetch-form: "„{rule}”: WebFetch szabály csak domain:<host> vagy domain:*.<host> lehet, egy egész felső szintű domain nem."
+  appRule.problem.mcp-form: "„{rule}”: MCP szabály csak a teljes toolnév lehet (mcp__szerver__tool), zárójel és szerverszintű forma nélkül."
+  appRule.confirmShort: "Értem, hogy ez a szabály egy program minden hívását vagy egy domain minden aldomainjét engedi: {rules}"
+  appRule.confirmDriveRoot: "Értem, hogy a projekt mappája egy meghajtó vagy megosztás gyökere ({folder}), így a szabály az egészen érvényes"
+  appRule.notThisRequest: "Ez a szabály erre a kérésre nem illik, de a kérést most engedélyezem."
+
+  # Why the "Itt mindig" button allowed nothing (main/app-rule-allow.ts). The save refusals are the
+  # app rules store's codes (main/app-rules.ts).
+  appRule.refusal.invalid: "Érvénytelen kérés az app szabály mentésére, semmit nem engedélyeztem."
+  appRule.refusal.request-gone: "Ez a kérés már nincs a listában, semmit nem mentettem."
+  appRule.refusal.request-not-tool: "App szabály csak parancsra, WebFetch-re vagy MCP-toolra menthető."
+  appRule.refusal.request-unreadable: "A kérés tartalma nem olvasható, ezért itt nem engedélyezhető."
+  appRule.refusal.request-released: "Az app már elengedte ezt a kérést, semmit nem mentettem."
+  appRule.refusal.session-unknown: "A session nincs a regiszterben, így a projektje nem ismert. Semmit nem mentettem."
+  appRule.refusal.session-stands-out: "Ez a session nem VS Code-ból vagy terminálból indult, app szabály nem menthető hozzá."
+  appRule.refusal.session-folder-invalid: "A session mappája nem abszolút elérési út, így nem lehet projekt. Semmit nem mentettem."
+  appRule.save.file-unreadable: "Az app-rules.json nem olvasható, javítsd kézzel. Semmit nem mentettem és nem engedélyeztem."
+  appRule.save.write-failed: "A szabályt nem sikerült menteni (az ok a naplóban). Semmit nem engedélyeztem."
+  appRule.save.folder-invalid: "A mappa nem abszolút elérési út. Semmit nem mentettem."
+  appRule.save.no-rules: "Legalább egy szabály kell."
+  appRule.save.rule-missing: "Ez a szabály már nincs meg, közben megváltozott."
+  appRule.save.rule-exists: "Ez a szabály már megvan ennél a projektnél."
+
   # The key help (?): its keys in the status bar, its title, and its groups, each line as the keys
   # and what they do. The setup window tells about it (`setup.keyHelp`).
   help.keys: "Bezárás: ? vagy Esc"
@@ -401,14 +434,17 @@ messages:
   action.rule-session: "Sessionszabály"
   action.rule-project: "Projektszabály"
   action.rule-machine: "Gépszintű szabály"
+  action.rule-app: "Itt mindig (app)"
   action.session-edits: "Erre a sessionre automatikusan"
   action.ruleGroup: "Szabály"
   action.scope.rule-session: "Session"
   action.scope.rule-project: "Projekt"
   action.scope.rule-machine: "Gép"
+  action.scope.rule-app: "Itt mindig"
   action.scopeText.rule-session: "{label}: csak ebben a sessionben érvényes, amíg az véget nem ér, és nem kerül fájlba."
   action.scopeText.rule-project: "{label}: csak ebben a projektben (.claude/settings.local.json)."
   action.scopeText.rule-machine: "{label}: minden projektre és sessionre érvényes (~/.claude/settings.json)."
+  action.scopeText.rule-app: "{label}: ebben a projektben ({folder}) az app engedélyezi, Claude Code szabályfájlja nem változik."
   jump.to: "Ugrás {where}"
 
   # The rule editor.

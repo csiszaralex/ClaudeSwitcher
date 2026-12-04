@@ -1,13 +1,17 @@
 import type { UserDecision } from '@claudeswitcher/core'
+import { formatRule } from '@claudeswitcher/core/browser'
 import { t } from '../shared/i18n.js'
-import type { PendingDecisionView } from '@claudeswitcher/daemon'
+import type { PendingDecisionView, SessionFacts } from '@claudeswitcher/daemon'
 import { useEffect, useMemo, useState, type JSX, type RefObject } from 'react'
 import { ALLOW_DECISION } from '../shared/auto-accept.js'
 import { errorMessage } from '../shared/error-message.js'
 import {
   ACTION_BUTTONS,
+  appRuleScopeText,
+  buttonsFor,
   DENY_BUTTON,
   isRuleAction,
+  offersAppRule,
   isTypingTarget,
   isUnreadableQuestion,
   readDecideResult,
@@ -39,6 +43,11 @@ interface Props {
   decision: PendingDecisionView
   /** Where the request comes from (shared/request-source.ts `requestSource`); emphasised when it stands out. */
   source: RequestSource
+  /**
+   * The registry facts of the request's session (its `SessionView.cwd` and `entrypoint`), for "Itt
+   * mindig" (`offersAppRule`, and its editor's checks); `undefined` for a row without a session.
+   */
+  session: SessionFacts | undefined
   /** The model and the effort of the session's main agent after the source (agent-label.ts `agentLabel`), whichever agent asks. */
   sourceAgent: AgentLabel | undefined
   /** The requesting subagent's label in the header (format.ts `subagentLabel`); absent for the main session. */
@@ -62,6 +71,7 @@ interface Props {
 export function DecisionPanel({
   decision,
   source,
+  session,
   sourceAgent,
   agentLabel,
   remoteControl,
@@ -75,11 +85,15 @@ export function DecisionPanel({
   const [error, setError] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
 
-  async function submit(choice: UserDecision): Promise<void> {
+  // "Itt mindig" only where it can work (decision-actions.ts `offersAppRule`); its letter too.
+  const appRule = offersAppRule(decision, source, session?.cwd)
+
+  /** Sends a decision to the main process; both of its calls answer a `DecideResult`. */
+  async function send(call: () => Promise<unknown>): Promise<void> {
     setBusy(true)
     setError(undefined)
     try {
-      const result = readDecideResult(await window.claudeswitcher.decide(decision.id, choice))
+      const result = readDecideResult(await call())
       if (result.ok) onDecided()
       else setError(result.reason)
     } catch (caught: unknown) {
@@ -89,6 +103,10 @@ export function DecisionPanel({
     }
   }
 
+  function submit(choice: UserDecision): Promise<void> {
+    return send(() => window.claudeswitcher.decide(decision.id, choice))
+  }
+
   function run(action: DecisionAction): void {
     switch (action) {
       case 'allow':
@@ -96,6 +114,9 @@ export function DecisionPanel({
         return
       case 'session-edits':
         void submit({ type: 'allow-session-edits' })
+        return
+      case 'rule-app':
+        if (appRule) setMode(action)
         return
       case 'deny':
       case 'rule-session':
@@ -143,7 +164,7 @@ export function DecisionPanel({
       }
       const clock = { armedAt: armedAt(), lastTypedAt: keyHistory.current.lastTypedAt, now: Date.now() }
       if (!shortcutAllowed(key, clock)) return
-      const action = shortcutFor(decision.kind, event.key, decision.readable)
+      const action = shortcutFor(decision.kind, event.key, decision.readable, appRule)
       if (action === undefined) return
       event.preventDefault()
       run(action)
@@ -229,19 +250,38 @@ export function DecisionPanel({
     if (mode !== 'buttons') {
       const action = mode
       const seed = ruleEditorSeed(decision.suggestedRules)
+      const cancel = (): void => {
+        setMode('buttons')
+      }
+      if (action === 'rule-app') {
+        // Opened only while `appRule` holds, which needs the session; the guard keeps the type honest.
+        if (session === undefined) return jumpRow(t('appRule.refusal.session-unknown'))
+        // The rules only: main takes the folder from the session itself (main `app-rule-allow.ts`).
+        return (
+          <RuleEditor
+            initial={seed.text}
+            multilineSuggestions={seed.multiline}
+            scope={{ kind: 'app', request: decision, session }}
+            busy={busy}
+            host={source.host}
+            onSubmit={(rules) => {
+              void send(() => window.claudeswitcher.allowWithAppRule(decision.id, rules.map(formatRule)))
+            }}
+            onCancel={cancel}
+          />
+        )
+      }
       return (
         <RuleEditor
           initial={seed.text}
           multilineSuggestions={seed.multiline}
-          action={action}
+          scope={{ kind: 'claude', action }}
           busy={busy}
           host={source.host}
           onSubmit={(rules) => {
             void submit(ruleDecision(action, rules))
           }}
-          onCancel={() => {
-            setMode('buttons')
-          }}
+          onCancel={cancel}
         />
       )
     }
@@ -266,7 +306,7 @@ export function DecisionPanel({
         // scope first, then the suggested rule.
         const suggestion = suggestionTooltip(decision.suggestedRules)
         const ruleKey = suggestion === undefined ? undefined : 'suggested'
-        const buttons = ACTION_BUTTONS.tool
+        const buttons = buttonsFor('tool', appRule)
         return (
           <div className="decision-row with-rules">
             {buttons.filter((button) => !isRuleAction(button.action)).map((button) => actionButton(button))}
@@ -276,7 +316,8 @@ export function DecisionPanel({
                 {buttons.map((button) => {
                   const action = button.action
                   if (!isRuleAction(action)) return null
-                  const title = [ruleScopeText(action), suggestion].filter((line) => line !== undefined).join('\n')
+                  const scope = action === 'rule-app' ? appRuleScopeText(session?.cwd ?? '') : ruleScopeText(action)
+                  const title = [scope, suggestion].filter((line) => line !== undefined).join('\n')
                   return actionButton(button, title, ruleKey, ruleScopeLabel(action))
                 })}
               </div>

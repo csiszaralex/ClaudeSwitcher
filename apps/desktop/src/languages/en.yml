@@ -312,6 +312,39 @@ messages:
     other: "rule {count}"
   appRule.tagTitle: "The app allowed with this rule: {rule}"
 
+  # The "Always here" editor of the decision panel (renderer/rule-editor.ts `appRuleChecks`): why a
+  # rule cannot be an app rule (one per core `AppRuleProblem`), the confirmations and the warning.
+  appRule.problem.line-break: "“{rule}”: it holds a line break."
+  appRule.problem.malformed: "“{rule}”: not one rule of the form Tool or Tool(content)."
+  appRule.problem.tool-not-allowed: "“{rule}”: an app rule can only be for Bash, PowerShell, WebFetch or an MCP tool."
+  appRule.problem.bare-tool: "“{rule}”: it would allow every call of the tool. Give a command or a domain."
+  appRule.problem.wildcard-only: "“{rule}”: only wildcards, it would allow every call of the tool."
+  appRule.problem.quote: "“{rule}”: it may not hold a quote."
+  appRule.problem.no-program: "“{rule}”: it has to start with a letter or a digit, the program's name."
+  appRule.problem.inner-wildcard: "“{rule}”: a * may only stand at the end."
+  appRule.problem.webfetch-form: "“{rule}”: a WebFetch rule can only be domain:<host> or domain:*.<host>, not a whole top-level domain."
+  appRule.problem.mcp-form: "“{rule}”: an MCP rule can only be the full tool name (mcp__server__tool), without parentheses or a server-wide form."
+  appRule.confirmShort: "I understand that this rule allows every call of a program or every subdomain of a domain: {rules}"
+  appRule.confirmDriveRoot: "I understand that the project folder is the root of a drive or a share ({folder}), so the rule applies to all of it"
+  appRule.notThisRequest: "This rule does not cover this request, but the request is allowed now."
+
+  # Why the "Always here" button allowed nothing (main/app-rule-allow.ts). The save refusals are the
+  # app rules store's codes (main/app-rules.ts).
+  appRule.refusal.invalid: "Invalid request to save an app rule; nothing was allowed."
+  appRule.refusal.request-gone: "This request is no longer in the list; nothing was saved."
+  appRule.refusal.request-not-tool: "An app rule can only be saved for a command, a WebFetch or an MCP tool."
+  appRule.refusal.request-unreadable: "The request's content cannot be read, so it cannot be allowed here."
+  appRule.refusal.request-released: "The app has already released this request; nothing was saved."
+  appRule.refusal.session-unknown: "The session is not in the registry, so its project is unknown. Nothing was saved."
+  appRule.refusal.session-stands-out: "This session was not started from VS Code or a terminal; no app rule can be saved for it."
+  appRule.refusal.session-folder-invalid: "The session's folder is not an absolute path, so it cannot be a project. Nothing was saved."
+  appRule.save.file-unreadable: "app-rules.json cannot be read; fix it by hand. Nothing was saved or allowed."
+  appRule.save.write-failed: "The rule could not be saved (the reason is in the log). Nothing was allowed."
+  appRule.save.folder-invalid: "The folder is not an absolute path. Nothing was saved."
+  appRule.save.no-rules: "At least one rule is needed."
+  appRule.save.rule-missing: "This rule is no longer there; it changed meanwhile."
+  appRule.save.rule-exists: "This rule is already there for this project."
+
   # The key help (?): its keys in the status bar, its title, and its groups, each line as the keys
   # and what they do. The setup window tells about it (`setup.keyHelp`).
   help.keys: "Close: ? or Esc"
@@ -411,14 +444,17 @@ messages:
   action.rule-session: "Session rule"
   action.rule-project: "Project rule"
   action.rule-machine: "Machine rule"
+  action.rule-app: "Always here (app)"
   action.session-edits: "Automatically for this session"
   action.ruleGroup: "Rule"
   action.scope.rule-session: "Session"
   action.scope.rule-project: "Project"
   action.scope.rule-machine: "Machine"
+  action.scope.rule-app: "Always here"
   action.scopeText.rule-session: "{label}: valid only in this session, until it ends, and not written to a file."
   action.scopeText.rule-project: "{label}: only in this project (.claude/settings.local.json)."
   action.scopeText.rule-machine: "{label}: valid for every project and session (~/.claude/settings.json)."
+  action.scopeText.rule-app: "{label}: the app allows it in this project ({folder}); Claude Code's rule files do not change."
   jump.to: "Jump {where}"
 
   # The rule editor.

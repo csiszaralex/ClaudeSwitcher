@@ -4,46 +4,94 @@ import { useBuiltInLanguage } from '../main/language-testing.js'
 import { autoAcceptTakes } from '../shared/auto-accept.js'
 import {
   ACTION_BUTTONS,
+  appRuleScopeText,
+  buttonsFor,
   isActivationTarget,
   isSubmitChord,
   isTypingTarget,
   isRuleAction,
   isUnreadableQuestion,
+  offersAppRule,
   readDecideResult,
   readOverlaySettings,
   ruleDecision,
+  ruleScopeLabel,
   ruleScopeText,
   shortcutFor,
   SUBMIT_CHORD_LABEL,
-  type RuleAction,
+  type ClaudeRuleAction,
 } from './decision-actions.js'
 
 describe('shortcutFor', () => {
   it('maps the command keys, case-insensitively', () => {
-    expect(['a', 'd', 's', 'p', 'g', 'A', 'S'].map((key) => shortcutFor('tool', key, true))).toEqual([
+    expect(['a', 'd', 's', 'p', 'g', 'i', 'A', 'S', 'I'].map((key) => shortcutFor('tool', key, true, true))).toEqual([
       'allow',
       'deny',
       'rule-session',
       'rule-project',
       'rule-machine',
+      'rule-app',
       'allow',
       'rule-session',
+      'rule-app',
     ])
-    expect(shortcutFor('tool', 'x', true)).toBeUndefined()
+    expect(shortcutFor('tool', 'x', true, true)).toBeUndefined()
+  })
+
+  it('maps I only where the panel offers "Itt mindig"', () => {
+    expect(shortcutFor('tool', 'i', true, false)).toBeUndefined()
+    expect(shortcutFor('tool', 'a', true, false)).toBe('allow')
   })
 
   it('offers session edits for a file write on the same S, and no rules', () => {
-    expect(shortcutFor('edit', 's', true)).toBe('session-edits')
-    expect(shortcutFor('edit', 'p', true)).toBeUndefined()
-    expect(shortcutFor('edit', 'g', true)).toBeUndefined()
+    expect(shortcutFor('edit', 's', true, true)).toBe('session-edits')
+    for (const key of ['p', 'g', 'i']) expect(shortcutFor('edit', key, true, true)).toBeUndefined()
   })
 
   it('has no key for a question: it can only be answered through the form', () => {
-    for (const key of ['a', 'd', 'p', 'g', 's']) expect(shortcutFor('question', key, true)).toBeUndefined()
+    for (const key of ['a', 'd', 'p', 'g', 's', 'i']) expect(shortcutFor('question', key, true, true)).toBeUndefined()
   })
 
   it('has no key for a plan: a stray key must not reject it, and approval happens in VS Code', () => {
-    for (const key of ['a', 'd', 'p', 'g', 's']) expect(shortcutFor('plan', key, true)).toBeUndefined()
+    for (const key of ['a', 'd', 'p', 'g', 's', 'i']) expect(shortcutFor('plan', key, true, true)).toBeUndefined()
+  })
+})
+
+describe('"Itt mindig"', () => {
+  const tool = { kind: 'tool' as const, readable: true, released: false }
+  const interactive = { standsOut: false }
+  const ALPHA = 'p:\\proj\\alpha'
+
+  it('is the last rule button, I, armed-gated', () => {
+    const last = ACTION_BUTTONS.tool.at(-1)
+    expect([last?.action, last?.key, last?.needsArming]).toEqual(['rule-app', 'i', true])
+    expect(isRuleAction('rule-app')).toBe(true)
+  })
+
+  it('is offered for a readable, held tool request of an interactive session in a project', () => {
+    expect(offersAppRule(tool, interactive, ALPHA)).toBe(true)
+    expect(buttonsFor('tool', true).map((button) => button.key)).toEqual(['a', 'd', 's', 'p', 'g', 'i'])
+  })
+
+  it('is not offered for an edit, a question, a plan, an unreadable or released request', () => {
+    for (const kind of ['edit', 'question', 'plan'] as const) expect(offersAppRule({ ...tool, kind }, interactive, ALPHA)).toBe(false)
+    expect(offersAppRule({ ...tool, readable: false }, interactive, ALPHA)).toBe(false)
+    expect(offersAppRule({ ...tool, released: true }, interactive, ALPHA)).toBe(false)
+  })
+
+  it('is not offered for a session that stands out, an unknown session, or a folder without a project key', () => {
+    expect(offersAppRule(tool, { standsOut: true }, ALPHA)).toBe(false)
+    expect(offersAppRule(tool, interactive, undefined)).toBe(false)
+    expect(offersAppRule(tool, interactive, 'proj\\alpha')).toBe(false)
+    expect(buttonsFor('tool', false).map((button) => button.key)).toEqual(['a', 'd', 's', 'p', 'g'])
+  })
+
+  it('names the project folder in its scope text, in its display form', () => {
+    expect(appRuleScopeText(ALPHA)).toBe(
+      'Itt mindig (app): ebben a projektben (P:\\proj\\alpha) az app engedélyezi, Claude Code szabályfájlja nem változik.',
+    )
+    expect(appRuleScopeText(ALPHA)).not.toMatch(/[–—]/)
+    expect(ruleScopeLabel('rule-app')).toBe('Itt mindig')
   })
 })
 
@@ -57,24 +105,33 @@ describe('ACTION_BUTTONS labels', () => {
       'Sessionszabály',
       'Projektszabály',
       'Gépszintű szabály',
+      'Itt mindig (app)',
     ])
   })
 
   it('reads its labels in the language active when they are shown', () => {
     useBuiltInLanguage('en')
-    expect(ACTION_BUTTONS.tool.map((button) => button.label)).toEqual(['Allow', 'Deny', 'Session rule', 'Project rule', 'Machine rule'])
+    expect(ACTION_BUTTONS.tool.map((button) => button.label)).toEqual([
+      'Allow',
+      'Deny',
+      'Session rule',
+      'Project rule',
+      'Machine rule',
+      'Always here (app)',
+    ])
   })
 })
 
 describe('the rule buttons', () => {
-  const actions: RuleAction[] = ['rule-session', 'rule-project', 'rule-machine']
+  const actions: ClaudeRuleAction[] = ['rule-session', 'rule-project', 'rule-machine']
 
-  it('come in the tool row narrowest scope first, each one armed-gated', () => {
+  it('come in the tool row narrowest scope first, the app rule last, each one armed-gated', () => {
     const rules = ACTION_BUTTONS.tool.filter((button) => isRuleAction(button.action))
     expect(rules.map((button) => [button.action, button.key])).toEqual([
       ['rule-session', 's'],
       ['rule-project', 'p'],
       ['rule-machine', 'g'],
+      ['rule-app', 'i'],
     ])
     for (const button of rules) expect(button.needsArming).toBe(true)
   })
@@ -208,13 +265,14 @@ describe('isUnreadableQuestion', () => {
 
 describe('shortcutFor: unreadable request', () => {
   it('leaves only deny on the keyboard, since no allow can go out for it', () => {
-    expect(['a', 'd', 's', 'p', 'g'].map((key) => shortcutFor('tool', key, false))).toEqual([
+    expect(['a', 'd', 's', 'p', 'g', 'i'].map((key) => shortcutFor('tool', key, false, true))).toEqual([
       undefined,
       'deny',
       undefined,
       undefined,
       undefined,
+      undefined,
     ])
-    expect(['a', 'd', 's'].map((key) => shortcutFor('edit', key, false))).toEqual([undefined, 'deny', undefined])
+    expect(['a', 'd', 's'].map((key) => shortcutFor('edit', key, false, false))).toEqual([undefined, 'deny', undefined])
   })
 })

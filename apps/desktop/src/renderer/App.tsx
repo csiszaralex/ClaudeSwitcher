@@ -921,6 +921,11 @@ export function App({
               <DecisionPanel
                 decision={panel.decision}
                 source={selectedSource}
+                session={
+                  panel.row.session === undefined
+                    ? undefined
+                    : { cwd: panel.row.session.cwd, entrypoint: panel.row.session.entrypoint }
+                }
                 sourceAgent={selectedAgent}
                 agentLabel={subagentLabel(panel.decision, panel.row.session?.subagents)}
                 remoteControl={panel.row.session !== undefined && hasRemoteControl(panel.row.session)}

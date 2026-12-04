@@ -19,6 +19,7 @@ import {
   shell,
 } from 'electron'
 import { APP_USER_MODEL_ID } from './app-id.js'
+import { appRuleAllowHandler } from './app-rule-allow.js'
 import { appRuleOutcomeLine, appRulesPath, createAppRules } from './app-rules.js'
 import { createAllowCount } from './allow-count.js'
 import { createAutoAccept } from './auto-accept.js'
@@ -669,6 +670,19 @@ async function startApp(): Promise<void> {
       // The panel shows a refusal in the active language, by its code; the log keeps the English reason.
       return running.decide(id, decision).then((result) => (result.ok ? result : { ok: false, reason: refusalText(result) }))
     },
+    (reason) => ({ ok: false, reason }),
+  )
+  // "Itt mindig" (`app-rule-allow.ts`): the rules saved for the request's session's project, whose
+  // folder comes from the daemon's mirror, never from the renderer; the set goes to the host through
+  // the store's `onChange` before the allow (the order is in `allowWithAppRule`'s comment).
+  handleFrom(
+    RENDERER,
+    OVERLAY_CHANNELS.allowWithAppRule,
+    appRuleAllowHandler({
+      state: () => running.state(),
+      add: (folder, rules) => appRules.add(folder, rules),
+      decide: (id, decision) => running.decide(id, decision),
+    }),
     (reason) => ({ ok: false, reason }),
   )
 

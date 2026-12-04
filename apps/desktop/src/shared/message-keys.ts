@@ -6,17 +6,47 @@
 export interface MessageParams {
   'action.allow': undefined
   'action.deny': undefined
+  'action.rule-app': undefined
   'action.rule-machine': undefined
   'action.rule-project': undefined
   'action.rule-session': undefined
   'action.ruleGroup': undefined
+  'action.scope.rule-app': undefined
   'action.scope.rule-machine': undefined
   'action.scope.rule-project': undefined
   'action.scope.rule-session': undefined
+  'action.scopeText.rule-app': { folder: string | number; label: string | number }
   'action.scopeText.rule-machine': { label: string | number }
   'action.scopeText.rule-project': { label: string | number }
   'action.scopeText.rule-session': { label: string | number }
   'action.session-edits': undefined
+  'appRule.confirmDriveRoot': { folder: string | number }
+  'appRule.confirmShort': { rules: string | number }
+  'appRule.notThisRequest': undefined
+  'appRule.problem.bare-tool': { rule: string | number }
+  'appRule.problem.inner-wildcard': { rule: string | number }
+  'appRule.problem.line-break': { rule: string | number }
+  'appRule.problem.malformed': { rule: string | number }
+  'appRule.problem.mcp-form': { rule: string | number }
+  'appRule.problem.no-program': { rule: string | number }
+  'appRule.problem.quote': { rule: string | number }
+  'appRule.problem.tool-not-allowed': { rule: string | number }
+  'appRule.problem.webfetch-form': { rule: string | number }
+  'appRule.problem.wildcard-only': { rule: string | number }
+  'appRule.refusal.invalid': undefined
+  'appRule.refusal.request-gone': undefined
+  'appRule.refusal.request-not-tool': undefined
+  'appRule.refusal.request-released': undefined
+  'appRule.refusal.request-unreadable': undefined
+  'appRule.refusal.session-folder-invalid': undefined
+  'appRule.refusal.session-stands-out': undefined
+  'appRule.refusal.session-unknown': undefined
+  'appRule.save.file-unreadable': undefined
+  'appRule.save.folder-invalid': undefined
+  'appRule.save.no-rules': undefined
+  'appRule.save.rule-exists': undefined
+  'appRule.save.rule-missing': undefined
+  'appRule.save.write-failed': undefined
   'appRule.tag': { count: number }
   'appRule.tagTitle': { rule: string | number }
   'autoAccept.hold': { seconds: string | number }

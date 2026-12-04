@@ -517,6 +517,62 @@ describe('the decision panel letters', () => {
   })
 })
 
+describe('"Itt mindig" (I)', () => {
+  // An interactive session in its project, with a request inside it and Claude Code's suggestion.
+  const alpha = session(1, 'alpha', { entrypoint: 'claude-vscode' })
+  const request: PendingDecisionView = {
+    ...bashRequest(1, 'git commit -m x'),
+    cwd: alpha.cwd,
+    suggestedRules: [{ toolName: 'Bash', ruleContent: 'git commit *' }],
+  }
+  /** The rule editor's field, while it shows. */
+  const field = (): HTMLTextAreaElement | null => document.querySelector<HTMLTextAreaElement>('form.rule-editor textarea')
+
+  it('opens the editor on I only once armed, and sends the edited rules with the request id, no folder', async () => {
+    const { api, user, armKeys } = await renderOverlay({ sessions: [alpha], decisions: [request] })
+    await user.keyboard('i')
+    expect(field()).toBeNull()
+
+    armKeys()
+    await user.keyboard('i')
+    expect(field()?.value).toBe('Bash(git commit *)')
+    expect(document.querySelector('form.rule-editor')?.textContent).toContain('ebben a projektben (P:\\proj\\alpha)')
+
+    await user.clear(field()!)
+    await user.type(field()!, 'Bash(git commit -m *){Enter}Bash(git add *)')
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(api.allowWithAppRule.mock.calls).toEqual([[request.id, ['Bash(git commit -m *)', 'Bash(git add *)']]])
+    expect(api.decide).not.toHaveBeenCalled()
+  })
+
+  it('shows a refused save and allows nothing', async () => {
+    const { api, user, armKeys } = await renderOverlay({ sessions: [alpha], decisions: [request] })
+    api.allowWithAppRule.mockResolvedValueOnce({ ok: false, reason: 'A szabályt nem sikerült menteni.' })
+    armKeys()
+    await user.keyboard('i')
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(api.allowWithAppRule).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('.decision-error')?.textContent).toBe('A szabályt nem sikerült menteni.')
+    expect(api.decide).not.toHaveBeenCalled()
+    expect(field()).not.toBeNull()
+  })
+
+  it('does nothing on I for a session whose source stands out', async () => {
+    const headless = session(1, 'alpha', { entrypoint: 'sdk-cli' })
+    const { api, user, armKeys } = await renderOverlay({ sessions: [headless], decisions: [request] })
+    armKeys()
+    await user.keyboard('i')
+    expect(field()).toBeNull()
+    expect(api.allowWithAppRule).not.toHaveBeenCalled()
+  })
+
+  it('is on the key help', async () => {
+    const { user } = await renderOverlay({ sessions: [alpha] })
+    await user.keyboard('?')
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('A D S P G I')
+  })
+})
+
 describe('the selection after a decision', () => {
   /** The request of gamma that arrives while beta is selected and pulls the selection. */
   const pulling = { ...bashRequest(3, 'pnpm test'), id: 'req-pull' }

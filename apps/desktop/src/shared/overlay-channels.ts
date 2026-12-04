@@ -105,6 +105,13 @@ export const OVERLAY_CHANNELS = {
    */
   autoAcceptChanged: 'session:auto-accept-changed',
   decide: 'decision:decide',
+  /**
+   * "Itt mindig" on the decision panel: saves app rules for the request's session's project and
+   * allows the request (main `app-rule-allow.ts`). The one argument is an `AllowWithAppRulePayload`,
+   * read strictly (`readAllowWithAppRule`); the folder is not in it: main takes it from the session's
+   * registry `cwd`. Answers like `decide` (`DecideOutcome`).
+   */
+  allowWithAppRule: 'decision:allow-with-app-rule',
   focusSession: 'session:focus',
   /**
    * A session's recent conversation for the peek (main `conversation-reader.ts`), as a
@@ -133,6 +140,12 @@ export const OVERLAY_CHANNELS = {
  * `renderer/decision-actions.ts` `readDecideResult`).
  */
 export type DecideOutcome = { ok: true } | { ok: false; reason: string }
+
+/** The argument of `allowWithAppRule`: the pending request's id and the rules to save, each in `formatRule` form. */
+export interface AllowWithAppRulePayload {
+  requestId: string
+  rules: string[]
+}
 
 /**
  * The reply to `conversation`. `version` changes whenever the transcript does (its size and last

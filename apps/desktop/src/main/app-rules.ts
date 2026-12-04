@@ -14,6 +14,8 @@ import {
 import type { AutoDecidedOutcome } from '../daemon-host/host.js'
 import { APP_RULES_VERSION, readAppRules, type AppRuleProject } from '../shared/app-rules.js'
 import { errorMessage } from '../shared/error-message.js'
+import { activeLanguage, formatMessage } from '../shared/i18n.js'
+import type { MessageKey } from '../shared/message-keys.js'
 
 /** The path of the app rules file in Electron's `userData` directory, beside `config.json`. */
 export function appRulesPath(dir: string): string {
@@ -33,7 +35,7 @@ export function appRulesPath(dir: string): string {
  * - `rule-missing`: the rule to replace or remove is not (or no longer) in the project.
  * - `rule-exists`: the new text of a `replace` is already another rule of the project.
  */
-type AppRulesRefusal =
+export type AppRulesRefusal =
   | 'file-unreadable'
   | 'write-failed'
   | 'folder-invalid'
@@ -41,6 +43,25 @@ type AppRulesRefusal =
   | 'rule-refused'
   | 'rule-missing'
   | 'rule-exists'
+
+/**
+ * The message of each refusal but `rule-refused` (whose text names the rule and its problem,
+ * `shared/app-rules.ts` `appRuleProblemText`). A `Record`, so a new code fails the type check here
+ * until it has its message.
+ */
+const REFUSAL_MESSAGES: Readonly<Record<Exclude<AppRulesRefusal, 'rule-refused'>, MessageKey>> = {
+  'file-unreadable': 'appRule.save.file-unreadable',
+  'write-failed': 'appRule.save.write-failed',
+  'folder-invalid': 'appRule.save.folder-invalid',
+  'no-rules': 'appRule.save.no-rules',
+  'rule-missing': 'appRule.save.rule-missing',
+  'rule-exists': 'appRule.save.rule-exists',
+}
+
+/** A refused change in the active language. */
+export function appRulesRefusalText(code: Exclude<AppRulesRefusal, 'rule-refused'>): string {
+  return formatMessage(activeLanguage(), REFUSAL_MESSAGES[code])
+}
 
 /** The result of a change: done (`changed` false when the rules already were so), or refused. */
 type AppRulesResult =

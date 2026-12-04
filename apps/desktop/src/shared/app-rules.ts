@@ -1,6 +1,8 @@
+import type { AppRuleProblem } from '@claudeswitcher/core'
 import { appRuleMatch, appRuleProblem, insideProject, isRecord, projectFolder, projectKey } from '@claudeswitcher/core/browser'
 import type { SessionFacts } from '@claudeswitcher/daemon'
 import type { AutoAcceptRequest } from './auto-accept.js'
+import { t } from './i18n.js'
 import { requestSource } from './request-source.js'
 import { sandboxDisabled } from './sandbox.js'
 
@@ -148,4 +150,13 @@ export function appRuleDecision(
   if (project === undefined || !insideProject(key, request.cwd)) return undefined
   const rule = appRuleMatch(project.rules, request, key)
   return rule === undefined ? undefined : { rule }
+}
+
+/**
+ * Why `rule` cannot be an app rule, in the active language (`appRule.problem.<code>`, one message
+ * per core `AppRuleProblem`): the decision panel's editor shows it per line, and main's
+ * `allowWithAppRule` reply when it refuses a rule (`main/app-rule-allow.ts`).
+ */
+export function appRuleProblemText(rule: string, problem: AppRuleProblem): string {
+  return t(`appRule.problem.${problem}`, { rule })
 }
