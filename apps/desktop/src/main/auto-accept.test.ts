@@ -67,7 +67,7 @@ type Setup = ReturnType<typeof setup>
 /** Asks the host's decider about a new request as the broker does, and tells it the outcome it gets. */
 function arrive({ host }: Setup, request: Request): UserDecision | undefined {
   const view = request as unknown as PendingDecisionView
-  const decision = host.decider.decisionFor(view)
+  const decision = host.decider.decisionFor(view, undefined)
   if (decision !== undefined) host.decider.decided(view, { ok: true })
   return decision
 }

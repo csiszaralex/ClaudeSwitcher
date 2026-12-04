@@ -12,6 +12,7 @@ import {
   type DaemonState,
   type DaemonUpdate,
   type DiagnosticEvent,
+  type SessionFacts,
   type StatusLineReport,
 } from './daemon.js'
 import { waitFor } from './test-helpers.js'
@@ -323,6 +324,39 @@ describe('startDaemon: held decisions', () => {
     // The mode's allow is an allow from the app too: the session works on.
     expect(daemon.state().sessions[0]?.status).toBe('working')
     for (const state of statesOf(updates)) expect(state.decisions).toEqual([])
+  })
+
+  it('gives its AutoDecider the registry cwd and entrypoint of the requesting session', async () => {
+    const dir = await tempDir('cs-daemon-')
+    await mkdir(path.join(dir, 'sessions'), { recursive: true })
+    await writeFile(
+      path.join(dir, 'sessions', '100.json'),
+      JSON.stringify({
+        pid: 100, sessionId: 'sid-100', cwd: 'p:\\proj\\alpha', startedAt: 1, procStart: 'ps-100',
+        entrypoint: 'claude-vscode',
+      }),
+    )
+    const seen: Array<SessionFacts | undefined> = []
+    running = await startDaemon({
+      claudeDir: dir,
+      probe: aliveProbe,
+      pollMs: 0,
+      autoDecider: {
+        decisionFor: (_request, session) => {
+          seen.push(session)
+          return undefined
+        },
+        decided: () => undefined,
+      },
+    })
+    const daemon = running
+    await daemon.refresh()
+
+    void postHook(daemon, '/hooks/permission-request', { ...hookPayload('permissionRequest_bash'), session_id: 'sid-100' })
+    await waitFor(() => daemon.state().decisions)
+    void postHook(daemon, '/hooks/permission-request', { ...hookPayload('permissionRequest_bash'), session_id: 'sid-unlisted' })
+    await waitFor(() => (daemon.state().decisions.length === 2 ? [true] : []))
+    expect(seen).toEqual([{ cwd: 'p:\\proj\\alpha', entrypoint: 'claude-vscode' }, undefined])
   })
 
   it('holds a request its AutoDecider does not take, as without one', async () => {

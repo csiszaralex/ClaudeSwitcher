@@ -254,12 +254,12 @@ describe('runDaemonHost: the auto-accept set', () => {
     h.send(START)
     await settle()
     const decider = h.options().autoDecider!
-    expect(decider.decisionFor(request('r1', ALPHA))).toEqual({ type: 'allow' })
-    expect(decider.decisionFor(request('r2', BETA))).toBeUndefined()
+    expect(decider.decisionFor(request('r1', ALPHA), undefined)).toEqual({ type: 'allow' })
+    expect(decider.decisionFor(request('r2', BETA), undefined)).toBeUndefined()
 
     h.send({ kind: 'auto-accept', sessions: [BETA] })
-    expect(decider.decisionFor(request('r3', ALPHA))).toBeUndefined()
-    expect(decider.decisionFor(request('r4', BETA))).toEqual({ type: 'allow' })
+    expect(decider.decisionFor(request('r3', ALPHA), undefined)).toBeUndefined()
+    expect(decider.decisionFor(request('r4', BETA), undefined)).toEqual({ type: 'allow' })
 
     h.posted.length = 0
     decider.decided(request('r4', BETA), { ok: true })
@@ -276,7 +276,7 @@ describe('runDaemonHost: the auto-accept set', () => {
     h.send(START)
     await settle()
     const sandboxOff = { ...request('r1', ALPHA), toolInput: { command: 'ls', dangerouslyDisableSandbox: true } }
-    expect(h.options().autoDecider!.decisionFor(sandboxOff)).toBeUndefined()
+    expect(h.options().autoDecider!.decisionFor(sandboxOff, undefined)).toBeUndefined()
   })
 })
 

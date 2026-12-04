@@ -11,6 +11,7 @@ import {
   type ToolUseEvent,
 } from './decision-broker.js'
 import type { CloseReason } from './diagnostics.js'
+import type { SessionFacts } from './session-store.js'
 
 function toolUse(name: string): ToolUseEvent {
   const body = hookPayload(name)
@@ -614,6 +615,22 @@ describe('DecisionBroker: an AutoDecider', () => {
     expect(broker.views()).toHaveLength(1)
     expect(error).toHaveBeenCalledOnce()
     error.mockRestore()
+  })
+
+  it('hands the decider the facts passed to hold, and undefined when none were passed', () => {
+    const broker = new DecisionBroker(fakeClock())
+    const seen: Array<SessionFacts | undefined> = []
+    broker.autoDecideWith({
+      decisionFor: (_request, session) => {
+        seen.push(session)
+        return undefined
+      },
+      decided: () => undefined,
+    })
+    const facts: SessionFacts = { cwd: 'p:\\proj\\alpha', entrypoint: 'claude-vscode' }
+    void broker.hold(parsedPayload('permissionRequest_bash'), undefined, facts)
+    void broker.hold(parsedPayload('permissionRequest_bash'))
+    expect(seen).toEqual([facts, undefined])
   })
 
   it('asks no more once it is removed', () => {

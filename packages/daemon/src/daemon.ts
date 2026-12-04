@@ -24,6 +24,7 @@ import { createTranscriptCache } from './transcript-cache.js'
 import { createToken } from './token.js'
 
 export type { AutoDecider, PendingDecisionView } from './decision-broker.js'
+export type { SessionFacts } from './session-store.js'
 export type { DiagnosticEvent } from './diagnostics.js'
 export { createToken, isToken } from './token.js'
 
@@ -188,7 +189,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       },
       onPermissionRequest: (request, signal) => {
         ack.acknowledged(request.sessionId)
-        return decisions.hold(request, signal)
+        return decisions.hold(request, signal, sessions.sessionFacts(request.sessionId))
       },
       onPreToolUse: (event) => {
         ack.acknowledged(event.sessionId)
