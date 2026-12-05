@@ -1,5 +1,5 @@
 import type { AppRuleProblem } from '@claudeswitcher/core'
-import { appRuleMatch, appRuleProblem, insideProject, isRecord, projectFolder, projectKey } from '@claudeswitcher/core/browser'
+import { appRuleMatch, appRuleProblem, insideProject, isRecord, parseRules, projectFolder, projectKey } from '@claudeswitcher/core/browser'
 import type { SessionFacts } from '@claudeswitcher/daemon'
 import type { AutoAcceptRequest } from './auto-accept.js'
 import { t } from './i18n.js'
@@ -30,6 +30,18 @@ export interface AppRuleProject {
 /** Writes one line to a log; the reader names the item it dropped and why, never more. */
 type Log = (line: string) => void
 
+/**
+ * How a log line names a rule: by its tool name only (`Bash rule`, `mcp__github rule`), or as an
+ * `unreadable rule` when `text` is not one rule in `formatRule` form (core `parseRules`). A rule's
+ * text never reaches a log: Claude Code saves exact commands as rules, and such a command, like an
+ * app rule's prefix (`Bash(curl -u name:password https://x *)`), can hold a secret.
+ */
+export function ruleLabel(text: string): string {
+  const parsed = parseRules(text)
+  const only = parsed.ok && parsed.rules.length === 1 ? parsed.rules[0] : undefined
+  return only === undefined ? 'unreadable rule' : `${only.toolName} rule`
+}
+
 /** One entry of the projects list, or `undefined` (logged) when the whole entry is dropped. */
 function readProject(raw: unknown, index: number, log: Log): AppRuleProject | undefined {
   if (!isRecord(raw)) {
@@ -54,11 +66,11 @@ function readProject(raw: unknown, index: number, log: Log): AppRuleProject | un
     }
     const problem = appRuleProblem(rule)
     if (problem !== undefined) {
-      log(`[app-rules] dropped the rule ${JSON.stringify(rule)} of ${display}: ${problem}`)
+      log(`[app-rules] dropped the ${ruleLabel(rule)} of ${display}: ${problem}`)
       continue
     }
     if (kept.includes(rule)) {
-      log(`[app-rules] dropped the rule ${JSON.stringify(rule)} of ${display}: a duplicate`)
+      log(`[app-rules] dropped the ${ruleLabel(rule)} of ${display}: a duplicate`)
       continue
     }
     kept.push(rule)

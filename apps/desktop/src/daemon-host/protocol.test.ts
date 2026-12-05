@@ -75,7 +75,7 @@ describe('readMainToHost: the app rules', () => {
     const projects = [
       ...RULES,
       { folder: 'proj\\relative', rules: ['Bash(git commit *)'] },
-      { folder: 'p:\\proj\\beta', rules: ['Bash(*)', 'Bash(git push *)'] },
+      { folder: 'p:\\proj\\beta', rules: ['Bash(*)', 'Bash(git push *)', 'Bash(curl -u demo:hunter2 "https://example.test" *)'] },
       'P:\\proj\\gamma',
     ]
     const kept = [...RULES, { folder: 'P:\\proj\\beta', rules: ['Bash(git push *)'] }]
@@ -86,9 +86,11 @@ describe('readMainToHost: the app rules', () => {
       const lines: string[] = []
       const read = readMainToHost(message, (line) => lines.push(line))
       expect(read?.kind === 'start' ? read.appRules : read?.kind === 'app-rules' ? read.projects : undefined).toEqual(kept)
-      expect(lines).toHaveLength(3)
-      // The lines name the dropped item only, never the token.
+      expect(lines).toHaveLength(4)
+      // The lines name the dropped item only, a rule by its tool name: never the token or a rule's text.
       expect(lines.join('\n')).not.toContain(TOKEN)
+      expect(lines.join('\n')).not.toContain('hunter2')
+      expect(lines.join('\n')).not.toContain('Bash(')
     }
   })
 })

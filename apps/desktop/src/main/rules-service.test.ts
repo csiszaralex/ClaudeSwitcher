@@ -278,9 +278,9 @@ describe('edit of a Claude Code file', () => {
       expect(fs.files.get(file)).toBe(withAllow(['Bash(npm run lint)']))
 
       expect(lines).toEqual([
-        `[claudeswitcher] rules: added allow rule Bash(git status) in the ${source} settings of ${DISPLAY}`,
-        `[claudeswitcher] rules: replaced allow rule Bash(npm test) with Bash(npm run lint) in the ${source} settings of ${DISPLAY}`,
-        `[claudeswitcher] rules: removed allow rule Bash(git status) in the ${source} settings of ${DISPLAY}`,
+        `[claudeswitcher] rules: added allow Bash rule in the ${source} settings of ${DISPLAY}`,
+        `[claudeswitcher] rules: replaced allow Bash rule with Bash rule in the ${source} settings of ${DISPLAY}`,
+        `[claudeswitcher] rules: removed allow Bash rule in the ${source} settings of ${DISPLAY}`,
       ])
     })
   }
@@ -444,7 +444,7 @@ describe('edit of a Claude Code file', () => {
     expect(fs.files.get(PROJECT_FILE)).toBe(CANONICAL)
     expect(fs.calls.filter((call) => /^(mkdir|write|rename) /.test(call))).toEqual([])
     expect(lines).toEqual([
-      `[claudeswitcher] rules: added allow rule Bash(git status) in the project settings of ${DISPLAY} failed: cannot tell whether ${PROJECT_FILE} is the user settings file`,
+      `[claudeswitcher] rules: added allow Bash rule in the project settings of ${DISPLAY} failed: cannot tell whether ${PROJECT_FILE} is the user settings file`,
     ])
   })
 
@@ -466,13 +466,50 @@ describe('edit of a Claude Code file', () => {
     expect(kept.calls.filter((call) => call.startsWith('rmdir'))).toEqual([])
   })
 
+  it('logs a rule by its tool name only, for an add, a remove, a replace and a refusal', async () => {
+    const secret = 'Bash(curl -u demo:hunter2 https://example.test *)'
+    const other = 'Bash(curl -u demo:hunter3 https://example.test *)'
+    const fs = fakeFs({ [LOCAL_FILE]: CANONICAL })
+    const { rules, lines } = service({ fs })
+    expect(await rules.edit(FOLDER, allow('add', secret, 'local'))).toEqual({ ok: true })
+    expect(await rules.edit(FOLDER, allow('replace', secret, 'local', other))).toEqual({ ok: true })
+    expect(await rules.edit(FOLDER, allow('add', other, 'local'))).toEqual({ ok: false, code: 'duplicate' })
+    expect(await rules.edit(FOLDER, allow('remove', other, 'local'))).toEqual({ ok: true })
+    expect(lines).toEqual([
+      `[claudeswitcher] rules: added allow Bash rule in the local settings of ${DISPLAY}`,
+      `[claudeswitcher] rules: replaced allow Bash rule with Bash rule in the local settings of ${DISPLAY}`,
+      `[claudeswitcher] rules: refused (duplicate): added allow Bash rule in the local settings of ${DISPLAY}`,
+      `[claudeswitcher] rules: removed allow Bash rule in the local settings of ${DISPLAY}`,
+    ])
+    for (const text of ['hunter2', 'hunter3', 'curl', 'example.test']) expect(lines.join('\n')).not.toContain(text)
+  })
+
+  it('logs a failed write of such a rule by its tool name too', async () => {
+    const fs = fakeFs({ [USER_FILE]: CANONICAL })
+    fs.renameError = 'EIO'
+    const { rules, lines } = service({ fs })
+    expect(await rules.edit(FOLDER, allow('add', 'Bash(curl -u demo:hunter2 https://example.test *)', 'user'))).toEqual({
+      ok: false,
+      code: 'write-failed',
+    })
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/^\[claudeswitcher\] rules: added allow Bash rule in the user settings of .* failed: /)
+    expect(lines[0]).not.toContain('hunter2')
+  })
+
+  it('logs no text of a rule that does not parse (it is refused before any write)', async () => {
+    const { rules, lines } = service({ fs: fakeFs({ [LOCAL_FILE]: CANONICAL }) })
+    expect(await rules.edit(FOLDER, allow('add', 'not a rule (hunter2', 'local'))).toMatchObject({ ok: false })
+    expect(lines.join('\n')).not.toContain('hunter2')
+  })
+
   it('logs a failed write without any of the file\'s text', async () => {
     const fs = fakeFs({ [USER_FILE]: CANONICAL })
     fs.renameError = 'EIO'
     const { rules, lines } = service({ fs })
     expect(await rules.edit(FOLDER, allow('add', 'Bash(git status)', 'user'))).toEqual({ ok: false, code: 'write-failed' })
     expect(lines).toHaveLength(1)
-    expect(lines[0]).toMatch(/^\[claudeswitcher\] rules: added allow rule Bash\(git status\) in the user settings of .* failed: /)
+    expect(lines[0]).toMatch(/^\[claudeswitcher\] rules: added allow Bash rule in the user settings of .* failed: /)
     expect(lines.join('\n')).not.toContain('invented')
     expect(lines.join('\n')).not.toContain('opus')
     expect(fs.files.get(USER_FILE)).toBe(CANONICAL)

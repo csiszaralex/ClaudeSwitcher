@@ -292,7 +292,7 @@ The app's matching is stricter than Claude Code's, so a miss only means the requ
 
 One part needs no rule: `cd` to the project folder itself, written as a Windows path or as Git Bash writes it (`cd /p/proj/alpha` in the project `P:\proj\alpha`), in any letter case. Any other `cd` (`cd sub`, `cd ..`) needs a rule of its own.
 
-Each allow by an app rule is counted on the session's row: a grey **"szabály N"** (rule N) tag, N being the requests the app rules allowed since your last own prompt to the session. It starts again at 0 with your next prompt, the way the **"auto N"** tag does, and its tooltip names the last rule (**"Az app ezzel a szabállyal engedélyezett: Bash(git commit *)"**). The row does not turn green: the session is not in a mode, a rule fired. The log gets a line for each allow, with the session, the tool's name and the rule, never the command.
+Each allow by an app rule is counted on the session's row: a grey **"szabály N"** (rule N) tag, N being the requests the app rules allowed since your last own prompt to the session. It starts again at 0 with your next prompt, the way the **"auto N"** tag does, and its tooltip names the last rule (**"Az app ezzel a szabállyal engedélyezett: Bash(git commit *)"**). The row does not turn green: the session is not in a mode, a rule fired. The log gets a line for each allow, with the session, the tool's name and the rule by its tool name (`app rule: allowed Bash of session … by the Bash rule`), never the rule's text or the command: a rule can hold a secret, such as a password in a `curl` line.
 
 #### The rules tab
 

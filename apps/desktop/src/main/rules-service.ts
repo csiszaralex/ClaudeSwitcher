@@ -15,7 +15,7 @@ import {
   type RuleEditResult,
   type SettingsFs,
 } from '@claudeswitcher/core'
-import { errorMessage } from '../shared/error-message.js'
+import { errorMessage, jsonProblem } from '../shared/error-message.js'
 import type {
   OpenRulesFileReply,
   PickFolderReply,
@@ -27,6 +27,7 @@ import type {
   RuleSourceReply,
   RulesLoadReply,
 } from '../shared/setup-channels.js'
+import { ruleLabel } from '../shared/app-rules.js'
 import type { AppRules } from './app-rules.js'
 
 /**
@@ -110,16 +111,6 @@ function errorCode(error: unknown): string | undefined {
   return error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined
 }
 
-/**
- * Why a file that exists cannot be shown, in English, from the error alone. A JSON parse error's
- * message can quote a part of the text (V8: `Unexpected token 'x', "…" is not valid JSON`), and
- * the user file holds the token, so only the line and column are taken from it.
- */
-function parseProblem(error: unknown): string {
-  const at = /\(line (\d+) column (\d+)\)/.exec(errorMessage(error))
-  return at?.[1] !== undefined && at[2] !== undefined ? `not valid JSON (line ${at[1]}, column ${at[2]})` : 'not valid JSON'
-}
-
 /** A refusal of `applyRuleEdit`, thrown inside the write's transform, so nothing is written. */
 class EditRefused extends Error {
   constructor(readonly refusal: Extract<RuleEditResult, { ok: false }>['refusal']) {
@@ -168,15 +159,15 @@ function coreEdit(edit: RuleEditRequest): RuleEdit {
   return { kind: edit.kind, op: edit.op, rule: edit.rule, ...(edit.next === undefined ? {} : { next: edit.next }) }
 }
 
-/** The log's words for an edit: the rule texts only (rules are configuration), never a file's text. */
+/** The log's words for an edit: the rules by their tool name (`ruleLabel`), never a rule's or a file's text. */
 function editText(edit: RuleEditRequest): string {
   switch (edit.op) {
     case 'add':
-      return `added ${edit.kind} rule ${edit.rule}`
+      return `added ${edit.kind} ${ruleLabel(edit.rule)}`
     case 'remove':
-      return `removed ${edit.kind} rule ${edit.rule}`
+      return `removed ${edit.kind} ${ruleLabel(edit.rule)}`
     case 'replace':
-      return `replaced ${edit.kind} rule ${edit.rule} with ${edit.next ?? ''}`
+      return `replaced ${edit.kind} ${ruleLabel(edit.rule)} with ${ruleLabel(edit.next ?? '')}`
   }
 }
 
@@ -232,7 +223,7 @@ export function createRulesService(options: RulesServiceOptions): RulesService {
     try {
       parsed = JSON.parse(raw)
     } catch (error) {
-      return { source, state: 'unreadable', message: parseProblem(error) }
+      return { source, state: 'unreadable', message: jsonProblem(error) }
     }
     const read = readPermissionLists(parsed)
     if (!read.ok) {

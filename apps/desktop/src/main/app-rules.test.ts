@@ -7,6 +7,8 @@ import { appRuleOutcomeLine, appRulesPath, createAppRules } from './app-rules.js
 const FILE = appRulesPath('p:\\invented\\userData')
 const RULE = 'Bash(git commit *)'
 const PUSH = 'Bash(git push *)'
+/** An invented rule holding an invented secret, valid as an app rule. */
+const SECRET_RULE = 'Bash(curl -u demo:hunter2 https://example.test *)'
 
 /** An in-memory file system: enough for `transformSettingsFile` and `load`, no disk involved. */
 function memoryFs(files: Map<string, string>): SettingsFs & { writes: number } {
@@ -138,6 +140,35 @@ describe('createAppRules: load', () => {
     expect(await t.store.add('P:\\proj\\alpha', [PUSH])).toEqual({ ok: false, code: 'file-unreadable' })
     expect(t.file()).toBe(content)
     expect(t.fs.writes).toBe(0)
+  })
+})
+
+describe('createAppRules: the log holds no rule text', () => {
+  it('logs a file that does not parse by its position only', async () => {
+    const t = await setup('{ "version": 1, "marker-7d1f": hunter2 }')
+    expect(t.lines).toHaveLength(1)
+    expect(t.lines[0]).toMatch(/^\[claudeswitcher\] app rules: none; the file does not parse \(not valid JSON.*\), and is not written until fixed$/)
+    expect(t.lines[0]).not.toContain('marker-7d1f')
+    expect(t.lines[0]).not.toContain('hunter2')
+  })
+
+  it('logs the change lines of a rule by its tool name only', async () => {
+    const t = await setup()
+    const other = 'Bash(curl -u demo:hunter3 https://example.test *)'
+    expect(await t.store.add('P:\\proj\\alpha', [SECRET_RULE, RULE])).toEqual({ ok: true, changed: true })
+    expect(await t.store.replace('P:\\proj\\alpha', SECRET_RULE, other)).toEqual({ ok: true, changed: true })
+    expect(await t.store.remove('P:\\proj\\alpha', other)).toEqual({ ok: true, changed: true })
+    expect(t.lines).toEqual([
+      '[claudeswitcher] app rules: added Bash rule, Bash rule for P:\\proj\\alpha',
+      '[claudeswitcher] app rules: replaced Bash rule with Bash rule for P:\\proj\\alpha',
+      '[claudeswitcher] app rules: removed Bash rule for P:\\proj\\alpha',
+    ])
+    expect(t.lines.join('\n')).not.toMatch(/hunter|curl|example\.test/)
+  })
+
+  it('logs a rule the file holds and the reader drops by its tool name only', async () => {
+    const t = await setup(fileOf([{ folder: 'P:\\proj\\alpha', rules: ['Bash(curl -u demo:hunter2 "https://example.test" *)'] }]))
+    expect(t.lines).toEqual(['[app-rules] dropped the Bash rule of P:\\proj\\alpha: quote'])
   })
 })
 
@@ -317,13 +348,18 @@ describe('createAppRules: the watch', () => {
 })
 
 describe('appRuleOutcomeLine', () => {
-  it('names the session, the tool and the rule, never the command', () => {
+  it('names the session, the tool and the rule by its tool name, never the rule or the command', () => {
     const session = '6f1c2a3e-0000-4000-8000-0000000000a1'
     // The outcome carries no command at all; the line is built from these fields only.
     const command = 'git commit -m "invented-message-7d1f"'
     const allowed = appRuleOutcomeLine({ sessionId: session, toolName: 'Bash', result: { ok: true }, source: 'app-rule', rule: RULE })
-    expect(allowed).toBe(`[claudeswitcher] app rule: allowed Bash of session ${session} by ${RULE}`)
+    expect(allowed).toBe(`[claudeswitcher] app rule: allowed Bash of session ${session} by the Bash rule`)
     expect(allowed).not.toContain(command)
+    expect(allowed).not.toContain(RULE)
+    const secret = appRuleOutcomeLine({ sessionId: session, toolName: 'Bash', result: { ok: true }, source: 'app-rule', rule: SECRET_RULE })
+    expect(secret).toBe(`[claudeswitcher] app rule: allowed Bash of session ${session} by the Bash rule`)
+    const unreadable = appRuleOutcomeLine({ sessionId: session, toolName: 'Bash', result: { ok: true }, source: 'app-rule', rule: 'x (hunter2' })
+    expect(unreadable).toBe(`[claudeswitcher] app rule: allowed Bash of session ${session} by the unreadable rule`)
     const refused = appRuleOutcomeLine({
       sessionId: session,
       toolName: 'Bash',
@@ -332,7 +368,7 @@ describe('appRuleOutcomeLine', () => {
       rule: RULE,
     })
     expect(refused).toBe(
-      `[claudeswitcher] app rule: the allow of Bash of session ${session} by ${RULE} was refused: This request is already closed.`,
+      `[claudeswitcher] app rule: the allow of Bash of session ${session} by the Bash rule was refused: This request is already closed.`,
     )
   })
 })

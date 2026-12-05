@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appRuleDecision, readAppRuleProjects, readAppRules, type AppRuleProject, type AppRuleRequest } from './app-rules.js'
+import { appRuleDecision, readAppRuleProjects, readAppRules, ruleLabel, type AppRuleProject, type AppRuleRequest } from './app-rules.js'
 
 // Invented data only.
 const RULE = 'Bash(git commit *)'
@@ -140,7 +140,21 @@ describe('readAppRules', () => {
     // The refused rule, the duplicate rule, the non-string rule, the relative folder, the second
     // entry of the same project, the rules that are not a list, the entry that is not an object.
     expect(lines).toHaveLength(7)
-    expect(lines.some((line) => line.includes('Bash(*)') && line.includes('wildcard-only'))).toBe(true)
+    expect(lines.some((line) => line.includes('the Bash rule') && !line.includes('Bash(*)') && line.includes('wildcard-only'))).toBe(true)
+  })
+})
+
+describe('ruleLabel', () => {
+  it('names a rule by its tool name, and never holds its text', () => {
+    expect(ruleLabel('Bash(curl -u demo:hunter2 https://example.test *)')).toBe('Bash rule')
+    expect(ruleLabel('mcp__github')).toBe('mcp__github rule')
+    expect(ruleLabel('WebFetch(domain:example.test)')).toBe('WebFetch rule')
+  })
+
+  it('calls anything that is not one rule in the Tool(content) form an unreadable rule', () => {
+    for (const text of ['', 'Bash(', 'Bash()', 'not a rule hunter2', 'Bash(a)\nBash(b)', '(hunter2)']) {
+      expect(ruleLabel(text)).toBe('unreadable rule')
+    }
   })
 })
 

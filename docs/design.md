@@ -1408,7 +1408,8 @@ decisions:
   gets no rule, and one that `cd`s out loses it. Whether the registry `cwd` itself stays the start
   folder after a `cd` or `/cd` is not measured (live test L4). A session not in the registry yet
   gets no rule. The host reports each allow with its source and rule (`auto-decided`); main logs
-  the session, the tool and the rule, never the command (`appRuleOutcomeLine`).
+  the session, the tool and the rule by its tool name, never the rule's text or the command
+  (`appRuleOutcomeLine`, `shared/app-rules.ts` `ruleLabel`).
 - *A strict matcher, a subset of Claude Code's* (core `app-rule.ts`, pure, also in `/browser` for
   the editor's preview). When in doubt it refuses the rule or misses the request, and a miss only
   shows the request in the list. Which rules may be app rules (`appRuleProblem`, checked on save,

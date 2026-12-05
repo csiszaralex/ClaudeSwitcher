@@ -12,8 +12,8 @@ import {
   type SettingsFs,
 } from '@claudeswitcher/core'
 import type { AutoDecidedOutcome } from '../daemon-host/host.js'
-import { APP_RULES_VERSION, readAppRules, type AppRuleProject } from '../shared/app-rules.js'
-import { errorMessage } from '../shared/error-message.js'
+import { APP_RULES_VERSION, readAppRules, ruleLabel, type AppRuleProject } from '../shared/app-rules.js'
+import { errorMessage, jsonProblem } from '../shared/error-message.js'
 import { activeLanguage, formatMessage } from '../shared/i18n.js'
 import type { MessageKey } from '../shared/message-keys.js'
 
@@ -216,7 +216,7 @@ export function createAppRules(options: AppRulesOptions): AppRules {
     try {
       parsed = JSON.parse(raw)
     } catch (error) {
-      options.log(`[claudeswitcher] app rules: none; the file does not parse, and is not written until fixed: ${errorMessage(error)}`)
+      options.log(`[claudeswitcher] app rules: none; the file does not parse (${jsonProblem(error)}), and is not written until fixed`)
       return { projects: [], unreadable: true }
     }
     // As `current` for a write: `{}` holds no rule, and writing over it loses nothing.
@@ -341,7 +341,7 @@ export function createAppRules(options: AppRulesOptions): AppRules {
       if (rules.length === 0) return Promise.resolve({ ok: false, code: 'no-rules' })
       const refused = refusedRule(rules)
       if (refused !== undefined) return Promise.resolve(refused)
-      return change(`added ${rules.join(', ')} for ${target.display}`, (list) => {
+      return change(`added ${rules.map(ruleLabel).join(', ')} for ${target.display}`, (list) => {
         const index = indexOf(list, target.key)
         const project = list[index] ?? { folder: target.display, rules: [] }
         for (const rule of rules) if (!project.rules.includes(rule)) project.rules.push(rule)
@@ -354,7 +354,7 @@ export function createAppRules(options: AppRulesOptions): AppRules {
       if (target === undefined) return Promise.resolve({ ok: false, code: 'folder-invalid' })
       const refused = refusedRule([next])
       if (refused !== undefined) return Promise.resolve(refused)
-      return change(`replaced ${old} with ${next} for ${target.display}`, (list) => {
+      return change(`replaced ${ruleLabel(old)} with ${ruleLabel(next)} for ${target.display}`, (list) => {
         const rules = list[indexOf(list, target.key)]?.rules
         const at = rules?.indexOf(old) ?? -1
         if (rules === undefined || at === -1) return { ok: false, code: 'rule-missing' }
@@ -367,7 +367,7 @@ export function createAppRules(options: AppRulesOptions): AppRules {
     remove(folder, rule) {
       const target = folderOf(folder)
       if (target === undefined) return Promise.resolve({ ok: false, code: 'folder-invalid' })
-      return change(`removed ${rule} for ${target.display}`, (list) => {
+      return change(`removed ${ruleLabel(rule)} for ${target.display}`, (list) => {
         const index = indexOf(list, target.key)
         const project = list[index]
         if (project === undefined || !project.rules.includes(rule)) return { ok: false, code: 'rule-missing' }
@@ -382,12 +382,13 @@ export function createAppRules(options: AppRulesOptions): AppRules {
 
 /**
  * The main log's line about an app rule's allow (`daemon-host/host.ts` `createHostAutoDecider`):
- * the session, the tool's name and the rule, never the command or any other tool input (the
- * outcome carries none), as the auto-accept mode's lines (`main/auto-accept.ts`).
+ * the session, the tool's name and the rule by its tool name (`ruleLabel`), never the rule's text,
+ * the command or any other tool input (the outcome carries none), as the auto-accept mode's lines
+ * (`main/auto-accept.ts`).
  */
 export function appRuleOutcomeLine(outcome: Extract<AutoDecidedOutcome, { source: 'app-rule' }>): string {
   const { sessionId, toolName, rule, result } = outcome
   return result.ok
-    ? `[claudeswitcher] app rule: allowed ${toolName} of session ${sessionId} by ${rule}`
-    : `[claudeswitcher] app rule: the allow of ${toolName} of session ${sessionId} by ${rule} was refused: ${result.reason}`
+    ? `[claudeswitcher] app rule: allowed ${toolName} of session ${sessionId} by the ${ruleLabel(rule)}`
+    : `[claudeswitcher] app rule: the allow of ${toolName} of session ${sessionId} by the ${ruleLabel(rule)} was refused: ${result.reason}`
 }
