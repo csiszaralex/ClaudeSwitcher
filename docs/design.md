@@ -662,8 +662,14 @@ does not find Git Bash.
 
 ### 3.6 Writing permission rules (documented)
 
-The TUI's "Yes, and don't ask again" writes into the `.claude/settings.local.json` of the **git
-repo root**. Machine level: `~/.claude/settings.json` → `permissions.allow`. Syntax:
+The TUI's "Yes, and don't ask again" writes into the project's `.claude/settings.local.json`. **On
+Windows that is the one in the session's primary working directory**, the folder the shared
+`.claude/settings.json` is read from too. Only off Windows, for a session started in a subfolder of
+a git repository, is it the one at the repository root, and even there not outside a git
+repository, when the root is the home folder, or when the root or its `.git` or `.claude` entry is
+not owned by the user (https://code.claude.com/docs/en/settings, "Where Claude Code keeps the local
+file in a git repository", read 2026-12-03; the rules design §1.4). (Corrected 2026-12-05: this
+said "the git repo root" for every platform.) Machine level: `~/.claude/settings.json` → `permissions.allow`. Syntax:
 `Bash(pnpm test *)`, `Read(./.env)`, `WebFetch(domain:example.com)`. Evaluation: deny → ask →
 allow, the first match decides. **A file edit approval (`Edit`/`Write`) cannot be saved to a
 file**: in the TUI too it lasts only until the end of the session.
@@ -878,7 +884,10 @@ PermissionRequest ─→ PendingDecision, the HTTP response suspended
 **Project and machine level rule.** Claude Code's suggestion (`permission_suggestions`) **appears
 editable**; the user can rewrite it (narrow it), and Claude Code itself writes the approved
 version (`localSettings` / `userSettings`). The app writes no settings file. The machine level
-option asks for a separate confirmation, because it affects every session.
+option asks for a separate confirmation, because it affects every session. (Since changed: these
+buttons still leave the writing to Claude Code, but the settings window's rules tab edits the
+permission lists of the settings files itself, and the fourth button, "Itt mindig", saves an app
+rule; see "App rules" in §7.)
 
 **Session rule (added 2026-11-28, unmeasured until the owner's live test).** The third rule
 button, "Sessionszabály" (key S, the letter the edit kind already uses for its session option;
@@ -933,7 +942,8 @@ Not IO-free; the Node-free part is available through the `/browser` entry point 
     an invalid edit, not a silent pass.
 - **`SettingsWriter`**: stays for installing the hooks, as in the monitor milestone (atomic,
   queued, parse-safe). **The approve milestone does not use it to write rules**: Claude Code does
-  that. Only `ENOENT` counts as a missing file; every other read error and a persistently empty
+  that. (Since changed: the rules tab writes the permission lists through it, and the app rules
+  store its own file, see "App rules" in §7.) Only `ENOENT` counts as a missing file; every other read error and a persistently empty
   read throws; before the rename it checks by `mtimeMs` and size that nobody else wrote the file in
   the meantime (since changed: it compares the content, not the mtime and the size,
   `settings-writer.ts` `writeTransformed`); before the first write it makes a
@@ -1349,6 +1359,133 @@ mode in which the app allows the session's requests by itself. The decisions:
   for a request allowed between the prompt and the scan that shows it: the reset comes after it,
   so the tag leaves it out.
 
+**App rules** (2026-12-05, branch `feat/rules`). The app's own allow rules per project folder, and
+a rules tab in the settings window that shows and edits every permission rule that applies to a
+project. The full design, the documentation quotes and the task plan:
+`docs/superpowers/specs/2026-12-03-rules-design.md`; what the user sees: `README.md` "Rules". The
+decisions:
+
+- *Why the app answers, and not a rule.* Claude Code evaluates the rules of every settings file in
+  the order deny, ask, allow, and the first match decides; a more specific rule does not win
+  (https://code.claude.com/docs/en/permissions, read 2026-12-03). So the owner's user-level ask
+  `Bash(git commit *)` beats a project allow for the same command. A `PreToolUse` allow does not
+  bypass an ask rule either; the `PermissionRequest` hook runs exactly when Claude Code is about to
+  prompt, and the hooks reference limits its `allow` only by deny rules ("The hook can't approve
+  what a deny rule refuses"). The app already decides there, so an app rule answers with the
+  panel's plain allow (`shared/auto-accept.ts` `ALLOW_DECISION`): never `updatedPermissions` (a
+  rule Claude Code writes would be shadowed by the same ask), never `updatedInput` (which Claude
+  Code evaluates against the ask rules again), never `deny`. That the panel's A lets a global-ask
+  request through, the owner confirmed live (spec §5, answer 7); an app rule's allow of one, and
+  what a deny rule does to the hook, are live tests L1 and L2.
+- *Its own file.* `app-rules.json` in `userData` (`main/app-rules.ts`), not `config.json`:
+  `loadConfig` answers a broken `config.json` with the defaults, and a settings save rewrites it; a
+  permission store should share neither fate with a hotkey. `{ "version": 1, "projects": [{
+  "folder", "rules" }] }`, the folder in its display form (core `projectFolder`) and compared by
+  `projectKey` (ASCII letters folded only: NTFS keeps some non-ASCII case pairs as two folders).
+  Read strictly and failing closed (`shared/app-rules.ts` `readAppRules`): a file that does not
+  parse, another version, or `projects` not a list means no app rules, and the store never writes
+  that file; a bad entry or rule is dropped with a log line and the rest is used, but a write is
+  refused too, since rewriting the file would silently delete the user's hand-written line. Every
+  change runs inside core `transformSettingsFile` on the file as read at that moment
+  (`backup: false`). The store polls the file's stat every 2 s (`fs.watchFile`), so a hand edit, a
+  removed rule included, reaches the daemon host while the app runs; a file broken by hand means no
+  rules from then on. Reads and writes run one after the other, so a read never brings back the
+  rules from before a write. Main sends the projects to the host with `start` and in an
+  `app-rules` message on every change (`daemon-host/protocol.ts`), read there with the same
+  reader. An app rule lasts until it is removed.
+- *Decided where the auto-accept mode decides.* The host's decider (`daemon-host/host.ts`
+  `createHostAutoDecider`) asks the mode first and the app rules second, inside
+  `DecisionBroker.hold` before the broker's first emit, so a request a rule allows never reaches the
+  list, a toast or the tray (see "Auto-accept per session"). The broker passes the session's
+  registry facts (daemon `session-store.ts` `sessionFacts`: `cwd`, `entrypoint`; the third
+  argument of `hold`), and stays ignorant of rules. `appRuleDecision` allows only a readable,
+  held `tool` request that does not turn off the sandbox, not in plan mode, of a session the
+  registry lists whose source does not stand out (VS Code or the CLI), whose registry `cwd` is
+  exactly a project with rules (no inheritance into subfolders: Claude Code too reads a project's
+  `.claude` from the session's own folder), with the request's `cwd` inside that project, and
+  every call of the command matched. **The project is the registry `cwd`, not the request's**: the
+  hook's `cwd` follows the agent's `cd`, so a session started elsewhere that `cd`s into the project
+  gets no rule, and one that `cd`s out loses it. Whether the registry `cwd` itself stays the start
+  folder after a `cd` or `/cd` is not measured (live test L4). A session not in the registry yet
+  gets no rule. The host reports each allow with its source and rule (`auto-decided`); main logs
+  the session, the tool and the rule, never the command (`appRuleOutcomeLine`).
+- *A strict matcher, a subset of Claude Code's* (core `app-rule.ts`, pure, also in `/browser` for
+  the editor's preview). When in doubt it refuses the rule or misses the request, and a miss only
+  shows the request in the list. Which rules may be app rules (`appRuleProblem`, checked on save,
+  on load and again when matching): Bash and PowerShell with a literal prefix and at most one
+  trailing `*` (`p *` = `p:*`, `p*`, or an exact command), never the bare tool, wildcard-only
+  content, a quote, content that starts with no ASCII letter or digit, or an inner `*`;
+  `WebFetch(domain:<host>)`, and `domain:*.<host>` for a host of at least two labels (`*.com` is
+  as broad as `domain:*`); the full MCP tool name.
+  A single-word prefix and every `domain:*.` rule need a confirmation (`needsConfirmation`: without
+  a public suffix list `*.co.uk` cannot be told from `*.example.com`), and so does a project that
+  is a whole drive or share (`renderer/rule-editor.ts` `isVolumeRoot`). A Bash command is split by
+  `splitStrict`, which returns the calls only when the whole command fits its grammar (plain
+  words, `'…'`, `"…"` without `$` or a backtick, the separators `&&`, `||`, `;`, `|` and newline,
+  the descriptor duplications, and the one substitution `"$(cat <<'X'` … `X` `)"` with a quoted
+  delimiter) and `undefined` for anything else, so a substitution, a redirection, a glob, a
+  background `&` or an assignment prefix never matches. Every call must match a rule; the one
+  exempt call is `cd` to the project folder itself (the owner's answer, spec §5). PowerShell is
+  matched only as one plain call. The grammar in full: the doc comments of `splitStrict` and
+  `appRuleMatch`.
+- *Saving from the panel.* "Itt mindig" (I, the fourth button of the rule box,
+  `renderer/decision-actions.ts` `offersAppRule`) sends only the request's id and the rules
+  (`decision:allow-with-app-rule`); main takes the folder from the session's registry `cwd`,
+  checks the request, the session and every rule again, saves, and only then decides with the
+  plain allow (`main/app-rule-allow.ts`). The save resolves only after the store has posted the new
+  set to the host, the decide is posted after that, and the port is ordered, so the host has the
+  rule first (the comment on `allowWithAppRule`). A failed
+  save allows nothing; a refused decide keeps the rule, which was saved on purpose. A rule saved
+  while other requests wait does not allow them: a rule is narrower and lasts, so the user should
+  see what is pending (unlike the auto-accept switch-on).
+- *The row's count.* The count since the last own prompt moved out of `main/auto-accept.ts` into
+  `main/allow-count.ts`, one count per session and source; the row gets a neutral `szabály N`
+  tag, not the mode's green (a rule fired, the session is in no mode). On the wire an entry is in
+  the mode only while it carries `allowed` (`shared/auto-accept.ts` `AutoAcceptEntry`), so an
+  entry with app rule allows only never reads as in the mode.
+- *The rules tab and its service* (`renderer/RulesTab.tsx`, `main/rules-service.ts`). It lists, for
+  one project, the user file, both project files (on Windows both under `<folder>\.claude\`, §3.6)
+  and the app rules, by kind in Claude Code's order. Its guarantees:
+  - *Only the lists leave main.* The user file holds the hook token in `env`, so the reply carries
+    only core `readPermissionLists`' lists and a state per file; a parse error is shown by line and
+    column only, because Node's `JSON.parse` message quotes the file's text.
+  - *Only known folders.* Main reads and writes only for a listed session's registry `cwd`, an app
+    rule's project, or a folder its own dialog returned in this run. That limits where the app
+    writes, not what: any valid rule can be added to a Claude Code file from the tab, which is its
+    purpose.
+  - *Only the touched list changes, and only in Claude Code's own form.* An edit is applied inside
+    `transformSettingsFile`'s transform to the file as read then (a `remove` or `replace` of a rule
+    no longer there refuses with `changed-meanwhile`). `requireCanonical` refuses, on that same
+    read, a file that is not exactly `JSON.stringify(value, null, 2)` plus a final line end, LF or
+    CRLF throughout (core `permission-lists.ts` `isCanonicalJson`; measured: Claude Code writes the
+    user file so, not measured for a project file), so the rest of the file stays byte-identical
+    and a hand-formatted file is only shown, with a button that opens it. A format-preserving JSON
+    editor was rejected: a dependency and a second parser for a form Claude Code does not produce.
+  - *Never a new user file.* `requireExisting` refuses to create `~/.claude/settings.json` (missing,
+    it means the integration is missing too), on the same read. A missing project file is created
+    by an add, with its `.claude` folder, which the service makes and removes again if nothing was
+    written. The user file keeps the one-time backup; the project files get none (it would show in
+    `git status`). A project file that is the user file (a session in the home folder) is treated
+    as the user file.
+  - *Why it still asks.* `renderer/rules-view.ts` checks every allow rule of the three files
+    against every ask and deny rule with core `ruleCovers` and says which rule gets in the way,
+    offering an app rule for a covering ask.
+- *Opening it from the overlay.* Ctrl+, (by the character, `event.key`, so the printed comma on
+  any layout; the US position only as a fallback for an IME key) and R on a row
+  (`renderer/settings-keys.ts`, with the panel letters' guard) ask main over
+  `overlay:open-settings` and `overlay:open-rules`; the renderer sends a session id, never a path
+  (`main/overlay-open.ts`). The overlay is not dismissed: it hides on the blur, since a dismiss
+  would give the focus back to the previous window instead of the setup window. The setup window
+  learns the tab to show over `setup:view` (a new window asks for it) or the `setup:show-view` push,
+  and reports its tab over `setup:tab` so main can set the width (Electron cannot resize from the
+  page).
+- *Security.* The guards, risk by risk (an over-broad rule, a compound command, a hidden
+  substitution, a redirection, env prefixes and wrappers, option tricks, a spoofed `cwd`, symlinks
+  and `subst`, headless runs, the sandbox, plan mode, a deny rule, a compromised renderer, the
+  token, two writers, a broken file): spec §3. Accepted there: a junction inside the project counts
+  as inside, and `git commit --amend` matches `Bash(git commit *)`, since the rule is as wide as it
+  reads.
+
 **The GUI's languages** (issue #8, 2026-11-30). Every text the user sees is a message of a
 language file, and every language is one: the built-in `hu.yml` and `en.yml`
 (`apps/desktop/src/languages/`) and the user's own `<code>.yml` in `userData\languages` go
@@ -1675,6 +1812,7 @@ Electron 45, see §4 and `apps/desktop/package.json`.)
 | ~~The interception takes the prompt away from Remote Control~~ | — | measured: it does not (§3.7) |
 | A statusLine hides the footer's key hints | the terminal loses `esc to interrupt`, `? for shortcuts` | only on request (the setup window's checkbox), and the line it prints is useful by itself: the model and the limits (§3.5) |
 | A too broad rule is added at project or machine level | a lasting, unintended permission | the rule appears editable, and the machine level asks for a separate confirmation |
+| An app rule allows more than the user meant | commands run unseen in that project | a strict subset of Claude Code's matching, broad forms refused or confirmed, VS Code and CLI sessions of the exact project folder only, no deny lifted ("App rules" in §7; the rules design §3) |
 | The app "allows" a question without an answer | the session goes on with a wrong assumption | the `DecisionModel` gives `allow` for a question only with a chosen option |
 | Undocumented behaviour changes with a Claude Code update | a feature breaks silently | the raw hook log (`CLAUDESWITCHER_HOOK_LOG`) shows it quickly; the contract tests rest on the measured payloads |
 
