@@ -148,11 +148,13 @@ describe('ruleLabel', () => {
   it('names a rule by its tool name, and never holds its text', () => {
     expect(ruleLabel('Bash(curl -u demo:hunter2 https://example.test *)')).toBe('Bash rule')
     expect(ruleLabel('mcp__github')).toBe('mcp__github rule')
+    expect(ruleLabel('mcp__demo__*')).toBe('mcp__demo__* rule')
+    expect(ruleLabel('mcp__demo__run')).toBe('mcp__demo__run rule')
     expect(ruleLabel('WebFetch(domain:example.test)')).toBe('WebFetch rule')
   })
 
-  it('calls anything that is not one rule in the Tool(content) form an unreadable rule', () => {
-    for (const text of ['', 'Bash(', 'Bash()', 'not a rule hunter2', 'Bash(a)\nBash(b)', '(hunter2)']) {
+  it('calls anything that is not one rule of a settings file an unreadable rule', () => {
+    for (const text of ['', 'Bash(', 'Bash()', 'not a rule hunter2', 'Bash(a)\nBash(b)', '(hunter2)', 'Bash(hunter2) ', 'mcp__demo(hunter2)']) {
       expect(ruleLabel(text)).toBe('unreadable rule')
     }
   })

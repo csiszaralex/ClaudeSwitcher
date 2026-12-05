@@ -162,6 +162,35 @@ describe('the rules tab', () => {
     })
   })
 
+  it('removes a malformed rule written by hand, and corrects one from its text', async () => {
+    const sources: RuleSourceReply[] = [
+      { source: 'user', state: 'ok', lists: lists() },
+      { source: 'project', state: 'ok', lists: lists({ deny: ['Bash()', 'Bash(rm -rf x) ', 'mcp__demo__*'] }) },
+      { source: 'local', state: 'missing' },
+      { source: 'app', state: 'ok', lists: lists() },
+    ]
+    const api = await renderTab({ [ALPHA]: sources })
+    const user = userEvent.setup()
+    const deny = 'Tiltás (deny)'
+    await user.click(within(ruleRow(PROJECT, 'Bash()', deny)).getByRole('button', { name: 'Törlés' }))
+    await waitFor(() => {
+      expect(api.editRule.mock.calls).toEqual([[ALPHA, { source: 'project', kind: 'deny', op: 'remove', rule: 'Bash()' }]])
+    })
+    await user.click(within(ruleRow(PROJECT, 'Bash(rm -rf x) ', deny)).getByRole('button', { name: 'Módosítás' }))
+    expect(screen.getByRole('textbox', { name: 'Módosítás' })).toHaveProperty('value', 'Bash(rm -rf x) ')
+    await user.click(screen.getByRole('button', { name: 'Mentés' }))
+    await waitFor(() => {
+      expect(api.editRule.mock.calls[1]).toEqual([
+        ALPHA,
+        { source: 'project', kind: 'deny', op: 'replace', rule: 'Bash(rm -rf x) ', next: 'Bash(rm -rf x)' },
+      ])
+    })
+    await user.click(within(ruleRow(PROJECT, 'mcp__demo__*', deny)).getByRole('button', { name: 'Törlés' }))
+    await waitFor(() => {
+      expect(api.editRule.mock.calls[2]).toEqual([ALPHA, { source: 'project', kind: 'deny', op: 'remove', rule: 'mcp__demo__*' }])
+    })
+  })
+
   it('changes a rule in place', async () => {
     const api = await renderTab({ [ALPHA]: OWNER_CASE })
     const user = userEvent.setup()

@@ -404,8 +404,10 @@ export function createRulesService(options: RulesServiceOptions): RulesService {
     async edit(folder, edit) {
       const project = allowed(folder)
       if (project === undefined) return { ok: false, code: 'folder-refused' }
-      // The rule texts' form, before anything is touched: core's own check, on an empty settings
-      // object (where only these refusals can come before `changed-meanwhile`).
+      // The form of the text to write (`add`'s rule, `replace`'s `next`), before anything is touched:
+      // core's own check, on an empty settings object (where only these refusals can come before
+      // `changed-meanwhile`). The rule a `remove` or `replace` names is not read as a rule, so a
+      // malformed one written by hand can be removed or corrected.
       const probe = applyRuleEdit({}, coreEdit(edit))
       if (!probe.ok && probe.refusal !== 'changed-meanwhile') return { ok: false, code: editRefusalCode(probe.refusal) }
       return edit.source === 'app' ? editApp(project, edit) : editFile(project, edit.source, edit)

@@ -159,7 +159,9 @@ export interface RuleEditRequest {
 /**
  * Why an edit was refused; nothing was written:
  * - `invalid-request`, `folder-refused`: as `RulesRequestRefusal`;
- * - `invalid-rule`: `rule` or `next` is not exactly one rule in core `rule-text.ts` `formatRule` form;
+ * - `invalid-rule`: the text to write (`add`'s `rule`, `replace`'s `next`) is not one rule of a
+ *   settings file (core `app-rule.ts` `settingsRuleTool`); the rule a `remove` or `replace` names
+ *   only has to be in the list;
  * - `app-rule-refused`: an app rule core `appRuleProblem` refuses (`problem`);
  * - `duplicate`: the list already has the rule to add, or the new text of a `replace`;
  * - `changed-meanwhile`: the rule to remove or replace is no longer in the list as read now; the

@@ -8,6 +8,7 @@ import {
   needsConfirmation,
   parseRules,
   ruleCovers,
+  settingsRuleTool,
 } from '@claudeswitcher/core/browser'
 import { appRuleProblemText } from '../shared/app-rules.js'
 import { t } from '../shared/i18n.js'
@@ -311,12 +312,6 @@ function appRuleOffer(rule: string, folder: string, app: RuleSourceReply | undef
   return appRuleConfirmations(rule, folder).length > 0 ? { kind: 'confirm' } : { kind: 'add' }
 }
 
-/** The tool of a rule, `undefined` for a text that is not one rule. */
-function toolOf(rule: string): string | undefined {
-  const parsed = parseRules(rule)
-  return parsed.ok && parsed.rules.length === 1 ? parsed.rules[0]?.toolName : undefined
-}
-
 /**
  * Whether an `unknown` coverage is worth a note: only between two Bash or two PowerShell rules, where
  * it means a `*` that is not the trailing one (or content of wildcards only). For other tools
@@ -324,8 +319,8 @@ function toolOf(rule: string): string | undefined {
  * put a note under every Read or Edit rule.
  */
 function unknownMatters(outer: string, inner: string): boolean {
-  const tool = toolOf(inner)
-  return tool !== undefined && isCommandTool(tool) && toolOf(outer) === tool
+  const tool = settingsRuleTool(inner)
+  return tool !== undefined && isCommandTool(tool) && settingsRuleTool(outer) === tool
 }
 
 interface Covering {
@@ -440,17 +435,22 @@ export interface RuleTextCheck {
 }
 
 /**
- * Checks one rule text as the service will (core `parseRules` and `formatRule`; for an app rule also
- * `appRuleProblem`), and which confirmations an app rule needs.
+ * Checks one rule text, trimmed, as the service will, and which confirmations an app rule needs. A
+ * Claude Code file takes any rule core `settingsRuleTool` reads, the MCP server forms included; an
+ * app rule is read by core `parseRules` and `formatRule`, then checked by `appRuleProblem`.
  */
 export function checkRuleText(text: string, source: RuleSource, folder: string): RuleTextCheck {
   const trimmed = text.trim()
   if (trimmed === '') return { confirmations: [] }
+  if (source !== 'app') {
+    return settingsRuleTool(trimmed) === undefined
+      ? { problem: appRuleProblemText(trimmed, 'malformed'), confirmations: [] }
+      : { rule: trimmed, confirmations: [] }
+  }
   const parsed = parseRules(trimmed)
   const only = parsed.ok && parsed.rules.length === 1 ? parsed.rules[0] : undefined
   if (only === undefined) return { problem: appRuleProblemText(trimmed, 'malformed'), confirmations: [] }
   const rule = formatRule(only)
-  if (source !== 'app') return { rule, confirmations: [] }
   const problem = appRuleProblem(rule)
   if (problem !== undefined) return { problem: appRuleProblemText(rule, problem), confirmations: [] }
   return { rule, confirmations: appRuleConfirmations(rule, folder) }

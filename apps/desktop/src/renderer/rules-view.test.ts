@@ -275,6 +275,18 @@ describe('checkRuleText', () => {
     })
   })
 
+  it('takes the MCP server forms for a Claude Code file, never with parentheses, and not as an app rule', () => {
+    for (const rule of ['mcp__demo__*', 'mcp__demo', 'mcp__demo__run']) {
+      expect(checkRuleText(` ${rule} `, 'local', FOLDER)).toEqual({ rule, confirmations: [] })
+    }
+    expect(checkRuleText('mcp__demo(x)', 'local', FOLDER)).toEqual({
+      problem: '„mcp__demo(x)”: ez nem egy szabály Eszköz vagy Eszköz(tartalom) alakban.',
+      confirmations: [],
+    })
+    expect(checkRuleText('mcp__demo__*', 'app', FOLDER).rule).toBeUndefined()
+    expect(checkRuleText('mcp__demo__*', 'app', FOLDER).problem).toBeDefined()
+  })
+
   it('checks an app rule with appRuleProblem and asks its confirmations', () => {
     expect(checkRuleText('Bash', 'app', FOLDER).problem).toBe('„Bash”: az eszköz minden hívását engedné. Adj meg parancsot vagy domaint.')
     expect(checkRuleText('Bash', 'local', FOLDER)).toEqual({ rule: 'Bash', confirmations: [] })

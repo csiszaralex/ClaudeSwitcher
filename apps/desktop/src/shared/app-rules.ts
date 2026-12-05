@@ -1,5 +1,5 @@
 import type { AppRuleProblem } from '@claudeswitcher/core'
-import { appRuleMatch, appRuleProblem, insideProject, isRecord, parseRules, projectFolder, projectKey } from '@claudeswitcher/core/browser'
+import { appRuleMatch, appRuleProblem, insideProject, isRecord, projectFolder, projectKey, settingsRuleTool } from '@claudeswitcher/core/browser'
 import type { SessionFacts } from '@claudeswitcher/daemon'
 import type { AutoAcceptRequest } from './auto-accept.js'
 import { t } from './i18n.js'
@@ -31,15 +31,16 @@ export interface AppRuleProject {
 type Log = (line: string) => void
 
 /**
- * How a log line names a rule: by its tool name only (`Bash rule`, `mcp__github rule`), or as an
- * `unreadable rule` when `text` is not one rule in `formatRule` form (core `parseRules`). A rule's
- * text never reaches a log: Claude Code saves exact commands as rules, and such a command, like an
- * app rule's prefix (`Bash(curl -u name:password https://x *)`), can hold a secret.
+ * How a log line names a rule: by its tool name only, as core `settingsRuleTool` gives it (`Bash rule`;
+ * an MCP rule by its whole text, `mcp__github__* rule`), or as an `unreadable rule` when `text` is
+ * not one rule of a settings file. A rule's text never reaches a log: Claude Code saves exact
+ * commands as rules, and such a command, like an app rule's prefix
+ * (`Bash(curl -u name:password https://x *)`), can hold a secret. An MCP rule's text holds only
+ * name characters and `*`.
  */
 export function ruleLabel(text: string): string {
-  const parsed = parseRules(text)
-  const only = parsed.ok && parsed.rules.length === 1 ? parsed.rules[0] : undefined
-  return only === undefined ? 'unreadable rule' : `${only.toolName} rule`
+  const tool = settingsRuleTool(text)
+  return tool === undefined ? 'unreadable rule' : `${tool} rule`
 }
 
 /** One entry of the projects list, or `undefined` (logged) when the whole entry is dropped. */

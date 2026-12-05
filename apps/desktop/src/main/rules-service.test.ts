@@ -534,10 +534,27 @@ describe('edit of a Claude Code file', () => {
       allow('add', ' Bash(npm test)', 'project'),
       allow('add', 'Bash(npm test)\nBash(git status)', 'project'),
       allow('replace', 'Bash(npm test)', 'project', 'Bash(('),
+      allow('add', 'mcp__demo(x)', 'project'),
     ]) {
       expect(await rules.edit(FOLDER, edit)).toEqual({ ok: false, code: 'invalid-rule' })
     }
     expect(fs.calls).toEqual([])
+  })
+
+  it('adds and removes an MCP server rule, and removes a malformed rule written by hand', async () => {
+    const malformed = 'Bash(npm test) '
+    const fs = fakeFs({ [LOCAL_FILE]: settingsText({ permissions: { allow: [malformed] } }, 'lf') })
+    const { rules, lines } = service({ fs })
+    expect(await rules.edit(FOLDER, allow('add', 'mcp__demo__*', 'local'))).toEqual({ ok: true })
+    expect(await rules.edit(FOLDER, allow('remove', malformed, 'local'))).toEqual({ ok: true })
+    expect(fs.files.get(LOCAL_FILE)).toBe(settingsText({ permissions: { allow: ['mcp__demo__*'] } }, 'lf'))
+    expect(await rules.edit(FOLDER, allow('remove', 'mcp__demo__*', 'local'))).toEqual({ ok: true })
+    expect(fs.files.get(LOCAL_FILE)).toBe(settingsText({ permissions: { allow: [] } }, 'lf'))
+    expect(lines).toEqual([
+      `[claudeswitcher] rules: added allow mcp__demo__* rule in the local settings of ${DISPLAY}`,
+      `[claudeswitcher] rules: removed allow unreadable rule in the local settings of ${DISPLAY}`,
+      `[claudeswitcher] rules: removed allow mcp__demo__* rule in the local settings of ${DISPLAY}`,
+    ])
   })
 })
 
