@@ -3,7 +3,8 @@ import { fakeProbe, hookPayload, tempDir, writeSessionRecord } from '@claudeswit
 import { startDaemon, type Daemon, type PendingDecisionView } from '@claudeswitcher/daemon'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createHostAutoDecider } from '../daemon-host/host.js'
-import { AUTO_ACCEPT_GONE_AFTER_MS, createAutoAccept, type ModeDaemon, type ModeState } from './auto-accept.js'
+import { ALLOW_COUNT_GONE_AFTER_MS, createAllowCount } from './allow-count.js'
+import { createAutoAccept, type ModeDaemon, type ModeState } from './auto-accept.js'
 import { createNotifier } from './notifier.js'
 import { trayState } from './tray-state.js'
 
@@ -40,16 +41,20 @@ function fakeDaemon(sessions: string[], decisions: Request[]): ModeDaemon & { de
 /**
  * The main side (`createAutoAccept`) wired to the host side (`createHostAutoDecider`) as the app
  * wires them: the set goes to the host through `onSessions` (in the app over the host's port), and
- * every outcome back to `decided`.
+ * every outcome back to `decided`. The mode's sessions and counts are read from the shared counter
+ * it is given (`counts.entries()`), as the overlay's push reads them.
  */
 function setup() {
   const lines: string[] = []
   const sets: string[][] = []
   let changes = 0
+  // As `main/index.ts` routes them: only the mode's own outcomes reach it.
   const host = createHostAutoDecider((outcome) => {
-    mode.decided(outcome)
+    if (outcome.source === 'auto-accept') mode.decided(outcome)
   })
+  const counts = createAllowCount()
   const mode = createAutoAccept({
+    counts,
     log: (line) => lines.push(line),
     onChange: () => {
       changes += 1
@@ -59,7 +64,7 @@ function setup() {
       host.setSessions(sessionIds)
     },
   })
-  return { mode, host, lines, sets, changes: () => changes }
+  return { mode, counts, host, lines, sets, changes: () => changes }
 }
 
 type Setup = ReturnType<typeof setup>
@@ -67,18 +72,18 @@ type Setup = ReturnType<typeof setup>
 /** Asks the host's decider about a new request as the broker does, and tells it the outcome it gets. */
 function arrive({ host }: Setup, request: Request): UserDecision | undefined {
   const view = request as unknown as PendingDecisionView
-  const decision = host.decider.decisionFor(view)
+  const decision = host.decider.decisionFor(view, undefined)
   if (decision !== undefined) host.decider.decided(view, { ok: true })
   return decision
 }
 
 describe('createAutoAccept: switching on and off', () => {
   it('turns on for a listed session, allows its waiting request, and counts it', async () => {
-    const { mode, changes } = setup()
+    const { mode, counts, changes } = setup()
     const daemon = fakeDaemon([ALPHA], [command('r1', ALPHA), command('r2', BETA)])
     expect(await mode.set(ALPHA, true, daemon)).toBe(true)
     expect(daemon.decided).toEqual([['r1', { type: 'allow' }]])
-    expect(mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 1 }])
+    expect(counts.entries()).toEqual([{ sessionId: ALPHA, allowed: 1 }])
     expect(changes()).toBe(1)
   })
 
@@ -105,7 +110,7 @@ describe('createAutoAccept: switching on and off', () => {
   })
 
   it('leaves the waiting requests it never takes: sandbox off, a question, a plan, unreadable, released', async () => {
-    const { mode } = setup()
+    const { mode, counts } = setup()
     const waiting = [
       command('sandbox', ALPHA, { toolInput: { command: 'pnpm test', dangerouslyDisableSandbox: true } }),
       command('question', ALPHA, { kind: 'question' }),
@@ -117,31 +122,31 @@ describe('createAutoAccept: switching on and off', () => {
     await mode.set(ALPHA, true, daemon)
     expect(daemon.decided).toEqual([])
     expect(daemon.state().decisions).toHaveLength(waiting.length)
-    expect(mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
+    expect(counts.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
   })
 
   it('does not count a waiting request whose allow the daemon refused', async () => {
-    const { mode } = setup()
+    const { mode, counts } = setup()
     const refusing: ModeDaemon = {
       state: () => ({ sessions: [{ sessionId: ALPHA }], decisions: [command('r1', ALPHA)] }),
       decide: () => Promise.resolve({ ok: false, code: 'host-not-running', reason: 'The daemon is not running now.' }),
     }
     await mode.set(ALPHA, true, refusing)
-    expect(mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
+    expect(counts.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
   })
 
   it('turns on for a session the daemon knows only by a pending request, but not for an unknown one', async () => {
-    const { mode, sets } = setup()
+    const { mode, counts, sets } = setup()
     expect(await mode.set(BETA, true, fakeDaemon([ALPHA], []))).toBe(false)
-    expect(mode.entries()).toEqual([])
+    expect(counts.entries()).toEqual([])
     expect(sets).toEqual([])
     expect(await mode.set(BETA, true, fakeDaemon([ALPHA], [command('r1', BETA)]))).toBe(true)
-    expect(mode.entries()).toEqual([{ sessionId: BETA, allowed: 1 }])
+    expect(counts.entries()).toEqual([{ sessionId: BETA, allowed: 1 }])
   })
 
   it('is idempotent both ways, off forgets the count, and the host gets every change of the set', async () => {
     const t = setup()
-    const { mode, changes, sets } = t
+    const { mode, counts, changes, sets } = t
     const daemon = fakeDaemon([ALPHA, BETA], [])
     expect(await mode.set(ALPHA, true, daemon)).toBe(true)
     expect(await mode.set(ALPHA, true, daemon)).toBe(false)
@@ -149,9 +154,9 @@ describe('createAutoAccept: switching on and off', () => {
     arrive(t, command('r1', ALPHA))
     expect(await mode.set(ALPHA, false, daemon)).toBe(true)
     expect(await mode.set(ALPHA, false, daemon)).toBe(false)
-    expect(mode.entries()).toEqual([{ sessionId: BETA, allowed: 0 }])
+    expect(counts.entries()).toEqual([{ sessionId: BETA, allowed: 0 }])
     expect(await mode.set(ALPHA, true, daemon)).toBe(true)
-    expect(mode.entries()).toEqual([
+    expect(counts.entries()).toEqual([
       { sessionId: BETA, allowed: 0 },
       { sessionId: ALPHA, allowed: 0 },
     ])
@@ -166,7 +171,7 @@ describe('createAutoAccept with the host decider', () => {
     await t.mode.set(ALPHA, true, fakeDaemon([ALPHA], []))
     expect(arrive(t, command('r1', ALPHA))).toEqual({ type: 'allow' })
     expect(arrive(t, command('r2', ALPHA, { kind: 'edit', toolName: 'Write' }))).toEqual({ type: 'allow' })
-    expect(t.mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 2 }])
+    expect(t.counts.entries()).toEqual([{ sessionId: ALPHA, allowed: 2 }])
     expect(t.lines.at(-1)).toBe(`[claudeswitcher] auto-accept: allowed Write of session ${ALPHA} (2 since the last own prompt)`)
   })
 
@@ -181,7 +186,7 @@ describe('createAutoAccept with the host decider', () => {
     const t = setup()
     await t.mode.set(ALPHA, true, fakeDaemon([ALPHA, BETA], []))
     expect(arrive(t, command('r1', BETA))).toBeUndefined()
-    expect(t.mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
+    expect(t.counts.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
   })
 
   it('takes nothing once the session is off again', async () => {
@@ -197,15 +202,17 @@ describe('createAutoAccept with the host decider', () => {
     await t.mode.set(ALPHA, true, fakeDaemon([ALPHA], []))
     expect(arrive(t, command('r1', ALPHA, { released: true }))).toBeUndefined()
     expect(arrive(t, command('r2', ALPHA, { toolInput: { command: 'ls', dangerouslyDisableSandbox: true } }))).toBeUndefined()
-    expect(t.mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
+    expect(t.counts.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
   })
 
   it('does not count a refused allow, and logs its reason', async () => {
     const t = setup()
     await t.mode.set(ALPHA, true, fakeDaemon([ALPHA], []))
     const closed = { ok: false, code: 'request-closed', reason: 'closed' } as const
-    t.host.decider.decided(command('r1', ALPHA) as unknown as PendingDecisionView, closed)
-    expect(t.mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
+    const view = command('r1', ALPHA) as unknown as PendingDecisionView
+    expect(t.host.decider.decisionFor(view, undefined)).toEqual({ type: 'allow' })
+    t.host.decider.decided(view, closed)
+    expect(t.counts.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
     expect(t.changes()).toBe(1)
     expect(t.lines.at(-1)).toBe(`[claudeswitcher] auto-accept: the allow of Bash of session ${ALPHA} was refused: closed`)
   })
@@ -214,8 +221,8 @@ describe('createAutoAccept with the host decider', () => {
     const t = setup()
     await t.mode.set(ALPHA, true, fakeDaemon([ALPHA], []))
     await t.mode.set(ALPHA, false, fakeDaemon([ALPHA], []))
-    t.mode.decided({ sessionId: ALPHA, toolName: 'Bash', result: { ok: true } })
-    expect(t.mode.entries()).toEqual([])
+    t.mode.decided({ sessionId: ALPHA, toolName: 'Bash', result: { ok: true }, source: 'auto-accept' })
+    expect(t.counts.entries()).toEqual([])
     expect(t.lines.at(-1)).toBe(`[claudeswitcher] auto-accept: allowed Bash of session ${ALPHA}, which had left the mode meanwhile`)
   })
 })
@@ -234,24 +241,24 @@ describe('createAutoAccept: the count since the last own prompt', () => {
 
   it('starts again at 0 on a new own prompt, and pushes it', async () => {
     const t = setup()
-    const { mode, changes, lines } = t
+    const { mode, counts, changes, lines } = t
     await mode.set(ALPHA, true, daemonAt(1_000))
     arrive(t, command('r1', ALPHA))
     arrive(t, command('r2', ALPHA))
     const before = changes()
     expect(mode.observe(prompted(2_000), 5_000)).toBe(false)
-    expect(mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
+    expect(counts.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
     expect(changes()).toBe(before + 1)
     expect(lines.at(-1)).toBe(`[claudeswitcher] auto-accept: a new own prompt of session ${ALPHA}; the count starts again`)
     // The same prompt again resets nothing; the count goes on from 0.
     arrive(t, command('r3', ALPHA))
     mode.observe(prompted(2_000), 6_000)
-    expect(mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 1 }])
+    expect(counts.entries()).toEqual([{ sessionId: ALPHA, allowed: 1 }])
   })
 
   it('keeps the count for the prompt it started at, an older one or none', async () => {
     const t = setup()
-    const { mode, changes } = t
+    const { mode, counts, changes } = t
     await mode.set(ALPHA, true, daemonAt(1_000))
     arrive(t, command('r1', ALPHA))
     const before = changes()
@@ -259,7 +266,7 @@ describe('createAutoAccept: the count since the last own prompt', () => {
     mode.observe(prompted(500), 6_000)
     mode.observe(prompted(undefined), 7_000)
     mode.observe({ sessions: [{ sessionId: ALPHA }], decisions: [] }, 8_000)
-    expect(mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 1 }])
+    expect(counts.entries()).toEqual([{ sessionId: ALPHA, allowed: 1 }])
     expect(changes()).toBe(before)
   })
 
@@ -268,12 +275,12 @@ describe('createAutoAccept: the count since the last own prompt', () => {
     await t.mode.set(ALPHA, true, daemonAt(undefined))
     arrive(t, command('r1', ALPHA))
     t.mode.observe(prompted(3_000), 5_000)
-    expect(t.mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
+    expect(t.counts.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
   })
 
   it('pushes nothing for a new prompt while the count is 0, and a session not in the mode has none', async () => {
     const t = setup()
-    const { mode, changes } = t
+    const { mode, counts, changes } = t
     await mode.set(ALPHA, true, daemonAt(1_000))
     const before = changes()
     mode.observe(prompted(2_000), 5_000)
@@ -281,37 +288,37 @@ describe('createAutoAccept: the count since the last own prompt', () => {
     // The new prompt is the count's start now: allowing after it, then seeing it again, keeps the count.
     arrive(t, command('r1', ALPHA))
     mode.observe(prompted(2_000), 6_000)
-    expect(mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 1 }])
+    expect(counts.entries()).toEqual([{ sessionId: ALPHA, allowed: 1 }])
     await mode.set(ALPHA, false, daemonAt(2_000))
     mode.observe(prompted(9_000), 7_000)
-    expect(mode.entries()).toEqual([])
+    expect(counts.entries()).toEqual([])
   })
 })
 
 describe('createAutoAccept: a session that leaves the state', () => {
-  it('drops it after AUTO_ACCEPT_GONE_AFTER_MS without a break, and not before, and tells the host', async () => {
-    const { mode, changes, sets } = setup()
+  it('drops it after ALLOW_COUNT_GONE_AFTER_MS without a break, and not before, and tells the host', async () => {
+    const { mode, counts, changes, sets } = setup()
     await mode.set(ALPHA, true, fakeDaemon([ALPHA], []))
     const without: ModeState = { sessions: [{ sessionId: BETA }], decisions: [] }
     expect(mode.observe(without, 0)).toBe(false)
-    expect(mode.observe(without, AUTO_ACCEPT_GONE_AFTER_MS - 1)).toBe(false)
-    expect(mode.entries()).toHaveLength(1)
-    expect(mode.observe(without, AUTO_ACCEPT_GONE_AFTER_MS)).toBe(true)
-    expect(mode.entries()).toEqual([])
+    expect(mode.observe(without, ALLOW_COUNT_GONE_AFTER_MS - 1)).toBe(false)
+    expect(counts.entries()).toHaveLength(1)
+    expect(mode.observe(without, ALLOW_COUNT_GONE_AFTER_MS)).toBe(true)
+    expect(counts.entries()).toEqual([])
     expect(changes()).toBe(2)
     expect(sets).toEqual([[ALPHA], []])
   })
 
   it('keeps a session that comes back, or that has a pending request, and restarts on an empty list', async () => {
-    const { mode } = setup()
+    const { mode, counts } = setup()
     await mode.set(ALPHA, true, fakeDaemon([ALPHA], []))
     const without: ModeState = { sessions: [{ sessionId: BETA }], decisions: [] }
     mode.observe(without, 0)
     mode.observe({ sessions: [{ sessionId: BETA }], decisions: [command('r1', ALPHA)] }, 1)
-    expect(mode.observe(without, AUTO_ACCEPT_GONE_AFTER_MS)).toBe(false)
-    mode.observe({ sessions: [], decisions: [] }, AUTO_ACCEPT_GONE_AFTER_MS + 1)
-    expect(mode.observe(without, 2 * AUTO_ACCEPT_GONE_AFTER_MS)).toBe(false)
-    expect(mode.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
+    expect(mode.observe(without, ALLOW_COUNT_GONE_AFTER_MS)).toBe(false)
+    mode.observe({ sessions: [], decisions: [] }, ALLOW_COUNT_GONE_AFTER_MS + 1)
+    expect(mode.observe(without, 2 * ALLOW_COUNT_GONE_AFTER_MS)).toBe(false)
+    expect(counts.entries()).toEqual([{ sessionId: ALPHA, allowed: 0 }])
   })
 })
 
@@ -340,7 +347,7 @@ describe('createAutoAccept with the real daemon: an allowed request never notifi
     const claudeDir = await tempDir('cs-auto-accept-')
     await writeSessionRecord(claudeDir)
     const t = setup()
-    const { mode } = t
+    const { mode, counts } = t
     // The host's decider in the daemon, as `daemon-host/host.ts` passes it; main's side reads the
     // daemon's state and decides through it, as through the host client.
     running = await startDaemon({ claudeDir, probe: fakeProbe(), pollMs: 0, autoDecider: t.host.decider })
@@ -370,7 +377,7 @@ describe('createAutoAccept with the real daemon: an allowed request never notifi
     expect(after.notices).toEqual([])
     expect(after.tray.wait).toBe('none')
     expect(after.tray.waitingCount).toBe(0)
-    expect(mode.entries()).toEqual([{ sessionId: 'sid-100', allowed: 1 }])
+    expect(counts.entries()).toEqual([{ sessionId: 'sid-100', allowed: 1 }])
 
     // A command without the sandbox is not taken: it is held, and notifies and colours as without the mode.
     const bash = hookPayload('permissionRequest_bash')
@@ -380,7 +387,7 @@ describe('createAutoAccept with the real daemon: an allowed request never notifi
     const held = tick()
     expect(held.notices.map((notice) => notice.kind)).toEqual(['request'])
     expect(held.tray.wait).toBe('yes-no')
-    expect(mode.entries()).toEqual([{ sessionId: 'sid-100', allowed: 1 }])
+    expect(counts.entries()).toEqual([{ sessionId: 'sid-100', allowed: 1 }])
 
     // The stop releases it with "no decision".
     await daemon.stop()

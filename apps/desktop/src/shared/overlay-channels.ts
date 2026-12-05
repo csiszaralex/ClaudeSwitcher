@@ -86,7 +86,8 @@ export const OVERLAY_CHANNELS = {
    */
   excludedChanged: 'session:excluded-changed',
   /**
-   * The sessions in the auto-accept mode and their counts (main `auto-accept.ts`), as an array of
+   * The sessions in the auto-accept mode and their counts (main `auto-accept.ts`), and the ones an
+   * app rule allowed for, with that count and the last rule (main `allow-count.ts`), as an array of
    * `AutoAcceptEntry`; the renderer reads it with a check (`readAutoAccept`).
    */
   autoAccept: 'session:auto-accept',
@@ -97,13 +98,34 @@ export const OVERLAY_CHANNELS = {
    */
   setAutoAccept: 'session:set-auto-accept',
   /**
-   * Pushed by the main process whenever the sessions in the auto-accept mode or their counts change
-   * (a request allowed by the mode while the overlay shows, a session gone), with the same array as
+   * Pushed by the main process whenever the sessions in the auto-accept mode, the app rules' counts
+   * or their rule change (a request allowed by the mode or by an app rule while the overlay shows,
+   * a count set back to 0, a session gone), with the same array as
    * `autoAccept`.
    */
   autoAcceptChanged: 'session:auto-accept-changed',
   decide: 'decision:decide',
+  /**
+   * "Itt mindig" on the decision panel: saves app rules for the request's session's project and
+   * allows the request (main `app-rule-allow.ts`). The one argument is an `AllowWithAppRulePayload`,
+   * read strictly (`readAllowWithAppRule`); the folder is not in it: main takes it from the session's
+   * registry `cwd`. Answers like `decide` (`DecideOutcome`).
+   */
+  allowWithAppRule: 'decision:allow-with-app-rule',
   focusSession: 'session:focus',
+  /**
+   * Ctrl+, in the overlay: opens the setup window on its settings tab, as the tray's "Beállítások"
+   * item does (main `setupWindow.open({ showAll: true, tab: 'settings' })`). No argument.
+   */
+  openSettings: 'overlay:open-settings',
+  /**
+   * R on a row, and the decision panel's "Szabályok…": opens the setup window on the rules tab, on
+   * the project of a session. The one argument is the session id (a non-empty string, at most
+   * `MAX_OPEN_RULES_ID_LENGTH` characters in main `overlay-open.ts` `readSessionId`); main takes the
+   * folder from that session's registry `cwd` in the daemon's mirror, so the renderer sends no path.
+   * An unknown session or a `cwd` without a project opens the tab without a folder.
+   */
+  openRules: 'overlay:open-rules',
   /**
    * A session's recent conversation for the peek (main `conversation-reader.ts`), as a
    * `ConversationReply`; the renderer reads it with a check (`readConversationReply`).
@@ -131,6 +153,12 @@ export const OVERLAY_CHANNELS = {
  * `renderer/decision-actions.ts` `readDecideResult`).
  */
 export type DecideOutcome = { ok: true } | { ok: false; reason: string }
+
+/** The argument of `allowWithAppRule`: the pending request's id and the rules to save, each in `formatRule` form. */
+export interface AllowWithAppRulePayload {
+  requestId: string
+  rules: string[]
+}
 
 /**
  * The reply to `conversation`. `version` changes whenever the transcript does (its size and last

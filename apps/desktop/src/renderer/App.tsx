@@ -51,15 +51,18 @@ import { pendingRowText } from '../shared/row-text.js'
 import { requestSource, type RequestSource, type SessionHost } from '../shared/request-source.js'
 import { moveSelection, nextAfterDecision, resolveSelectedIndex, selectOnShow, trackArrivals, type Pull } from './selection.js'
 import { isSearchChord, isSearchKey } from './session-search.js'
+import { isRulesKey, isSettingsChord } from './settings-keys.js'
 import { hasRemoteControl, outsideAppMessage } from './session-marker.js'
 import { SourceLabel } from './SourceLabel.js'
 import { agentLabel, type AgentLabel } from './agent-label.js'
+import { ruleTagText, ruleTagTitle } from './app-rule-tag.js'
 import { isTodoKey, nextTodoState } from './todo-mark.js'
 import { UntilBar } from './UntilBar.js'
 import { atUsageLimit, planUsageNote } from './plan-usage.js'
 import { sessionUsageLimit, usageLimitStatusText } from './usage-limit.js'
 import { useAppVersion, withAppVersion } from './useAppVersion.js'
 import { useReleaseKey } from './useReleaseKey.js'
+import type { RowAllows } from './useAutoAccept.js'
 import type { OverlayState } from './useDaemonState.js'
 import type { SeenFinishes } from '../shared/session-finished.js'
 import { nameTooltip } from '../shared/session-name.js'
@@ -124,7 +127,8 @@ const SEARCH_FIELD_KEYS: ReadonlySet<string> = new Set(['ArrowDown', 'ArrowUp', 
  * @param trackExcluded Takes the reply of an exclusion by the done key (Delete or Backspace), of a
  * time from the bar, of the done key on a due row or of T, which answer with the excluded sessions,
  * and calls `onApplied` with them in the same update (`useExcludedSessions`).
- * @param autoAccept The sessions in the auto-accept mode and their counts (`useAutoAccept`).
+ * @param autoAccept The sessions in the auto-accept mode and their counts, and what the app rules
+ * allowed for each session (`useAutoAccept`).
  * @param trackAutoAccept Takes the reply of a completed Shift+A hold or of a Shift+A that turns the
  * mode off, which answer with them (`useAutoAccept`).
  */
@@ -142,7 +146,7 @@ export function App({
   trackSeen: (reply: Promise<unknown>) => void
   exclusion: ExclusionState
   trackExcluded: (reply: Promise<unknown>, onApplied?: (exclusion: ExclusionState) => void) => void
-  autoAccept: ReadonlyMap<string, number>
+  autoAccept: RowAllows
   trackAutoAccept: (reply: Promise<unknown>) => void
 }): JSX.Element {
   const { sessions, connected, stopped, checkedAt, decisions, usage } = overlay
@@ -519,6 +523,24 @@ export function App({
     else searchField.current?.focus()
   }
 
+  /**
+   * The panel letters' guard (key-guard.ts `shortcutAllowed`) for a keydown of a row key (T, R): not
+   * held, no modifier, not in a text field, not right after the overlay appeared or a new request
+   * pulled the selection, not right after typing in a field.
+   */
+  function letterAllowed(event: KeyboardEvent): boolean {
+    const key = {
+      repeat: event.repeat,
+      ctrlKey: event.ctrlKey,
+      altKey: event.altKey,
+      metaKey: event.metaKey,
+      shiftKey: event.shiftKey,
+      typingTarget: isTypingTarget(event.target),
+    }
+    const armedAt = Math.max(keyHistory.current.shownArmedAt, pulledArmedAt.current)
+    return shortcutAllowed(key, { armedAt, lastTypedAt: keyHistory.current.lastTypedAt, now: Date.now() })
+  }
+
   // No dependency list: the row list is a new array on every render, so the handler would be
   // replaced on every render anyway, and this way it surely sees the freshest rows.
   useEffect(() => {
@@ -538,6 +560,14 @@ export function App({
         if (isTypingTarget(event.target) && !inSearch) return
         event.preventDefault()
         openSearch()
+        return
+      }
+      // Ctrl+, opens the setup window on its settings tab (settings-keys.ts). Like Ctrl+K it works
+      // from the search field, but not from another text field. A held key does not open it again.
+      if (isSettingsChord(event)) {
+        if (isTypingTarget(event.target) && !inSearch) return
+        event.preventDefault()
+        if (!event.repeat) void window.claudeswitcher.openSettings()
         return
       }
       // A plain `/` opens it too, but only outside every text field, the search field included,
@@ -571,7 +601,7 @@ export function App({
         event.preventDefault()
         const row = selectedRowView
         if (!event.repeat && row !== undefined) {
-          if (autoAccept.has(row.sessionId)) {
+          if (autoAccept.modes.has(row.sessionId)) {
             setHold(undefined)
             trackAutoAccept(window.claudeswitcher.setAutoAccept(row.sessionId, false))
           } else {
@@ -637,19 +667,18 @@ export function App({
       if (isTodoKey(event)) {
         event.preventDefault()
         const row = selectedRowView
-        const key = {
-          repeat: event.repeat,
-          ctrlKey: event.ctrlKey,
-          altKey: event.altKey,
-          metaKey: event.metaKey,
-          shiftKey: event.shiftKey,
-          typingTarget: isTypingTarget(event.target),
-        }
-        const armedAt = Math.max(keyHistory.current.shownArmedAt, pulledArmedAt.current)
-        const clock = { armedAt, lastTypedAt: keyHistory.current.lastTypedAt, now: Date.now() }
-        if (row?.session !== undefined && shortcutAllowed(key, clock)) {
+        if (row?.session !== undefined && letterAllowed(event)) {
           trackExcluded(window.claudeswitcher.setTodo(row.sessionId, nextTodoState(exclusion.todo.get(row.sessionId), keyHistory.current.shownArmedAt)))
         }
+        return
+      }
+      // R opens the setup window on the rules tab, on the selected row's project (settings-keys.ts),
+      // behind the same guard as T. Main finds the folder from the session id. A row without a
+      // session and the group's header do nothing.
+      if (isRulesKey(event)) {
+        event.preventDefault()
+        const row = selectedRowView
+        if (row?.session !== undefined && letterAllowed(event)) void window.claudeswitcher.openRules(row.sessionId)
         return
       }
       // On a focused button or <summary>, Enter belongs to the element (presses or opens it), not a jump.
@@ -725,7 +754,9 @@ export function App({
     const note = promptedByNote(row.promptedBy)
     const isSelected = !headerSelected && row.sessionId === selectedItem
     // In the auto-accept mode: the green row and the `auto` tag with the mode's count.
-    const autoAllowed = autoAccept.get(row.sessionId)
+    const autoAllowed = autoAccept.modes.get(row.sessionId)
+    // What an app rule allowed since the last own prompt: a neutral tag only, never the mode's look.
+    const ruleAllows = autoAccept.rules.get(row.sessionId)
     const rowHold = hold?.sessionId === row.sessionId ? hold : undefined
     const session = row.session
     return (
@@ -770,6 +801,11 @@ export function App({
             {autoAllowed !== undefined && (
               <span className="auto-tag" title={autoTagTitle(autoAllowed)}>
                 {autoTagText(autoAllowed)}
+              </span>
+            )}
+            {ruleAllows !== undefined && ruleAllows.allowed > 0 && (
+              <span className="rule-tag" title={ruleTagTitle(ruleAllows.lastRule)}>
+                {ruleTagText(ruleAllows.allowed)}
               </span>
             )}
             {exclusionTags(row, place, exclusion, now).map((tag) => (
@@ -911,6 +947,11 @@ export function App({
               <DecisionPanel
                 decision={panel.decision}
                 source={selectedSource}
+                session={
+                  panel.row.session === undefined
+                    ? undefined
+                    : { cwd: panel.row.session.cwd, entrypoint: panel.row.session.entrypoint }
+                }
                 sourceAgent={selectedAgent}
                 agentLabel={subagentLabel(panel.decision, panel.row.session?.subagents)}
                 remoteControl={panel.row.session !== undefined && hasRemoteControl(panel.row.session)}

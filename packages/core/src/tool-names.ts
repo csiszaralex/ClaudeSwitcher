@@ -17,8 +17,17 @@ export function isEditTool(toolName: string): toolName is EditTool {
 /** Claude Code's bash tool: the panel explains the git calls of its `command` (desktop `git-explain.ts`). */
 export const BASH_TOOL = 'Bash'
 
+/** Claude Code's PowerShell tool. */
+export const POWERSHELL_TOOL = 'PowerShell'
+
+/** Claude Code's fetch tool: its required field is `url` (`decision.ts` `requiredField`). */
+export const WEB_FETCH_TOOL = 'WebFetch'
+
+/** The prefix of an MCP tool's name: `mcp__<server>__<tool>`. */
+export const MCP_TOOL_PREFIX = 'mcp__'
+
 /** Tools that run a command: their detail is the command itself (and its description). */
-export const COMMAND_TOOLS = [BASH_TOOL, 'PowerShell'] as const
+export const COMMAND_TOOLS = [BASH_TOOL, POWERSHELL_TOOL] as const
 
 export type CommandTool = (typeof COMMAND_TOOLS)[number]
 

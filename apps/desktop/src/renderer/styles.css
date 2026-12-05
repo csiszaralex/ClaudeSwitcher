@@ -114,8 +114,10 @@ body {
   font-weight: 400;
   cursor: default;
 }
-/* The tags of a row's exclusion, such as `kizárt` (list-cleanup.ts `exclusionTags`). */
-.excluded-tag {
+/* The tags of a row's exclusion, such as `kizárt` (list-cleanup.ts `exclusionTags`), and the neutral
+   tag of what an app rule allowed (app-rule-tag.ts `ruleTagText`): no mode, so not the green `auto` tag. */
+.excluded-tag,
+.rule-tag {
   flex: none;
   margin-left: 4px;
   padding: 0 4px;
@@ -400,6 +402,8 @@ body {
 }
 .decision button:disabled { opacity: 0.45; cursor: default; }
 .decision button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The rule box's "Szabályok…" link (the panel's `rule-link` button): plain text, not a button of the row. */
+.decision button.rule-link { padding: 0 2px; border: none; background: none; color: var(--link); font-size: 11px; text-decoration: underline; }
 .decision kbd {
   padding: 0 4px;
   border: 1px solid var(--kbd-border);
@@ -497,3 +501,23 @@ body {
 .setup .setup-link { margin: 0 0 10px; padding: 0; border: none; background: none; color: var(--link); text-decoration: underline; }
 .setup-footer { display: flex; justify-content: flex-end; }
 .setup button.primary { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
+
+/*
+ * The setup window's tabs, and the rules tab (RulesTab.tsx). The window is wider while it shows
+ * (main/setup-window.ts `tabWidth`), so the page drops the settings page's width limit.
+ */
+.setup.setup-wide { max-width: none; }
+.setup-tabs { display: flex; gap: 4px; margin: 0 0 10px; border-bottom: 1px solid var(--border); }
+.setup button.setup-tab { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--text-dim); }
+.setup button.setup-tab.active { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
+.setup h3 { margin: 6px 0 2px; font-size: 12px; font-weight: 600; color: var(--text-soft); }
+.rules-list { margin: 0; padding: 0; list-style: none; }
+.rules-rule { border-top: 1px solid var(--border); }
+.rules-rule:first-child { border-top: none; }
+.rules-text { flex: 1; min-width: 200px; font: 12px/1.4 Consolas, "Cascadia Mono", monospace; word-break: break-all; }
+input.rules-text { padding: 3px 6px; border: 1px solid var(--control-border); border-radius: 4px; background: var(--bg); color: var(--text); }
+.rules-shadow { padding-left: 12px; border-left: 2px solid var(--border); }
+.rules-shadow.ask, .rules-shadow.some { border-left-color: var(--warning); color: var(--text-dim); }
+.rules-shadow.deny { border-left-color: var(--danger); color: var(--danger); }
+.setup button.rules-offer { margin-left: 8px; padding: 1px 8px; }
+.rules-confirm { padding-left: 12px; }

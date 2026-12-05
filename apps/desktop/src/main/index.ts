@@ -13,12 +13,16 @@ import {
 } from '@claudeswitcher/core'
 import {
   app,
+  BrowserWindow,
   dialog,
   globalShortcut,
   ipcMain,
   shell,
 } from 'electron'
 import { APP_USER_MODEL_ID } from './app-id.js'
+import { appRuleAllowHandler } from './app-rule-allow.js'
+import { appRuleOutcomeLine, appRulesPath, createAppRules } from './app-rules.js'
+import { createAllowCount } from './allow-count.js'
 import { createAutoAccept } from './auto-accept.js'
 import { createAutostart, type LoginItems } from './autostart.js'
 import { createConversationReader } from './conversation-reader.js'
@@ -42,7 +46,7 @@ import { refusalText } from '../shared/decision-refusal.js'
 import { t, type Language } from '../shared/i18n.js'
 import { acknowledgeFinish, clearFinish, seenFinishesReply, type SeenFinish } from '../shared/session-finished.js'
 import { OVERLAY_CHANNELS, type ConversationReply } from '../shared/overlay-channels.js'
-import { SETUP_CHANNELS, type InstallReply } from '../shared/setup-channels.js'
+import { isSetupTab, SETUP_CHANNELS, type InstallReply } from '../shared/setup-channels.js'
 import { settingsToAsk } from '../shared/settings.js'
 import { hotkeyLogText } from './hotkey.js'
 import { createHotkeyController } from './hotkey-controller.js'
@@ -66,12 +70,14 @@ import { createLanguageService } from './languages.js'
 import { rendererLocation } from './ipc-sender.js'
 import { ensureLogFile, installFileLog } from './log-file.js'
 import { createNotifier } from './notifier.js'
+import { openRulesHandler, openSettingsHandler } from './overlay-open.js'
 import { createOverlayController } from './overlay-window.js'
 import { PERF_LOG_INTERVAL_MS, createPerfCounters } from './perf-log.js'
 import { createQuitSequence } from './quit-sequence.js'
+import { createRulesService } from './rules-service.js'
 import { SEEN_JUMP_HOLD_MS, SEEN_POLL_MS, createSeenWatch, showsSessionTab, watchesSeen } from './seen-elsewhere.js'
 import { createSettingsService } from './settings-service.js'
-import { parseSaveRequest, saveSetup, setupState, type SaveResult } from './setup-ipc.js'
+import { parseSaveRequest, registerRulesIpc, saveSetup, setupState, type SaveResult } from './setup-ipc.js'
 import { createSetupWindowController } from './setup-window.js'
 import { createStateRelay, type StateSource } from './state-relay.js'
 import {
@@ -482,13 +488,20 @@ async function startApp(): Promise<void> {
   })
   // The per-session auto-accept mode (Shift+A on a row, held to turn it on), in memory only. The
   // daemon host's decider sees every new request before the daemon's state does, so a request it
-  // allows never reaches the overlay, the toasts or the tray (`auto-accept.ts`). Its changes (a
-  // reset count included, `observe` below) go to the overlay as a push once the overlay exists
-  // (`pushAutoAccept`, set below); none can come before, since the set starts empty. For the same
-  // reason `onSessions` never runs before `running` exists: only `set` and `observe` call it, from
-  // the IPC handler and the tray tick below.
+  // allows never reaches the overlay, the toasts or the tray (`auto-accept.ts`). Its counts and the
+  // app rules' live in the shared counter (`allow-count.ts`), whose entries the overlay gets. Their
+  // changes (a reset count included, `observe` below) go to the overlay as a push once the overlay
+  // exists (`pushAutoAccept`, set below); one before that (an app rule's allow while the daemon
+  // starts) reaches the overlay with its first read of the entries. `onSessions` never runs before
+  // `running` exists: only `set` and `observe` call it, from the IPC handler and the tray tick below.
   let pushAutoAccept = (): void => undefined
+  const allowCount = createAllowCount()
+  // The session's last own prompt now, the start of an app rule count (`AllowCount.addRule`). Set
+  // once `running` exists; an allow while the daemon starts begins its count without one, so the
+  // first own prompt the tray tick sees sets it back to 0.
+  let lastOwnPromptOf: (sessionId: string) => number | undefined = () => undefined
   const autoAccept = createAutoAccept({
+    counts: allowCount,
     log: (line) => {
       console.log(line)
     },
@@ -499,6 +512,21 @@ async function startApp(): Promise<void> {
       running.setAutoAccept(sessionIds)
     },
   })
+  // The app rules (`app-rules.ts`, `app-rules.json` beside `config.json`, in the directory
+  // `loadConfig` above found or made): read before the daemon host starts, so its first `start` carries them.
+  // Every change goes to the host (`setAppRules`); `onChange` never runs before `running` exists,
+  // since only a change or the watch calls it, nothing changes the rules during the startup, and the
+  // watch starts once the daemon host runs (`appRules.watch` below).
+  const appRules = createAppRules({
+    file: appRulesPath(userData),
+    log: (line) => {
+      console.log(line)
+    },
+    onChange: (projects) => {
+      running.setAppRules(projects)
+    },
+  })
+  await appRules.load()
   // The daemon runs in a process of its own, the daemon host (`daemon-client.ts`, `host-process.ts`),
   // and `running` is main's client of it. A local, non-null constant: the handlers capture it, so no
   // `!` is needed, and the type guarantees that every handler sees the same client after startup.
@@ -508,21 +536,36 @@ async function startApp(): Promise<void> {
     fork: () => forkDaemonHost(DAEMON_HOST_ENTRY),
     start: { claudeDir: resolveClaudeDir(), port: DAEMON_PORT, token },
     language: languages.current(),
+    appRules: appRules.list(),
     isQuitting: quitSequence.isQuitting,
     onTimed: (job, ms, chars) => {
       perf.add(job, ms, chars)
     },
+    // Only the mode's own allows reach its count. An app rule's allow is logged (the session, the
+    // tool's name and the rule, never the command) and counted with its rule for the row's tag.
     onAutoDecided: (outcome) => {
-      autoAccept.decided(outcome)
+      if (outcome.source === 'auto-accept') {
+        autoAccept.decided(outcome)
+        return
+      }
+      console.log(appRuleOutcomeLine(outcome))
+      if (!outcome.result.ok) return
+      allowCount.addRule(outcome.sessionId, outcome.rule, lastOwnPromptOf(outcome.sessionId), Date.now())
+      pushAutoAccept()
     },
     onDiagnostic: diagnostics.record,
   })
+  lastOwnPromptOf = (sessionId) => running.state().sessions.find((s) => s.sessionId === sessionId)?.activity.lastOwnPromptAt
   quitSequence.setDaemon(running)
   // A quit began while the daemon started: `before-quit` saw no daemon then, so stop this one here.
   if (quitSequence.isQuitting()) {
     if (!(await stopWithin(() => running.stop()))) running.kill()
     return
   }
+  // A hand edit of `app-rules.json` reaches the host while the app runs, a removed rule included
+  // (`AppRules.watch`, which also reads the file once more for an edit since `load`). Stopped by the
+  // quit cleanup below.
+  appRules.watch()
   await running.refresh()
 
   // The finishes the user has seen (`acknowledgeFinish`): by opening the session from the overlay
@@ -610,13 +653,13 @@ async function startApp(): Promise<void> {
     if (typeof sessionId === 'string') excludedSessions.setTodo(sessionId, state, running.state().sessions, Date.now())
     return excludedSessions.reply()
   })
-  handleFrom(RENDERER, OVERLAY_CHANNELS.autoAccept, () => autoAccept.entries())
+  handleFrom(RENDERER, OVERLAY_CHANNELS.autoAccept, () => allowCount.entries())
   handleFrom(RENDERER, OVERLAY_CHANNELS.setAutoAccept, async (sessionId: unknown, on: unknown) => {
     // IPC input: the renderer may send anything, hence `unknown`, checked here. The session and its
     // waiting requests are read from the daemon's state now (`AutoAccept.set`), and both directions
     // are idempotent. The reply waits for the waiting requests' decisions, so it carries their count.
     if (typeof sessionId === 'string' && typeof on === 'boolean') await autoAccept.set(sessionId, on, running)
-    return autoAccept.entries()
+    return allowCount.entries()
   })
   handleFrom(
     RENDERER,
@@ -630,6 +673,19 @@ async function startApp(): Promise<void> {
       // The panel shows a refusal in the active language, by its code; the log keeps the English reason.
       return running.decide(id, decision).then((result) => (result.ok ? result : { ok: false, reason: refusalText(result) }))
     },
+    (reason) => ({ ok: false, reason }),
+  )
+  // "Itt mindig" (`app-rule-allow.ts`): the rules saved for the request's session's project, whose
+  // folder comes from the daemon's mirror, never from the renderer; the set goes to the host through
+  // the store's `onChange` before the allow (the order is in `allowWithAppRule`'s comment).
+  handleFrom(
+    RENDERER,
+    OVERLAY_CHANNELS.allowWithAppRule,
+    appRuleAllowHandler({
+      state: () => running.state(),
+      add: (folder, rules) => appRules.add(folder, rules),
+      decide: (id, decision) => running.decide(id, decision),
+    }),
     (reason) => ({ ok: false, reason }),
   )
 
@@ -767,7 +823,7 @@ async function startApp(): Promise<void> {
     if (running.connection() === 'stopped') overlay.send(OVERLAY_CHANNELS.daemonConnection, connectionMessage('stopped'))
   })
   pushAutoAccept = () => {
-    overlay.send(OVERLAY_CHANNELS.autoAcceptChanged, autoAccept.entries())
+    overlay.send(OVERLAY_CHANNELS.autoAcceptChanged, allowCount.entries())
   }
   // The excluded and the returned sessions, after a change the overlay did not ask for, so an open
   // overlay moves the row at once. Called only from the jump handler and the tray tick, both after
@@ -816,7 +872,7 @@ async function startApp(): Promise<void> {
       overlay.show()
     },
     onSettings: () => {
-      if (!quitSequence.isQuitting()) setupWindow.open({ showAll: true })
+      if (!quitSequence.isQuitting()) setupWindow.open({ showAll: true, tab: 'settings' })
     },
     onOpenLog: openLog,
     onQuit: () => {
@@ -824,7 +880,7 @@ async function startApp(): Promise<void> {
     },
     // The integration is handled in the setup window only; the notice line leads there.
     onNotice: () => {
-      if (!quitSequence.isQuitting()) setupWindow.open({ showAll: true })
+      if (!quitSequence.isQuitting()) setupWindow.open({ showAll: true, tab: 'settings' })
     },
     // `updates` is defined below. The update item is shown only with it (`onItem`), that is in the
     // installed app, and offers the install only while a downloaded update is on offer.
@@ -1006,6 +1062,12 @@ async function startApp(): Promise<void> {
     })
   })
   handleFrom(SETUP_PAGE, SETUP_CHANNELS.language, () => languages.current())
+  // The tab: the page asks once which one it was opened on, and reports each switch for the width.
+  handleFrom(SETUP_PAGE, SETUP_CHANNELS.view, () => setupWindow.view())
+  handleFrom(SETUP_PAGE, SETUP_CHANNELS.tab, (tab: unknown) => {
+    // IPC input: anything but a known tab is ignored.
+    if (isSetupTab(tab)) setupWindow.showTab(tab)
+  })
   handleFrom(
     SETUP_PAGE,
     SETUP_CHANNELS.openLanguages,
@@ -1064,12 +1126,39 @@ async function startApp(): Promise<void> {
     else hotkeyController.endCapture()
     return hotkeyController.capturing()
   })
+  // The rules tab (`rules-service.ts`): the project files of a folder main knows (a listed
+  // session's registry `cwd` from the daemon's mirror, an app rule's project, or a folder this
+  // dialog returned), the user file, and the app rules. Only permission lists reach the page.
+  const rules = createRulesService({
+    claudeDir: resolveClaudeDir(),
+    sessionFolders: () => running.state().sessions.map((session) => session.cwd),
+    appRules,
+    chooseFolder: async () => {
+      // The setup window that asked is normally the focused one, and the dialog is then modal to it.
+      const parent = BrowserWindow.getFocusedWindow()
+      const options: Electron.OpenDialogOptions = { properties: ['openDirectory'] }
+      const result = parent === null ? await dialog.showOpenDialog(options) : await dialog.showOpenDialog(parent, options)
+      return result.canceled ? undefined : result.filePaths[0]
+    },
+    openPath: (file) => shell.openPath(file),
+    log: (line) => {
+      console.log(line)
+    },
+  })
+  registerRulesIpc(handleFrom, SETUP_PAGE, rules)
+
+  // The overlay's ways into the setup window (`overlay-open.ts`): Ctrl+, and R / "Szabályok…". Like
+  // the tray's settings item, they only open the window; the overlay is not hidden here, it hides
+  // itself when the window takes the focus (`overlay-window.ts` `blur`).
+  const overlayOpen = { state: () => running.state(), setup: setupWindow, isQuitting: quitSequence.isQuitting }
+  handleFrom(RENDERER, OVERLAY_CHANNELS.openSettings, openSettingsHandler(overlayOpen))
+  handleFrom(RENDERER, OVERLAY_CHANNELS.openRules, openRulesHandler(overlayOpen))
 
   // The window opens by itself only while a setting is unconfirmed; the integration never opens it.
   const startup = settings.snapshot()
   const toAsk = settingsToAsk(startup.confirmed, { installed: startup.installed })
   console.log(`[claudeswitcher] setup window: ${toAsk.length > 0 ? `asking ${toAsk.join(', ')}` : 'nothing to ask'}`)
-  if (toAsk.length > 0) setupWindow.open({ showAll: false })
+  if (toAsk.length > 0) setupWindow.open({ showAll: false, tab: 'settings' })
 
   // From here on a second start of the same build brings the overlay up (`becomePrimary`).
   showOverlayWhenStarted = overlay.show
@@ -1135,8 +1224,11 @@ async function startApp(): Promise<void> {
     // quiet (`quietFinishes`).
     if (excludedSessions.observe(state.sessions, now)) pushExcluded()
     // Starts an auto-accept count again at the session's new own prompt, and ends the mode of a
-    // session that is gone (`AUTO_ACCEPT_GONE_AFTER_MS`); each change is pushed.
+    // session that is gone (`ALLOW_COUNT_GONE_AFTER_MS`); each change is pushed. The app rules'
+    // counts follow the same rule (`allow-count.ts` `observe`).
     autoAccept.observe(state, now)
+    const ruleCounts = allowCount.observe('app-rule', state, now)
+    if (ruleCounts.restarted.length > 0 || ruleCounts.gone.length > 0) pushAutoAccept()
     const excluded = excludedSessions.quietFinishes(state.sessions)
     tray.setState(trayState({ ...state, acknowledged: finishesSeen, excluded, now }))
     // Reads only; the notice follows a change made outside the app too. The line shows the last read.
@@ -1214,6 +1306,7 @@ async function startApp(): Promise<void> {
     stateRelay.stop()
     stopConnectionPush()
     stopSeenWatch()
+    appRules.stop()
     // Before the tray too: a download finishing during the quit must not reach the destroyed icon.
     updates?.stop()
     // A capture still running holds temporary shortcuts; end it before everything is released.

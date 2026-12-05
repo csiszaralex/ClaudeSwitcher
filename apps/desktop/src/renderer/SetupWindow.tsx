@@ -21,10 +21,13 @@ import {
   readInstallReply,
   readSaveReply,
   readSetupState,
+  readSetupView,
   statusLineView,
   visibleSettings,
 } from './setup-view.js'
 import type { SetupState } from '../shared/setup-state.js'
+import type { SetupTab, SetupView } from '../shared/setup-channels.js'
+import { RulesTab, type RulesRequest } from './RulesTab.js'
 
 /** What the user changed in the window, kept apart from the app's values (see `mergeExternal`). */
 interface Form {
@@ -39,7 +42,9 @@ function definitionOf(key: SettingKey): SettingDefinition | undefined {
 /**
  * The first-run setup window (`setup.title.first`) and, from the tray, the settings window
  * (`setup.title.all`). Its save button confirms every setting the window shows; closing it with X
- * confirms nothing.
+ * confirms nothing. The settings window has two tabs: the settings and the rules (`RulesTab`); the
+ * first-run page has none. Main tells the tab to open on (`setup:view`, `setup:show-view`) and gets
+ * every switch, for the window's width (`main/setup-window.ts` `tabWidth`).
  */
 export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
   const [state, setState] = useState<SetupState | undefined>()
@@ -53,6 +58,44 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
   const [error, setError] = useState<string | undefined>()
   const [installMessage, setInstallMessage] = useState<string | undefined>()
   const [folderError, setFolderError] = useState<string | undefined>()
+  // Unknown until main answered `view`: a tab reported before would overwrite the view main asked for.
+  const [tab, setTab] = useState<SetupTab | undefined>()
+  const [rulesRequest, setRulesRequest] = useState<RulesRequest>({ seq: 0 })
+  // The rules tab stays mounted once shown, so a switch back keeps its project and its form.
+  const [rulesShown, setRulesShown] = useState(false)
+
+  const showView = useCallback((view: SetupView): void => {
+    setTab(view.tab)
+    if (view.tab !== 'rules') return
+    setRulesShown(true)
+    setRulesRequest((previous) => ({ seq: previous.seq + 1, ...(view.folder === undefined ? {} : { folder: view.folder }) }))
+  }, [])
+
+  useEffect(() => {
+    let current = true
+    api
+      .view()
+      .then((raw) => {
+        if (current) showView(readSetupView(raw) ?? { tab: 'settings' })
+      })
+      .catch(() => {
+        if (current) setTab('settings')
+      })
+    const unsubscribe = api.onShowView((raw) => {
+      const view = readSetupView(raw)
+      if (view !== undefined) showView(view)
+    })
+    return () => {
+      current = false
+      unsubscribe()
+    }
+  }, [api, showView])
+
+  useEffect(() => {
+    if (tab === undefined) return
+    // The width only; a failure leaves the window as wide as it is.
+    api.showTab(tab).catch(() => undefined)
+  }, [api, tab])
 
   const reload = useCallback(async (): Promise<void> => {
     let next: SetupState | undefined
@@ -101,7 +144,7 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
     [api],
   )
 
-  if (state === undefined || form === undefined || firstAsk === undefined) {
+  if (state === undefined || form === undefined || firstAsk === undefined || tab === undefined) {
     return <main className="setup">{error === undefined ? <p className="muted">{t('setup.loading')}</p> : <p className="setup-error">{error}</p>}</main>
   }
 
@@ -262,8 +305,27 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
     )
   }
 
-  return (
-    <main className="setup">
+  // The first-run page has no tabs: it shows the settings to confirm, nothing else.
+  const shownTab: SetupTab = state.showAll ? tab : 'settings'
+  const tabButton = (which: SetupTab): JSX.Element => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={shownTab === which}
+      className={shownTab === which ? 'setup-tab active' : 'setup-tab'}
+      disabled={capturing}
+      onClick={() => {
+        setTab(which)
+        if (which === 'rules') setRulesShown(true)
+      }}
+    >
+      {which === 'rules' ? t('setup.tab.rules') : t('setup.tab.settings')}
+    </button>
+  )
+
+  // Today's settings page, unchanged: the first-run page, and the settings tab.
+  const settingsPage = (
+    <>
       <h1>{state.showAll ? t('setup.title.all') : t('setup.title.first')}</h1>
       {state.showAll ? undefined : <p className="setup-intro muted">{t('setup.intro')}</p>}
       <section className="setup-section">{visible.map(row)}</section>
@@ -323,6 +385,23 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
           {t('setup.save')}
         </button>
       </footer>
+    </>
+  )
+
+  return (
+    <main className={shownTab === 'rules' ? 'setup setup-wide' : 'setup'}>
+      {state.showAll ? (
+        <nav className="setup-tabs" role="tablist">
+          {tabButton('settings')}
+          {tabButton('rules')}
+        </nav>
+      ) : undefined}
+      {rulesShown && state.showAll ? (
+        <div hidden={shownTab !== 'rules'}>
+          <RulesTab api={api} request={rulesRequest} active={shownTab === 'rules'} />
+        </div>
+      ) : undefined}
+      {shownTab === 'settings' ? settingsPage : undefined}
     </main>
   )
 }

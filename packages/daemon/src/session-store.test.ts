@@ -635,6 +635,27 @@ describe('SessionStore.statusUpdatedAt', () => {
   })
 })
 
+describe('SessionStore.sessionFacts', () => {
+  it('gives the registry cwd and entrypoint of a listed session, and nothing for another', () => {
+    const store = new SessionStore()
+    store.applySnapshot(
+      [live('s1', { cwd: 'p:\\proj\\beta', entrypoint: 'claude-vscode' }), live('s2')],
+      noActivity,
+      2_000,
+    )
+    expect(store.sessionFacts('s1')).toEqual({ cwd: 'p:\\proj\\beta', entrypoint: 'claude-vscode' })
+    expect(store.sessionFacts('s2')).toEqual({ cwd: 'p:\\proj\\alpha', entrypoint: undefined })
+    expect(store.sessionFacts('s3')).toBeUndefined()
+  })
+
+  it('follows the latest snapshot: a session that left the registry has no facts', () => {
+    const store = new SessionStore()
+    store.applySnapshot([live('s1')], noActivity, 2_000)
+    store.applySnapshot([], noActivity, 3_000)
+    expect(store.sessionFacts('s1')).toBeUndefined()
+  })
+})
+
 describe('SessionStore: working right after an allow', () => {
   /** A session whose request the registry shows as waiting (stamped 1 s), held since 1 s, then decided by the app at 2 s. */
   function decided(allowed: boolean): SessionStore {

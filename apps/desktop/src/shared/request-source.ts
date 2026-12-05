@@ -10,7 +10,10 @@ export interface RequestSource {
   label: string
   /**
    * True for a run the user did not start interactively: the row (when it has a request), the panel
-   * and the status bar emphasise it, so such a request is not allowed by habit. Nothing is blocked.
+   * and the status bar emphasise it, so such a request is not allowed by habit. It is also a guard:
+   * the app rules refuse a request of such a source (`shared/app-rules.ts` `appRuleDecision`,
+   * `main/app-rule-allow.ts` `allowWithAppRule`, `renderer/decision-actions.ts` `offersAppRule`), so
+   * a change of which sources stand out (`INTERACTIVE_ENTRYPOINTS`) is a change of that guard.
    */
   standsOut: boolean
   /**

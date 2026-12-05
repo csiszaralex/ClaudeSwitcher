@@ -4,6 +4,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   SETTINGS_BACKUP_SUFFIX,
+  SettingsWriteRefused,
   isMissingPathError,
   isNotFoundError,
   transformSettingsFile,
@@ -371,6 +372,172 @@ describe('transformSettingsFile never loses the existing settings', () => {
 
     expect(writes).toBe(0)
     expect(await readdir(dir)).toEqual(['settings.json'])
+  })
+
+  describe('keepLineEnds', () => {
+    const CRLF = '{\r\n  "a": 1\r\n}\r\n'
+
+    it('keeps CRLF when every line end of the file is CRLF', async () => {
+      const dir = await tempDir('cs-writer-')
+      const file = path.join(dir, 'settings.json')
+      await writeFile(file, CRLF)
+      await transformSettingsFile(file, (existing) => ({ ...existing, b: [2] }), { keepLineEnds: true, backup: false })
+      expect(await readFile(file, 'utf8')).toBe('{\r\n  "a": 1,\r\n  "b": [\r\n    2\r\n  ]\r\n}\r\n')
+    })
+
+    it('writes nothing when the CRLF file is unchanged', async () => {
+      const dir = await tempDir('cs-writer-')
+      const file = path.join(dir, 'settings.json')
+      await writeFile(file, CRLF)
+      let writes = 0
+      const fs = fsWith({
+        writeFile: (target, data, encoding) => {
+          writes += 1
+          return realFs.writeFile(target, data, encoding)
+        },
+      })
+      await transformSettingsFile(file, (existing) => existing, { fs, keepLineEnds: true })
+      expect(writes).toBe(0)
+      expect(await readdir(dir)).toEqual(['settings.json'])
+    })
+
+    it('writes LF for mixed line ends, for a new file, and without the option', async () => {
+      const dir = await tempDir('cs-writer-')
+      const mixed = path.join(dir, 'mixed.json')
+      await writeFile(mixed, '{\r\n  "a": 1\n}\r\n')
+      await transformSettingsFile(mixed, (existing) => ({ ...existing, b: 2 }), { keepLineEnds: true, backup: false })
+      expect(await readFile(mixed, 'utf8')).toBe('{\n  "a": 1,\n  "b": 2\n}\n')
+
+      const fresh = path.join(dir, 'fresh.json')
+      await transformSettingsFile(fresh, () => ({ a: 1 }), { keepLineEnds: true })
+      expect(await readFile(fresh, 'utf8')).toBe('{\n  "a": 1\n}\n')
+
+      const plain = path.join(dir, 'plain.json')
+      await writeFile(plain, CRLF)
+      await transformSettingsFile(plain, (existing) => ({ ...existing, b: 2 }), { backup: false })
+      expect(await readFile(plain, 'utf8')).toBe('{\n  "a": 1,\n  "b": 2\n}\n')
+    })
+  })
+
+  describe('requireCanonical and requireExisting', () => {
+    const CANONICAL = '{\n  "a": 1\n}\n'
+
+    /** The refusal's reason, or `undefined` when the call did not reject with a `SettingsWriteRefused`. */
+    async function refusalOf(call: Promise<void>): Promise<string | undefined> {
+      try {
+        await call
+      } catch (error) {
+        return error instanceof SettingsWriteRefused ? error.reason : undefined
+      }
+      return undefined
+    }
+
+    it('writes a canonical file, LF or CRLF', async () => {
+      const dir = await tempDir('cs-writer-')
+      const file = path.join(dir, 'settings.json')
+      await writeFile(file, CANONICAL)
+      await transformSettingsFile(file, (existing) => ({ ...existing, b: 2 }), { requireCanonical: true, backup: false })
+      expect(await readFile(file, 'utf8')).toBe('{\n  "a": 1,\n  "b": 2\n}\n')
+
+      const crlf = path.join(dir, 'crlf.json')
+      await writeFile(crlf, CANONICAL.replaceAll('\n', '\r\n'))
+      await transformSettingsFile(crlf, (existing) => ({ ...existing, b: 2 }), {
+        requireCanonical: true,
+        keepLineEnds: true,
+        backup: false,
+      })
+      expect(await readFile(crlf, 'utf8')).toBe('{\r\n  "a": 1,\r\n  "b": 2\r\n}\r\n')
+    })
+
+    it('refuses a hand-formatted file without calling the transform, writing or backing up', async () => {
+      const dir = await tempDir('cs-writer-')
+      const file = path.join(dir, 'settings.json')
+      const hand = '{ "a": 1 }\n'
+      await writeFile(file, hand)
+      let called = false
+      const reason = await refusalOf(
+        transformSettingsFile(
+          file,
+          (existing) => {
+            called = true
+            return { ...existing, b: 2 }
+          },
+          { requireCanonical: true },
+        ),
+      )
+      expect(reason).toBe('hand-formatted')
+      expect(called).toBe(false)
+      expect(await readFile(file, 'utf8')).toBe(hand)
+      expect(await readdir(dir)).toEqual(['settings.json'])
+    })
+
+    it('checks the read the transform gets: a file reformatted by hand after an earlier read is refused on the retry', async () => {
+      const dir = await tempDir('cs-writer-')
+      const file = path.join(dir, 'settings.json')
+      await writeFile(file, CANONICAL)
+      const hand = '{"a":1}'
+      let reads = 0
+      // The second read is the check before the rename: someone reformats the file just then.
+      const fs = fsWith({
+        readFile: async (target, encoding) => {
+          reads += 1
+          if (reads === 2) await realFs.writeFile(file, hand)
+          return realFs.readFile(target, encoding)
+        },
+      })
+      const reason = await refusalOf(
+        transformSettingsFile(file, (existing) => ({ ...existing, b: 2 }), { fs, requireCanonical: true, backup: false }),
+      )
+      expect(reason).toBe('hand-formatted')
+      expect(await readFile(file, 'utf8')).toBe(hand)
+      expect(await readdir(dir)).toEqual(['settings.json'])
+    })
+
+    it('lets a missing file through requireCanonical, but not through requireExisting', async () => {
+      const dir = await tempDir('cs-writer-')
+      const created = path.join(dir, 'created.json')
+      await transformSettingsFile(created, () => ({ a: 1 }), { requireCanonical: true })
+      expect(await readFile(created, 'utf8')).toBe(CANONICAL)
+
+      const kept = path.join(dir, 'kept.json')
+      const reason = await refusalOf(transformSettingsFile(kept, () => ({ a: 1 }), { requireExisting: true }))
+      expect(reason).toBe('missing')
+      expect(await readdir(dir)).toEqual(['created.json'])
+    })
+
+    it('refuses a file deleted after the first read under requireExisting, without creating it', async () => {
+      const dir = await tempDir('cs-writer-')
+      const file = path.join(dir, 'settings.json')
+      await writeFile(file, CANONICAL)
+      let reads = 0
+      const fs = fsWith({
+        readFile: async (target, encoding) => {
+          reads += 1
+          if (reads === 2) await realFs.unlink(file)
+          return realFs.readFile(target, encoding)
+        },
+      })
+      const reason = await refusalOf(
+        transformSettingsFile(file, (existing) => ({ ...existing, b: 2 }), { fs, requireExisting: true, backup: false }),
+      )
+      expect(reason).toBe('missing')
+      expect(await readdir(dir)).toEqual([])
+    })
+
+    it('marks the existing refusals unreadable, and writes as before without the options', async () => {
+      const dir = await tempDir('cs-writer-')
+      const broken = path.join(dir, 'broken.json')
+      await writeFile(broken, '{ not json')
+      expect(await refusalOf(transformSettingsFile(broken, (existing) => existing))).toBe('unreadable')
+      const list = path.join(dir, 'list.json')
+      await writeFile(list, '[1]')
+      expect(await refusalOf(transformSettingsFile(list, (existing) => existing))).toBe('unreadable')
+
+      const hand = path.join(dir, 'hand.json')
+      await writeFile(hand, '{ "a": 1 }')
+      await transformSettingsFile(hand, (existing) => ({ ...existing, b: 2 }), { backup: false })
+      expect(await readFile(hand, 'utf8')).toBe('{\n  "a": 1,\n  "b": 2\n}\n')
+    })
   })
 })
 

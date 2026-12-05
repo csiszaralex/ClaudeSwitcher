@@ -8,6 +8,7 @@ import {
   type UserDecision,
 } from '@claudeswitcher/core'
 import type { CloseReason } from './diagnostics.js'
+import type { SessionFacts } from './session-store.js'
 
 /**
  * A RELEASED request is kept this long after its session dropped out of the registry snapshot: ten
@@ -95,13 +96,17 @@ const NO_ABORT: DecisionChange = { abortedSessionId: undefined }
  * Decides a newly held request at once, before any listener hears of it (`DecisionBroker.autoDecideWith`).
  * The desktop app's per-session auto-accept mode is one: a request it allows is answered and closed
  * before the broker's first emit for it, so no listener, and so no broadcast, ever sees it pending.
+ * It is also given the requesting session's registry facts, so it can decide by where the session
+ * works; the broker only passes them on.
  */
 export interface AutoDecider {
   /**
    * The decision for the newly held request, or `undefined` to hold it as usual. Called
-   * synchronously inside `hold`, once per request; a throw counts as `undefined`.
+   * synchronously inside `hold`, once per request; a throw counts as `undefined`. `session` is what
+   * `hold` was given: the registry facts of the requesting session, `undefined` when the registry
+   * did not list it then.
    */
-  decisionFor(request: PendingDecisionView): UserDecision | undefined
+  decisionFor(request: PendingDecisionView, session: SessionFacts | undefined): UserDecision | undefined
   /**
    * The outcome of the decision `decisionFor` gave, as `decide` returned it. A refused decision
    * leaves the request held as usual. A throw is only logged.
@@ -216,8 +221,14 @@ export class DecisionBroker {
    *
    * @param signal The hook client's connection. When it closes (cancelled in VS Code, the session's
    * process died), there is nobody to answer: the request closes without an answer and leaves the list.
+   * @param session The requesting session's registry facts at this moment (`undefined`: not listed, or
+   * none given), handed to the `AutoDecider` and kept nowhere.
    */
-  hold(request: PermissionRequestInfo, signal?: AbortSignal): Promise<HookDecisionBody | undefined> {
+  hold(
+    request: PermissionRequestInfo,
+    signal?: AbortSignal,
+    session?: SessionFacts,
+  ): Promise<HookDecisionBody | undefined> {
     // Nothing is held after shutdown (releaseAll): a request arriving then would otherwise hold up
     // server.close() until the release. The empty 200 is "no decision", the native prompt stays.
     if (this.#closed || signal?.aborted === true) return Promise.resolve(undefined)
@@ -253,18 +264,18 @@ export class DecisionBroker {
       signal?.addEventListener('abort', onAbort, { once: true })
       // Before the first emit: a request decided here reaches the listeners only as resolved by the
       // app (`decide`'s one emit), never as pending.
-      if (this.#autoDecided(pending.view)) return
+      if (this.#autoDecided(pending.view, session)) return
       this.#emit()
     })
   }
 
   /** Asks the `AutoDecider`, if any, about a request just held; true if its decision closed the request. */
-  #autoDecided(view: PendingDecisionView): boolean {
+  #autoDecided(view: PendingDecisionView, session: SessionFacts | undefined): boolean {
     const decider = this.#autoDecider
     if (decider === undefined) return false
     let decision: UserDecision | undefined
     try {
-      decision = decider.decisionFor(view)
+      decision = decider.decisionFor(view, session)
     } catch (error) {
       console.error('[decisions] auto decider failed', error)
       return false

@@ -40,4 +40,23 @@ export interface SetupApi {
   onLanguageChanged: (callback: (raw: unknown) => void) => () => void
   /** Opens the languages folder; the answer is `''` or the reason it failed (`readFolderReply`). */
   openLanguagesFolder: () => Promise<unknown>
+  /** The rules tab's project picker (`SETUP_CHANNELS.rulesFolders`); the answer is a `RuleFolder[]`. */
+  rulesFolders: () => Promise<unknown>
+  /** Opens main's folder dialog (`SETUP_CHANNELS.rulesPickFolder`); the answer is a `PickFolderReply`. */
+  pickRulesFolder: () => Promise<unknown>
+  /** The rules of a project folder (`SETUP_CHANNELS.rulesLoad`); the answer is a `RulesLoadReply`. */
+  loadRules: (folder: string) => Promise<unknown>
+  /** One change of one rule (`SETUP_CHANNELS.rulesEdit`, a `RuleEditRequest`); the answer is a `RulesEditReply`. */
+  editRule: (folder: string, edit: unknown) => Promise<unknown>
+  /** Opens a project's settings file (`SETUP_CHANNELS.rulesOpenFile`, an `OpenRulesFileRequest`); the answer is an `OpenRulesFileReply`. */
+  openRulesFile: (request: unknown) => Promise<unknown>
+  /** The view the window was opened on (`SETUP_CHANNELS.view`); the renderer reads it with `readSetupView`. */
+  view: () => Promise<unknown>
+  /** Tells main which tab the page shows (`SETUP_CHANNELS.tab`), so it sizes the window for it. */
+  showTab: (tab: unknown) => Promise<unknown>
+  /**
+   * Subscribes to `setup:show-view` (main opened the window on a tab, maybe with a folder; read with
+   * `readSetupView`); the returned function unsubscribes.
+   */
+  onShowView: (callback: (raw: unknown) => void) => () => void
 }

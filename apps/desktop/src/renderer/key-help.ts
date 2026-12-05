@@ -3,6 +3,7 @@ import { AUTO_ACCEPT_HOLD_MS } from './auto-accept-hold.js'
 import { ACTION_BUTTONS } from './decision-actions.js'
 import { EXCLUDED_TEXT } from './list-cleanup.js'
 import { searchKeysLabel } from './session-search.js'
+import { RULES_KEY } from './settings-keys.js'
 import { TODO_KEY } from './todo-mark.js'
 
 /**
@@ -68,6 +69,8 @@ export function keyHelpGroups(): KeyHelpGroup[] {
         line(t('help.list.groupKeys'), t('help.list.group')),
         line(t('help.list.autoKeys'), t('help.list.auto', { seconds: AUTO_ACCEPT_HOLD_MS / 1000 })),
         line(searchKeysLabel(), t('help.list.search')),
+        line(t('help.list.settingsKeys'), t('help.list.settings')),
+        line(RULES_KEY.toUpperCase(), t('help.list.rules')),
         line(t('help.list.helpKeys'), t('help.list.help')),
         line(t('help.list.hideKeys'), t('help.list.hide')),
       ],

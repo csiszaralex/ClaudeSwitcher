@@ -11,6 +11,18 @@ import type { LifecycleEvent, NotificationEvent } from './hook-server.js'
 import type { SubagentReading } from './scanner.js'
 import { WAITING_TYPES } from './notification-types.js'
 
+/**
+ * What the app knows of a session from the registry alone, for deciding about its requests (the
+ * `AutoDecider`): where it works and which client runs it. Only the registry says so; a hook payload
+ * carries neither.
+ */
+export interface SessionFacts {
+  /** The registry record's `cwd`. */
+  cwd: string
+  /** The registry record's `entrypoint` (`cli`, `claude-vscode` and so on); `undefined` when the record has none. */
+  entrypoint: string | undefined
+}
+
 /** What the UI gets of a subagent: the reading without `turnOpen`, which only the daemon uses. */
 function subagentView(reading: SubagentReading): SubagentView {
   const view: SubagentReading = { ...reading }
@@ -314,6 +326,15 @@ export class SessionStore {
    */
   statusUpdatedAt(sessionId: string): number | undefined {
     return this.#sessions.get(sessionId)?.record.statusUpdatedAt
+  }
+
+  /**
+   * The registry facts of a session (`SessionFacts`, from the latest snapshot); `undefined` for a
+   * session it does not list, so a decision that needs them fails closed.
+   */
+  sessionFacts(sessionId: string): SessionFacts | undefined {
+    const record = this.#sessions.get(sessionId)?.record
+    return record === undefined ? undefined : { cwd: record.cwd, entrypoint: record.entrypoint }
   }
 
   views(): SessionView[] {

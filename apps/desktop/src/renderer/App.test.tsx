@@ -517,6 +517,62 @@ describe('the decision panel letters', () => {
   })
 })
 
+describe('"Itt mindig" (I)', () => {
+  // An interactive session in its project, with a request inside it and Claude Code's suggestion.
+  const alpha = session(1, 'alpha', { entrypoint: 'claude-vscode' })
+  const request: PendingDecisionView = {
+    ...bashRequest(1, 'git commit -m x'),
+    cwd: alpha.cwd,
+    suggestedRules: [{ toolName: 'Bash', ruleContent: 'git commit *' }],
+  }
+  /** The rule editor's field, while it shows. */
+  const field = (): HTMLTextAreaElement | null => document.querySelector<HTMLTextAreaElement>('form.rule-editor textarea')
+
+  it('opens the editor on I only once armed, and sends the edited rules with the request id, no folder', async () => {
+    const { api, user, armKeys } = await renderOverlay({ sessions: [alpha], decisions: [request] })
+    await user.keyboard('i')
+    expect(field()).toBeNull()
+
+    armKeys()
+    await user.keyboard('i')
+    expect(field()?.value).toBe('Bash(git commit *)')
+    expect(document.querySelector('form.rule-editor')?.textContent).toContain('ebben a projektben (P:\\proj\\alpha)')
+
+    await user.clear(field()!)
+    await user.type(field()!, 'Bash(git commit -m *){Enter}Bash(git add *)')
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(api.allowWithAppRule.mock.calls).toEqual([[request.id, ['Bash(git commit -m *)', 'Bash(git add *)']]])
+    expect(api.decide).not.toHaveBeenCalled()
+  })
+
+  it('shows a refused save and allows nothing', async () => {
+    const { api, user, armKeys } = await renderOverlay({ sessions: [alpha], decisions: [request] })
+    api.allowWithAppRule.mockResolvedValueOnce({ ok: false, reason: 'A szabályt nem sikerült menteni.' })
+    armKeys()
+    await user.keyboard('i')
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(api.allowWithAppRule).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('.decision-error')?.textContent).toBe('A szabályt nem sikerült menteni.')
+    expect(api.decide).not.toHaveBeenCalled()
+    expect(field()).not.toBeNull()
+  })
+
+  it('does nothing on I for a session whose source stands out', async () => {
+    const headless = session(1, 'alpha', { entrypoint: 'sdk-cli' })
+    const { api, user, armKeys } = await renderOverlay({ sessions: [headless], decisions: [request] })
+    armKeys()
+    await user.keyboard('i')
+    expect(field()).toBeNull()
+    expect(api.allowWithAppRule).not.toHaveBeenCalled()
+  })
+
+  it('is on the key help', async () => {
+    const { user } = await renderOverlay({ sessions: [alpha] })
+    await user.keyboard('?')
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('A D S P G I')
+  })
+})
+
 describe('the selection after a decision', () => {
   /** The request of gamma that arrives while beta is selected and pulls the selection. */
   const pulling = { ...bashRequest(3, 'pnpm test'), id: 'req-pull' }
@@ -1127,6 +1183,60 @@ describe('the auto-accept hold (Shift+A)', () => {
     await flush()
     expect(tagOf('beta')).toBeUndefined()
   })
+
+  it('starts the hold on a row with app rule allows only, as on any row not in the mode', async () => {
+    const { api } = await renderOverlay({ sessions: LIST, autoAccept: [{ sessionId: sessionId(1), ruleAllowed: 2, lastRule: 'Bash(pnpm lint *)' }] })
+    fakeClock()
+    down()
+    expect(summaryOf('alpha')).toBe('Automatikus engedélyezés bekapcsolása: még 3 mp, tartsd lenyomva')
+    expect(api.setAutoAccept).not.toHaveBeenCalled()
+    advance(3_000)
+    expect(api.setAutoAccept.mock.calls).toEqual([[sessionId(1), true]])
+    await flush()
+    expect(row('alpha').classList.contains('auto-accept')).toBe(true)
+    expect(tagOf('alpha')).toBe('auto 0')
+  })
+})
+
+describe('the app rule tag', () => {
+  // Invented app rules.
+  const LINT = 'Bash(pnpm lint *)'
+  const STATUS = 'Bash(git status *)'
+
+  const ruleTagOf = (name: string): HTMLElement | null => row(name).querySelector('.rule-tag')
+
+  it('shows the count since the last own prompt, with the last rule in its tooltip, on a row that stays uncoloured', async () => {
+    await renderOverlay({ sessions: LIST, autoAccept: [{ sessionId: sessionId(1), ruleAllowed: 2, lastRule: STATUS }] })
+    expect(ruleTagOf('alpha')?.textContent).toBe('szabály 2')
+    expect(ruleTagOf('alpha')?.title).toBe(`Az app ezzel a szabállyal engedélyezett: ${STATUS}`)
+    expect(row('alpha').classList.contains('auto-accept')).toBe(false)
+    expect(row('alpha').querySelector('.auto-tag')).toBeNull()
+    expect(ruleTagOf('beta')).toBeNull()
+  })
+
+  it('shows no tag at 0, after an own prompt', async () => {
+    await renderOverlay({ sessions: LIST, autoAccept: [{ sessionId: sessionId(1), ruleAllowed: 0, lastRule: LINT }] })
+    expect(ruleTagOf('alpha')).toBeNull()
+  })
+
+  it('shows both tags on a session in the mode with app rule allows', async () => {
+    await renderOverlay({ sessions: LIST, autoAccept: [{ sessionId: sessionId(1), allowed: 3, ruleAllowed: 1, lastRule: LINT }] })
+    expect(row('alpha').classList.contains('auto-accept')).toBe(true)
+    expect(row('alpha').querySelector('.auto-tag')?.textContent).toBe('auto 3')
+    expect(ruleTagOf('alpha')?.textContent).toBe('szabály 1')
+    expect(ruleTagOf('alpha')?.title).toBe(`Az app ezzel a szabállyal engedélyezett: ${LINT}`)
+  })
+
+  it('follows the main process push', async () => {
+    const { pushAutoAccept } = await renderOverlay({ sessions: LIST })
+    expect(ruleTagOf('gamma')).toBeNull()
+    pushAutoAccept([{ sessionId: sessionId(3), ruleAllowed: 1, lastRule: LINT }])
+    await act(() => Promise.resolve())
+    expect(ruleTagOf('gamma')?.textContent).toBe('szabály 1')
+    pushAutoAccept([])
+    await act(() => Promise.resolve())
+    expect(ruleTagOf('gamma')).toBeNull()
+  })
 })
 
 describe('the timed exclusion (Shift+Delete, Shift+Backspace)', () => {
@@ -1507,6 +1617,92 @@ describe('the to-do mark (T)', () => {
     pushExcluded({ excluded: [], returned: [], due: [], todo: [] })
     await settle()
     expect(tags('alpha')).toEqual([])
+  })
+})
+
+describe('opening the setup window (Ctrl+, and R)', () => {
+  it('opens the settings on Ctrl+, from the list, once for a held key', async () => {
+    const { api, user } = await renderOverlay({ sessions: LIST })
+    await user.keyboard('{Control>},{/Control}')
+    expect(api.openSettings).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(document.body, { key: ',', code: 'Comma', ctrlKey: true, repeat: true })
+    expect(api.openSettings).toHaveBeenCalledTimes(1)
+    expect(api.openRules).not.toHaveBeenCalled()
+  })
+
+  it('opens the settings from the search field, but from no other text field, and not with Alt, Shift or without Ctrl', async () => {
+    const { api, user } = await renderOverlay({ sessions: LIST })
+    await user.keyboard('/')
+    await user.keyboard('{Control>},{/Control}')
+    expect(api.openSettings).toHaveBeenCalledTimes(1)
+    expect(searchField()?.value).toBe('')
+    await user.keyboard('{Escape}')
+
+    await user.keyboard('{Shift>}{Delete}{/Shift}')
+    expect(document.querySelector('input.until-field')).not.toBeNull()
+    await user.keyboard('{Control>},{/Control}')
+    expect(api.openSettings).toHaveBeenCalledTimes(1)
+    await user.keyboard('{Escape}')
+
+    fireEvent.keyDown(document.body, { key: ',', code: 'Comma', ctrlKey: true, altKey: true })
+    fireEvent.keyDown(document.body, { key: '?', code: 'Comma', ctrlKey: true, shiftKey: true })
+    fireEvent.keyDown(document.body, { key: ',', code: 'Comma' })
+    expect(api.openSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens the rules of the selected row\'s session on R, with the session id only', async () => {
+    const { api, user, armKeys } = await renderOverlay({ sessions: LIST })
+    armKeys()
+    await user.keyboard('r')
+    expect(api.openRules.mock.calls).toEqual([[sessionId(1)]])
+    await user.keyboard('{ArrowDown}R')
+    expect(api.openRules.mock.calls).toEqual([[sessionId(1)], [sessionId(2)]])
+    expect(api.openSettings).not.toHaveBeenCalled()
+  })
+
+  it('has the guard of the panel letters for R: not right after the list appears, not held, not with a modifier', async () => {
+    const { api, user, armKeys, show } = await renderOverlay({ sessions: LIST })
+    await show()
+    await user.keyboard('r')
+    expect(api.openRules).not.toHaveBeenCalled()
+
+    armKeys()
+    await user.keyboard('{Control>}r{/Control}{Alt>}r{/Alt}{Shift>}R{/Shift}')
+    expect(api.openRules).not.toHaveBeenCalled()
+    await user.keyboard('{r>3/}')
+    expect(api.openRules.mock.calls).toEqual([[sessionId(1)]])
+  })
+
+  it('types r in the search field, and does nothing on R in the peek, the key help, the time bar or on the excluded group\'s header', async () => {
+    const { api, user, armKeys } = await renderOverlay({ sessions: LIST, excluded: [sessionId(3)] })
+    armKeys()
+    await user.keyboard('/r')
+    expect(searchField()?.value).toBe('r')
+    await user.keyboard('{Escape} ')
+    expect(document.querySelector('section.peek')).not.toBeNull()
+    await user.keyboard('r')
+    await user.keyboard(' ?r')
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    await user.keyboard('?{Shift>}{Delete}{/Shift}r')
+    expect(document.querySelector<HTMLInputElement>('input.until-field')?.value).toBe('r')
+    await user.keyboard('{Escape}{ArrowDown}{ArrowDown}')
+    expect(header()).not.toBeNull()
+    await user.keyboard('r')
+    expect(api.openRules).not.toHaveBeenCalled()
+  })
+
+  it('opens the rules from the link in the rule box of a request, for its session', async () => {
+    const alpha = session(1, 'alpha', { entrypoint: 'claude-vscode' })
+    const request: PendingDecisionView = { ...bashRequest(1, 'git commit -m x'), cwd: alpha.cwd }
+    const { api, user } = await renderOverlay({ sessions: [alpha, session(2, 'beta')], decisions: [request] })
+    await user.click(screen.getByRole('button', { name: 'Szabályok…' }))
+    expect(api.openRules.mock.calls).toEqual([[sessionId(1)]])
+    expect(api.decide).not.toHaveBeenCalled()
+  })
+
+  it('has no link for a request whose session the registry does not list', async () => {
+    await renderOverlay({ sessions: [], decisions: [bashRequest(1, 'git commit -m x')] })
+    expect(screen.queryByRole('button', { name: 'Szabályok…' })).toBeNull()
   })
 })
 

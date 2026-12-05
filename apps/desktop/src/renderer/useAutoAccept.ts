@@ -2,43 +2,71 @@ import { isRecord } from '@claudeswitcher/core/browser'
 import { useEffect } from 'react'
 import { useShownValue } from './useShownValue.js'
 
+/** What the app rules allowed for one session since the user's last own prompt to it. */
+interface RuleAllows {
+  /** How many requests; 0 after such a prompt, when the row shows no tag. */
+  allowed: number
+  /** The rule of the last one. */
+  lastRule: string
+}
+
 /**
- * The sessions in the auto-accept mode and the number of requests the mode allowed for each, from
- * the IPC reply and the push (`OVERLAY_CHANNELS.autoAccept`, `setAutoAccept`, `autoAcceptChanged`):
- * an array of `shared/auto-accept.ts` `AutoAcceptEntry`. Never throws: an entry that is not a
- * non-empty session id with a non-negative whole count drops out, anything else gives an empty map,
- * so the worst case is a row in the mode shown without its colour. The mode itself lives in the main
+ * The rows' allows without the user: the sessions in the auto-accept mode with the mode's count
+ * (`modes`), and the sessions an app rule allowed for with that count and the last rule (`rules`).
+ * Only `modes` says a session is in the mode: the green row, the `auto` tag and what Shift+A does.
+ */
+export interface RowAllows {
+  modes: ReadonlyMap<string, number>
+  rules: ReadonlyMap<string, RuleAllows>
+}
+
+/** A whole, non-negative count. */
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+/**
+ * The rows' allows from the IPC reply and the push (`OVERLAY_CHANNELS.autoAccept`, `setAutoAccept`,
+ * `autoAcceptChanged`): an array of `shared/auto-accept.ts` `AutoAcceptEntry`. Never throws. An
+ * entry needs a non-empty session id; its session is in the mode only when it carries `allowed` as
+ * a whole, non-negative count, and has an app rule count only when it carries `ruleAllowed` as one
+ * with a non-empty `lastRule`. Each part that fails its check drops out on its own, so an entry
+ * with app rule allows only never puts its session in the mode. Anything else gives no allows, so
+ * the worst case is a row shown without its colour or its tags. The counts live in the main
  * process, which never reads this.
  */
-export function readAutoAccept(raw: unknown): ReadonlyMap<string, number> {
+export function readAutoAccept(raw: unknown): RowAllows {
   const modes = new Map<string, number>()
-  if (!Array.isArray(raw)) return modes
+  const rules = new Map<string, RuleAllows>()
+  if (!Array.isArray(raw)) return { modes, rules }
   for (const entry of raw as unknown[]) {
     if (!isRecord(entry)) continue
     const sessionId = entry['sessionId']
+    if (typeof sessionId !== 'string' || sessionId === '') continue
     const allowed = entry['allowed']
-    if (typeof sessionId === 'string' && sessionId !== '' && typeof allowed === 'number' && Number.isSafeInteger(allowed) && allowed >= 0) {
-      modes.set(sessionId, allowed)
-    }
+    if (isCount(allowed)) modes.set(sessionId, allowed)
+    const ruleAllowed = entry['ruleAllowed']
+    const lastRule = entry['lastRule']
+    if (isCount(ruleAllowed) && typeof lastRule === 'string' && lastRule !== '') rules.set(sessionId, { allowed: ruleAllowed, lastRule })
   }
-  return modes
+  return { modes, rules }
 }
 
-const NO_MODE: ReadonlyMap<string, number> = new Map()
+const NO_ALLOWS: RowAllows = { modes: new Map(), rules: new Map() }
 
 function fetchAutoAccept(): Promise<unknown> {
   return window.claudeswitcher.autoAccept()
 }
 
 /**
- * The sessions in the auto-accept mode, as the main process keeps them (`main/auto-accept.ts`). Read
+ * The rows' allows without the user, as the main process keeps them (`main/allow-count.ts`). Read
  * when the page loads and on every `shown`, taken from the reply of a toggle (the returned function,
  * as `useExcludedSessions`), and from every push of the main process, so a count the mode raises
- * while the overlay shows updates at once. A push is the freshest value: it goes through the same
+ * or an app rule raises while the overlay shows updates at once. A push is the freshest value: it goes through the same
  * reply order (`useShownValue`), so an older reply still in flight cannot overwrite it.
  */
-export function useAutoAccept(): [ReadonlyMap<string, number>, (reply: Promise<unknown>) => void] {
-  const [modes, track] = useShownValue(fetchAutoAccept, readAutoAccept, NO_MODE, 'the auto-accept sessions')
+export function useAutoAccept(): [RowAllows, (reply: Promise<unknown>) => void] {
+  const [allows, track] = useShownValue(fetchAutoAccept, readAutoAccept, NO_ALLOWS, 'the auto-accept sessions')
   useEffect(
     () =>
       window.claudeswitcher.onAutoAcceptChanged((raw) => {
@@ -46,5 +74,5 @@ export function useAutoAccept(): [ReadonlyMap<string, number>, (reply: Promise<u
       }),
     [track],
   )
-  return [modes, track]
+  return [allows, track]
 }

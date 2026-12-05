@@ -6,10 +6,12 @@ const TOKEN = 'invented-token-0000'
 const SESSION = '6f1c2a3e-0000-4000-8000-0000000000a1'
 /** An invented language with one message. */
 const LANGUAGE = { code: 'en', name: 'English', messages: { 'statusLine.sevenDay': 'wk {percent}%' } }
+/** Invented app rules. */
+const RULES = [{ folder: 'P:\\proj\\alpha', rules: ['Bash(git commit *)'] }]
 
 describe('readMainToHost', () => {
   it('reads every valid message', () => {
-    const start = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [SESSION], language: LANGUAGE }
+    const start = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [SESSION], appRules: RULES, language: LANGUAGE }
     expect(readMainToHost(start)).toEqual(start)
     expect(readMainToHost({ kind: 'refresh', id: 1 })).toEqual({ kind: 'refresh', id: 1 })
     expect(readMainToHost({ kind: 'decide', id: 2, requestId: 'r1', decision: { type: 'allow' } })).toEqual({
@@ -19,6 +21,7 @@ describe('readMainToHost', () => {
       decision: { type: 'allow' },
     })
     expect(readMainToHost({ kind: 'auto-accept', sessions: [] })).toEqual({ kind: 'auto-accept', sessions: [] })
+    expect(readMainToHost({ kind: 'app-rules', projects: RULES })).toEqual({ kind: 'app-rules', projects: RULES })
     expect(readMainToHost({ kind: 'language', language: LANGUAGE })).toEqual({ kind: 'language', language: LANGUAGE })
     expect(readMainToHost({ kind: 'stop' })).toEqual({ kind: 'stop' })
   })
@@ -31,7 +34,7 @@ describe('readMainToHost', () => {
   })
 
   it('refuses malformed messages', () => {
-    const valid = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [], language: LANGUAGE }
+    const valid = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [], appRules: [], language: LANGUAGE }
     for (const raw of [
       undefined,
       null,
@@ -46,6 +49,10 @@ describe('readMainToHost', () => {
       { ...valid, claudeDir: undefined },
       { ...valid, autoAccept: [1] },
       { ...valid, autoAccept: 'x' },
+      { ...valid, appRules: undefined },
+      { ...valid, appRules: RULES[0] },
+      { kind: 'app-rules' },
+      { kind: 'app-rules', projects: 'P:\\proj\\alpha' },
       { kind: 'refresh' },
       { kind: 'refresh', id: '1' },
       { kind: 'refresh', id: 1.5 },
@@ -59,6 +66,31 @@ describe('readMainToHost', () => {
       { kind: 'language', language: { code: 'en', messages: {} } },
     ]) {
       expect(readMainToHost(raw)).toBeUndefined()
+    }
+  })
+})
+
+describe('readMainToHost: the app rules', () => {
+  it('drops a bad item of the app rules with a log line, in `start` and in `app-rules`, and keeps the rest', () => {
+    const projects = [
+      ...RULES,
+      { folder: 'proj\\relative', rules: ['Bash(git commit *)'] },
+      { folder: 'p:\\proj\\beta', rules: ['Bash(*)', 'Bash(git push *)', 'Bash(curl -u demo:hunter2 "https://example.test" *)'] },
+      'P:\\proj\\gamma',
+    ]
+    const kept = [...RULES, { folder: 'P:\\proj\\beta', rules: ['Bash(git push *)'] }]
+    for (const message of [
+      { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [], appRules: projects, language: LANGUAGE },
+      { kind: 'app-rules', projects },
+    ]) {
+      const lines: string[] = []
+      const read = readMainToHost(message, (line) => lines.push(line))
+      expect(read?.kind === 'start' ? read.appRules : read?.kind === 'app-rules' ? read.projects : undefined).toEqual(kept)
+      expect(lines).toHaveLength(4)
+      // The lines name the dropped item only, a rule by its tool name: never the token or a rule's text.
+      expect(lines.join('\n')).not.toContain(TOKEN)
+      expect(lines.join('\n')).not.toContain('hunter2')
+      expect(lines.join('\n')).not.toContain('Bash(')
     }
   })
 })
@@ -79,7 +111,8 @@ describe('readHostToMain', () => {
       { kind: 'refreshed', id: 3 },
       { kind: 'decided', id: 4, result: { ok: true } },
       { kind: 'decided', id: 5, result: { ok: false, code: 'request-closed', reason: 'This request is already closed.' } },
-      { kind: 'auto-decided', sessionId: SESSION, toolName: 'Bash', result: { ok: true } },
+      { kind: 'auto-decided', sessionId: SESSION, toolName: 'Bash', result: { ok: true }, source: 'auto-accept' },
+      { kind: 'auto-decided', sessionId: SESSION, toolName: 'Bash', result: { ok: true }, source: 'app-rule', rule: 'Bash(git commit *)' },
       { kind: 'timed', job: 'scan', ms: 12.5 },
       { kind: 'timed', job: 'broadcast', ms: 0.4, chars: 251 },
       { kind: 'log', level: 'warn', text: '[daemon] refresh failed' },
@@ -118,7 +151,11 @@ describe('readHostToMain', () => {
       { kind: 'decided', id: 4 },
       { kind: 'decided', id: 4, result: { ok: false } },
       { kind: 'decided', id: 4, result: { ok: 'yes' } },
-      { kind: 'auto-decided', sessionId: SESSION, result: { ok: true } },
+      { kind: 'auto-decided', sessionId: SESSION, result: { ok: true }, source: 'auto-accept' },
+      { kind: 'auto-decided', sessionId: SESSION, toolName: 'Bash', result: { ok: true } },
+      { kind: 'auto-decided', sessionId: SESSION, toolName: 'Bash', result: { ok: true }, source: 'mode' },
+      { kind: 'auto-decided', sessionId: SESSION, toolName: 'Bash', result: { ok: true }, source: 'app-rule' },
+      { kind: 'auto-decided', sessionId: SESSION, toolName: 'Bash', result: { ok: true }, source: 'app-rule', rule: 3 },
       { kind: 'timed', job: 'tray', ms: 1 },
       { kind: 'timed', job: 'toString', ms: 1 },
       { kind: 'timed', job: 'scan', ms: Number.POSITIVE_INFINITY },

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { useBuiltInLanguage } from '../main/language-testing.js'
 import { ACTION_BUTTONS } from './decision-actions.js'
 import { isKeyHelpKey, keyHelpGroups, panelLetters } from './key-help.js'
+import { RULES_KEY } from './settings-keys.js'
 import { TODO_KEY } from './todo-mark.js'
 
 const key = (overrides: Partial<{ key: string; repeat: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean }> = {}) => ({
@@ -40,7 +41,7 @@ describe('isKeyHelpKey', () => {
 
 describe('the help', () => {
   it("names the decision panel's letters once each, upper case, in the button order", () => {
-    expect(panelLetters()).toBe('A D S P G')
+    expect(panelLetters()).toBe('A D S P G I')
   })
 
   it('fills its placeholders from their homes: the search keys, the hold time and the due tag', () => {
@@ -65,6 +66,15 @@ describe('the help', () => {
   it('names the to-do key from its home, upper case as on the keyboard', () => {
     expect(keyHelpGroups()[0]?.lines).toContainEqual({ keys: TODO_KEY.toUpperCase(), text: 'teendő jelölés: egyszeri, tartós, nincs' })
     expect(TODO_KEY.toUpperCase()).toBe('T')
+  })
+
+  it('names the settings chord and the rules key in the list group, the rules key from its home', () => {
+    const lines = keyHelpGroups()[0]?.lines
+    expect(lines).toContainEqual({ keys: 'Ctrl+,', text: 'beállítások' })
+    expect(lines).toContainEqual({ keys: RULES_KEY.toUpperCase(), text: 'a sor projektjének szabályai' })
+    expect(RULES_KEY.toUpperCase()).toBe('R')
+    useBuiltInLanguage('en')
+    expect(keyHelpGroups()[0]?.lines).toContainEqual({ keys: 'R', text: "the rules of the row's project" })
   })
 
   it('has every group and line in English too', () => {

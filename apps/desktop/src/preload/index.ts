@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { OVERLAY_CHANNELS } from '../shared/overlay-channels.js'
+import { OVERLAY_CHANNELS, type AllowWithAppRulePayload } from '../shared/overlay-channels.js'
 import type { ClaudeSwitcherApi } from './api.js'
 
 /**
@@ -41,9 +41,15 @@ const api: ClaudeSwitcherApi = {
   setAutoAccept: (sessionId, on) => ipcRenderer.invoke(OVERLAY_CHANNELS.setAutoAccept, sessionId, on),
   onAutoAcceptChanged: (callback) => onPush(OVERLAY_CHANNELS.autoAcceptChanged, callback),
   focusSession: (sessionId) => ipcRenderer.invoke(OVERLAY_CHANNELS.focusSession, sessionId),
+  openSettings: () => ipcRenderer.invoke(OVERLAY_CHANNELS.openSettings),
+  openRules: (sessionId) => ipcRenderer.invoke(OVERLAY_CHANNELS.openRules, sessionId),
   conversation: (sessionId) => ipcRenderer.invoke(OVERLAY_CHANNELS.conversation, sessionId),
   hide: () => ipcRenderer.invoke(OVERLAY_CHANNELS.hide),
   decide: (id, decision) => ipcRenderer.invoke(OVERLAY_CHANNELS.decide, id, decision),
+  allowWithAppRule: (requestId, rules) => {
+    const payload: AllowWithAppRulePayload = { requestId, rules }
+    return ipcRenderer.invoke(OVERLAY_CHANNELS.allowWithAppRule, payload)
+  },
   settings: () => ipcRenderer.invoke(OVERLAY_CHANNELS.settings),
   appVersion: () => ipcRenderer.invoke(OVERLAY_CHANNELS.appVersion),
   language: () => ipcRenderer.invoke(OVERLAY_CHANNELS.language),

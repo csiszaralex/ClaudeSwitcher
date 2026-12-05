@@ -3,7 +3,8 @@
  * happy-dom): a fake `window.claudeswitcher` that implements the whole preload API and records
  * every call and pushes the daemon's state as the main process does, the builders of the invented
  * sessions and requests, and `renderOverlay`, which renders the real `App` the way `main.tsx`
- * `Root` does, so a test states only its data. Only tests import it: the renderer's own type check
+ * `Root` does, so a test states only its data. It also holds the setup window's fake preload API
+ * (`fakeSetupApi`), for the setup window's and the rules tab's tests. Only tests import it: the renderer's own type check
  * (`tsconfig.web.json`) excludes it, the tests' one (`tsconfig.web.test.json`) checks it, and no
  * entry point of the bundle imports it.
  */
@@ -14,6 +15,7 @@ import { userEvent, type UserEvent } from '@testing-library/user-event'
 import type { JSX } from 'react'
 import { onTestFinished, vi, type Mock } from 'vitest'
 import type { ClaudeSwitcherApi } from '../preload/api.js'
+import type { SetupApi } from '../preload/setup-api.js'
 import type { AutoAcceptEntry } from '../shared/auto-accept.js'
 import type { DueEntry, ExcludedReply, TodoState, WeeklyReset } from '../shared/excluded-sessions.js'
 import { activeLanguage } from '../shared/i18n.js'
@@ -49,7 +51,10 @@ export interface OverlaySetup {
   weeklyReset?: WeeklyReset
   /** The peek's reply (`OVERLAY_CHANNELS.conversation`); an empty history by default. */
   conversation?: ConversationReply
-  /** The sessions already in the auto-accept mode, with their counts (`main/auto-accept.ts`). */
+  /**
+   * The sessions already in the auto-accept mode, with their counts, and the ones an app rule
+   * allowed for, with that count and the last rule (`main/allow-count.ts` `entries`).
+   */
   autoAccept?: readonly AutoAcceptEntry[]
 }
 
@@ -126,8 +131,8 @@ function fakeApi(
 ): FakeApi {
   const seen = new Map<string, SeenFinish>()
   const { excluded, until, returned, due, todo } = exclusion
-  const autoAccept = new Map((setup.autoAccept ?? []).map((entry) => [entry.sessionId, entry.allowed]))
-  const autoAcceptReply = (): AutoAcceptEntry[] => [...autoAccept].map(([sessionId, allowed]) => ({ sessionId, allowed }))
+  const autoAccept = new Map((setup.autoAccept ?? []).map((entry) => [entry.sessionId, { ...entry }]))
+  const autoAcceptReply = (): AutoAcceptEntry[] => [...autoAccept.values()].map((entry) => ({ ...entry }))
   const listed = (sessionId: string): SessionView | undefined => state.sessions.find((s) => s.sessionId === sessionId)
   return {
     state: vi.fn(() => Promise.resolve(structuredClone(state))),
@@ -194,8 +199,15 @@ function fakeApi(
     }),
     autoAccept: vi.fn(() => Promise.resolve(autoAcceptReply())),
     setAutoAccept: vi.fn((sessionId: string, on: boolean) => {
-      if (on && listed(sessionId) !== undefined && !autoAccept.has(sessionId)) autoAccept.set(sessionId, 0)
-      if (!on) autoAccept.delete(sessionId)
+      // As main's counter: the mode's part comes and goes, an app rule's count stays.
+      const entry = autoAccept.get(sessionId)
+      if (on && listed(sessionId) !== undefined && entry?.allowed === undefined) autoAccept.set(sessionId, { ...entry, sessionId, allowed: 0 })
+      if (!on && entry !== undefined) {
+        const rest = { ...entry }
+        delete rest.allowed
+        if (rest.ruleAllowed === undefined) autoAccept.delete(sessionId)
+        else autoAccept.set(sessionId, rest)
+      }
       return Promise.resolve(autoAcceptReply())
     }),
     onAutoAcceptChanged: vi.fn((callback: (raw: unknown) => void) => {
@@ -207,7 +219,11 @@ function fakeApi(
     focusSession: vi.fn(() => Promise.resolve(true)),
     conversation: vi.fn(() => Promise.resolve(setup.conversation ?? { ok: true, version: 'v1', entries: [] })),
     hide: vi.fn(() => Promise.resolve()),
+    openSettings: vi.fn(() => Promise.resolve()),
+    openRules: vi.fn<ClaudeSwitcherApi['openRules']>(() => Promise.resolve()),
     decide: vi.fn(() => Promise.resolve({ ok: true })),
+    // Saved and allowed; the main side's checks and refusals are `main/app-rule-allow.test.ts`'s.
+    allowWithAppRule: vi.fn(() => Promise.resolve({ ok: true })),
     settings: vi.fn(() => Promise.resolve({ hideAfterLastDecision: true })),
     appVersion: vi.fn(() => Promise.resolve('0.0.0-test')),
     // The tests' language is the process's, `hu` (`main/i18n-test-setup.ts`); a switch is `language.test.ts`'s.
@@ -418,4 +434,49 @@ export function selectedName(): string | undefined {
 /** The search field, or `null` while the search is closed. */
 export function searchField(): HTMLInputElement | null {
   return document.querySelector<HTMLInputElement>('input.search-field')
+}
+
+/** The setup window's fake API: every method of `SetupApi` as a vitest mock. */
+export type FakeSetupApi = { [K in keyof SetupApi]: Mock<SetupApi[K]> }
+
+/**
+ * A fake `window.claudeswitcherSetup`: each method answers as given in `answers`, else with a reply
+ * of no note (no folders, a refused load, the settings tab). `showView` delivers a
+ * `setup:show-view` push to the page's listener, as main's `webContents.send` would.
+ */
+export function fakeSetupApi(answers: Partial<SetupApi> = {}): { api: FakeSetupApi; showView: (raw: unknown) => void } {
+  const listeners = new Set<(raw: unknown) => void>()
+  const unsubscribe = (): (() => void) => () => undefined
+  const api: FakeSetupApi = {
+    load: vi.fn(answers.load ?? (() => Promise.resolve(undefined))),
+    save: vi.fn(answers.save ?? (() => Promise.resolve({ ok: true }))),
+    installIntegration: vi.fn(answers.installIntegration ?? (() => Promise.resolve({ ok: true, message: '' }))),
+    uninstallIntegration: vi.fn(answers.uninstallIntegration ?? (() => Promise.resolve({ ok: true, message: '' }))),
+    setStatusLine: vi.fn(answers.setStatusLine ?? (() => Promise.resolve({ ok: true, message: '' }))),
+    setCapture: vi.fn(answers.setCapture ?? (() => Promise.resolve(undefined))),
+    onCaptured: vi.fn(answers.onCaptured ?? unsubscribe),
+    onChanged: vi.fn(answers.onChanged ?? unsubscribe),
+    language: vi.fn(answers.language ?? (() => Promise.resolve(undefined))),
+    onLanguageChanged: vi.fn(answers.onLanguageChanged ?? unsubscribe),
+    openLanguagesFolder: vi.fn(answers.openLanguagesFolder ?? (() => Promise.resolve(''))),
+    rulesFolders: vi.fn(answers.rulesFolders ?? (() => Promise.resolve([]))),
+    pickRulesFolder: vi.fn(answers.pickRulesFolder ?? (() => Promise.resolve({ ok: false, code: 'cancelled' }))),
+    loadRules: vi.fn(answers.loadRules ?? (() => Promise.resolve({ ok: false, code: 'folder-refused' }))),
+    editRule: vi.fn(answers.editRule ?? (() => Promise.resolve({ ok: true }))),
+    openRulesFile: vi.fn(answers.openRulesFile ?? (() => Promise.resolve({ ok: true }))),
+    view: vi.fn(answers.view ?? (() => Promise.resolve({ tab: 'settings' }))),
+    showTab: vi.fn(answers.showTab ?? (() => Promise.resolve(undefined))),
+    onShowView: vi.fn((callback: (raw: unknown) => void) => {
+      listeners.add(callback)
+      return () => {
+        listeners.delete(callback)
+      }
+    }),
+  }
+  const showView = (raw: unknown): void => {
+    act(() => {
+      for (const listener of listeners) listener(raw)
+    })
+  }
+  return { api, showView }
 }

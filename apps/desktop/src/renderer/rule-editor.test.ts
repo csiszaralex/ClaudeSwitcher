@@ -1,6 +1,23 @@
+import type { AppRuleProblem } from '@claudeswitcher/core'
+import { appRuleProblem } from '@claudeswitcher/core/browser'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { useBuiltInLanguage } from '../main/language-testing.js'
-import { broadRules, editorRows, RULE_EDITOR_MAX_ROWS, RULE_EDITOR_MIN_ROWS, ruleEditorSeed, suggestionTooltip, unparsableLineText } from './rule-editor.js'
+import { appRuleProblemText, type AppRuleRequest } from '../shared/app-rules.js'
+import { sessionHost } from '../shared/request-source.js'
+import { RuleEditor } from './RuleEditor.js'
+import {
+  appRuleChecks,
+  broadRules,
+  editorRows,
+  isVolumeRoot,
+  RULE_EDITOR_MAX_ROWS,
+  RULE_EDITOR_MIN_ROWS,
+  ruleEditorSeed,
+  suggestionTooltip,
+  unparsableLineText,
+} from './rule-editor.js'
 
 describe('editorRows', () => {
   it('grows with the line count between the minimum and the cap', () => {
@@ -100,5 +117,116 @@ describe('broadRules', () => {
         { toolName: 'WebFetch', ruleContent: 'domain:example.com' },
       ]),
     ).toEqual([])
+  })
+})
+
+describe('isVolumeRoot', () => {
+  it('is true for a drive root and a share root, false for a folder under them or a relative path', () => {
+    expect(['p:/', 'P:\\', '//server/share', 'p:\\proj\\alpha', '//server/share/alpha', 'proj'].map(isVolumeRoot)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+    ])
+  })
+})
+
+describe('appRuleChecks', () => {
+  const session = { cwd: 'p:/proj/alpha', entrypoint: 'claude-vscode' }
+  const request: AppRuleRequest = {
+    kind: 'tool',
+    readable: true,
+    released: false,
+    toolName: 'Bash',
+    toolInput: { command: 'git commit -m x' },
+    cwd: 'p:/proj/alpha',
+  }
+
+  it('gives the text of every core refusal, one per refused rule', () => {
+    const refused: [string, AppRuleProblem][] = [
+      ['Bash(a\nb)', 'line-break'],
+      ['Bash(git commit *) x', 'malformed'],
+      ['Read(x)', 'tool-not-allowed'],
+      ['Bash', 'bare-tool'],
+      ['Bash(*)', 'wildcard-only'],
+      ['Bash(git commit -m "x")', 'quote'],
+      ['Bash(./gradlew *)', 'no-program'],
+      ['Bash(git * main)', 'inner-wildcard'],
+      ['WebFetch(domain:*)', 'webfetch-form'],
+      ['mcp__github', 'mcp-form'],
+    ]
+    for (const [rule, problem] of refused) {
+      expect(appRuleProblem(rule), rule).toBe(problem)
+      const checks = appRuleChecks([rule], request, session)
+      expect(checks.problems).toEqual([appRuleProblemText(rule, problem)])
+      expect(checks.problems[0]).toContain(rule)
+      expect(checks.missesRequest).toBe(false)
+    }
+    expect(appRuleChecks(['Bash(git commit *)', 'Bash', 'Read(x)'], request, session).problems).toHaveLength(2)
+  })
+
+  it('gives every problem code its own text, in Hungarian without a dash and in English, and the editor cannot submit it', () => {
+    // A `Record`, so a code core adds fails the type check here until it has a rule.
+    const example: Record<AppRuleProblem, string> = {
+      'line-break': 'Bash(a\nb)',
+      malformed: 'Bash(git commit *) x',
+      'tool-not-allowed': 'Read(x)',
+      'bare-tool': 'Bash',
+      'wildcard-only': 'Bash(*)',
+      quote: 'Bash(git commit -m "x")',
+      'no-program': 'Bash(./gradlew *)',
+      'inner-wildcard': 'Bash(git * main)',
+      'webfetch-form': 'WebFetch(domain:*)',
+      'mcp-form': 'mcp__github',
+    }
+    const codes = Object.keys(example) as AppRuleProblem[]
+    /** The editor's submit button for `initial`, as it first renders. */
+    const submitButton = (initial: string): string | undefined =>
+      /<button type="submit"[^>]*>/.exec(
+        renderToStaticMarkup(
+          createElement(RuleEditor, {
+            initial,
+            multilineSuggestions: 0,
+            scope: { kind: 'app', request, session },
+            busy: false,
+            host: sessionHost(session.entrypoint),
+            onSubmit: () => undefined,
+            onCancel: () => undefined,
+          }),
+        ),
+      )?.[0]
+    for (const language of ['hu', 'en'] as const) {
+      useBuiltInLanguage(language)
+      const texts = codes.map((code) => {
+        const rule = example[code]
+        expect(appRuleProblem(rule), rule).toBe(code)
+        const text = appRuleProblemText(rule, code)
+        expect(text).toContain(rule)
+        if (language === 'hu') expect(text).not.toMatch(/[–—]/)
+        // The editor reads one rule per line, so the line-break example arrives as two lines that do
+        // not parse: the submit stays disabled all the same.
+        expect(submitButton(rule), `${language} ${code}`).toContain('disabled=""')
+        return text.replace(rule, '')
+      })
+      expect(new Set(texts).size).toBe(codes.length)
+    }
+    expect(submitButton('Bash(git commit *)')).not.toContain('disabled')
+  })
+
+  it('asks a confirmation for a single-word prefix and a subdomain wildcard, not for a longer prefix', () => {
+    expect(appRuleChecks(['Bash(git *)', 'Bash(git commit *)', 'WebFetch(domain:*.example.com)'], request, session).confirm).toEqual([
+      'Bash(git *)',
+      'WebFetch(domain:*.example.com)',
+    ])
+  })
+
+  it('warns when the rules would not allow the request at hand, and only then', () => {
+    expect(appRuleChecks(['Bash(git commit *)'], request, session).missesRequest).toBe(false)
+    expect(appRuleChecks(['Bash(git push *)'], request, session).missesRequest).toBe(true)
+    // The request's cwd outside the project: the host would not apply the rule either.
+    expect(appRuleChecks(['Bash(git commit *)'], { ...request, cwd: 'p:/proj/beta' }, session).missesRequest).toBe(true)
+    expect(appRuleChecks([], request, session).missesRequest).toBe(false)
   })
 })

@@ -53,7 +53,10 @@ export interface ClaudeSwitcherApi {
    * only the payload.
    */
   onExcludedChanged: (callback: (raw: unknown) => void) => () => void
-  /** The sessions in the auto-accept mode and their counts; the renderer reads them with `readAutoAccept`. */
+  /**
+   * The sessions in the auto-accept mode and their counts, and the app rules' counts with their last
+   * rule; the renderer reads them with `readAutoAccept`.
+   */
   autoAccept: () => Promise<unknown>
   /** Turns the auto-accept mode on (`true`) or off (`false`) for the session; answers like `autoAccept`. */
   setAutoAccept: (sessionId: string, on: boolean) => Promise<unknown>
@@ -63,6 +66,10 @@ export interface ClaudeSwitcherApi {
    */
   onAutoAcceptChanged: (callback: (raw: unknown) => void) => () => void
   focusSession: (sessionId: string) => Promise<boolean>
+  /** Opens the setup window on its settings tab (Ctrl+,). */
+  openSettings: () => Promise<void>
+  /** Opens the setup window on the rules tab, on the project of the session (R, the panel's "Szabályok…"); the folder is main's, from the session. */
+  openRules: (sessionId: string) => Promise<void>
   /**
    * The session's recent conversation; the main process gives a `ConversationReply`, the renderer
    * reads it with a check (`readConversationReply`).
@@ -71,6 +78,11 @@ export interface ClaudeSwitcherApi {
   hide: () => Promise<void>
   /** The main process gives the reply as a `DecideResult`; the renderer reads it with a check. */
   decide: (id: string, decision: UserDecision) => Promise<unknown>
+  /**
+   * "Itt mindig": saves `rules` as app rules of the request's session's project and allows the
+   * request. No folder: the main process takes it from the session. Answers like `decide`.
+   */
+  allowWithAppRule: (requestId: string, rules: string[]) => Promise<unknown>
   /** The main process gives `{ hideAfterLastDecision }`; the renderer reads it with a check (`readOverlaySettings`). */
   settings: () => Promise<unknown>
   /** The main process gives this app's version as a string; the renderer reads it with a check (`readAppVersion`). */

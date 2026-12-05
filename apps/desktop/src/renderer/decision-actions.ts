@@ -1,11 +1,18 @@
 import type { DecisionKind, PermissionRule, RuleDestination, UserDecision } from '@claudeswitcher/core'
-import { isRecord } from '@claudeswitcher/core/browser'
+import { isRecord, projectFolder, projectKey } from '@claudeswitcher/core/browser'
 import { t } from '../shared/i18n.js'
 import type { DecideOutcome } from '../shared/overlay-channels.js'
 import { DEFAULT_SETTINGS } from '../shared/settings.js'
 
-/** The three rule buttons' actions, the narrowest scope first. */
-export type RuleAction = 'rule-session' | 'rule-project' | 'rule-machine'
+/** The three rule buttons whose rule Claude Code writes, the narrowest scope first. */
+export type ClaudeRuleAction = 'rule-session' | 'rule-project' | 'rule-machine'
+
+/**
+ * Every button of the rule box: Claude Code's three, and the app's own "Itt mindig" (`'rule-app'`),
+ * which saves an app rule of the session's project (main `app-rule-allow.ts`) and has no Claude Code
+ * destination, so it is no `ClaudeRuleAction`.
+ */
+export type RuleAction = ClaudeRuleAction | 'rule-app'
 
 export type DecisionAction = 'allow' | 'deny' | RuleAction | 'session-edits'
 
@@ -47,6 +54,12 @@ const PROJECT_RULE_BUTTON = actionButton('rule-project', 'p', true)
 const MACHINE_RULE_BUTTON = actionButton('rule-machine', 'g', true)
 
 /**
+ * "Itt mindig": allows the request and saves an app rule for the session's project. Offered only
+ * where `offersAppRule` says so; its label also names the editor it opens (`appRuleScopeText`).
+ */
+const APP_RULE_BUTTON = actionButton('rule-app', 'i', true)
+
+/**
  * The rule buttons sit in one box with this title, so each button shows only its scope
  * (`ruleScopeLabel`) and the tool row fits on one line. Its full name (`label`) stays for the rule
  * editor and the tooltip (`ruleScopeText`).
@@ -60,27 +73,66 @@ export function ruleScopeLabel(action: RuleAction): string {
   return t(`action.scope.${action}`)
 }
 
-/** Where each rule button's rule goes (core `decision.ts` `RuleDestination`). */
-const RULE_DESTINATION: Readonly<Record<RuleAction, RuleDestination>> = {
+/** Where each Claude Code rule button's rule goes (core `decision.ts` `RuleDestination`). */
+const RULE_DESTINATION: Readonly<Record<ClaudeRuleAction, RuleDestination>> = {
   'rule-session': 'session',
   'rule-project': 'localSettings',
   'rule-machine': 'userSettings',
 }
 
+/** The buttons of the rule box, its own table: `'rule-app'` is in the box but has no destination. */
+const RULE_BOX: ReadonlySet<DecisionAction> = new Set<RuleAction>(['rule-session', 'rule-project', 'rule-machine', 'rule-app'])
+
+/** True for a button of the rule box (`RuleAction`), the app's own `'rule-app'` included. */
 export function isRuleAction(action: DecisionAction): action is RuleAction {
-  return Object.hasOwn(RULE_DESTINATION, action)
+  return RULE_BOX.has(action)
 }
 
-/** The decision a rule editor sends: allow, and add the rules at the button's destination. */
-export function ruleDecision(action: RuleAction, rules: PermissionRule[]): UserDecision {
+/** The decision a Claude Code rule editor sends: allow, and add the rules at the button's destination. */
+export function ruleDecision(action: ClaudeRuleAction, rules: PermissionRule[]): UserDecision {
   return { type: 'allow-with-rules', rules, destination: RULE_DESTINATION[action] }
+}
+
+/**
+ * Whether the decision panel offers "Itt mindig" (`'rule-app'`) for a request: a readable `tool`
+ * request, not released, of a session the registry lists whose source does not stand out
+ * (`shared/request-source.ts` `requestSource`: VS Code or the CLI), and whose registry `cwd` names a
+ * project (core `projectKey`). Main checks all of it again (`main/app-rule-allow.ts`); the daemon
+ * host's decision needs the same (`shared/app-rules.ts` `appRuleDecision`).
+ */
+export function offersAppRule(
+  request: { kind: DecisionKind; readable: boolean; released: boolean },
+  source: { standsOut: boolean },
+  sessionCwd: string | undefined,
+): boolean {
+  return (
+    request.kind === 'tool' &&
+    request.readable &&
+    !request.released &&
+    !source.standsOut &&
+    sessionCwd !== undefined &&
+    projectKey(sessionCwd) !== undefined
+  )
+}
+
+/** The buttons a request's row shows: `ACTION_BUTTONS` of its kind, without "Itt mindig" unless `offersAppRule`. */
+export function buttonsFor(kind: DecisionKind, appRule: boolean): readonly ActionButton[] {
+  return ACTION_BUTTONS[kind].filter((button) => appRule || button.action !== 'rule-app')
+}
+
+/**
+ * "Itt mindig"'s scope after its full name, with the project folder in core `projectFolder`'s form:
+ * the app rule editor's first line, and the first line of its button's tooltip.
+ */
+export function appRuleScopeText(folder: string): string {
+  return t('action.scopeText.rule-app', { label: APP_RULE_BUTTON.label, folder: projectFolder(folder) ?? folder })
 }
 
 /**
  * What a rule applies to and where it is kept, after the button's full name: the rule editor's
  * first line, and the first line of every rule button's tooltip (the box shows only the scope).
  */
-export function ruleScopeText(action: RuleAction): string {
+export function ruleScopeText(action: ClaudeRuleAction): string {
   switch (action) {
     case 'rule-session':
       return t('action.scopeText.rule-session', { label: SESSION_RULE_BUTTON.label })
@@ -97,7 +149,7 @@ export function ruleScopeText(action: RuleAction): string {
  * hook cannot approve it, rejecting it needs feedback, and a mistyped letter must not reject a plan.
  */
 export const ACTION_BUTTONS: Readonly<Record<DecisionKind, readonly ActionButton[]>> = {
-  tool: [ALLOW_BUTTON, DENY_BUTTON, SESSION_RULE_BUTTON, PROJECT_RULE_BUTTON, MACHINE_RULE_BUTTON],
+  tool: [ALLOW_BUTTON, DENY_BUTTON, SESSION_RULE_BUTTON, PROJECT_RULE_BUTTON, MACHINE_RULE_BUTTON, APP_RULE_BUTTON],
   edit: [
     ALLOW_BUTTON,
     DENY_BUTTON,
@@ -108,12 +160,13 @@ export const ACTION_BUTTONS: Readonly<Record<DecisionKind, readonly ActionButton
 }
 
 /**
- * For an unreadable request (`readable === false`) only deny remains: the core's
- * `buildHookResponse` would reject allowing anyway.
+ * The action of a key letter, from the buttons the row shows (`buttonsFor`, so I only where
+ * `appRule`, `offersAppRule`). For an unreadable request (`readable === false`) only deny remains:
+ * the core's `buildHookResponse` would reject allowing anyway.
  */
-export function shortcutFor(kind: DecisionKind, key: string, readable: boolean): DecisionAction | undefined {
+export function shortcutFor(kind: DecisionKind, key: string, readable: boolean, appRule: boolean): DecisionAction | undefined {
   const lower = key.toLowerCase()
-  const action = ACTION_BUTTONS[kind].find((button) => button.key === lower)?.action
+  const action = buttonsFor(kind, appRule).find((button) => button.key === lower)?.action
   return readable || action === 'deny' ? action : undefined
 }
 

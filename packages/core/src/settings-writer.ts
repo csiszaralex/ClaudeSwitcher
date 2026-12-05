@@ -3,6 +3,7 @@ import { constants } from 'node:fs'
 import { copyFile, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isRecord } from './guards.js'
+import { isCanonicalJson, lineEndOf, settingsText } from './permission-lists.js'
 
 /**
  * The few file operations this module uses. Replaceable for tests: a busy file (EBUSY), a read of
@@ -27,6 +28,48 @@ export interface SettingsWriteOptions {
    * our own config file does not need one.
    */
   backup?: boolean
+  /**
+   * Write CRLF line ends when every line end of the file as read uses CRLF (`permission-lists.ts`
+   * `lineEndOf`), decided again on each read. Off by default: then the file is always written with
+   * LF. A new file gets LF either way.
+   */
+  keepLineEnds?: boolean
+  /**
+   * Refuse (`SettingsWriteRefused` with `hand-formatted`) when the existing file's text is not in
+   * the one text form (`permission-lists.ts` `isCanonicalJson`), so a write would change more than
+   * the transform's edit. Checked on the same read the transform gets, again on every retry, so a
+   * file reformatted by hand after an earlier read is never rewritten. A missing file passes. Off
+   * by default.
+   */
+  requireCanonical?: boolean
+  /**
+   * Refuse (`SettingsWriteRefused` with `missing`) instead of creating the file when it does not
+   * exist, checked on the same read. Off by default: then a missing file is created as `{}` plus
+   * the transform's keys (its directory must exist).
+   */
+  requireExisting?: boolean
+}
+
+/**
+ * Why `transformSettingsFile` refused before writing anything, for callers that tell the user:
+ * - `unreadable`: the existing file cannot be read, stays empty, does not parse or is not a JSON
+ *   object;
+ * - `hand-formatted`: `requireCanonical` and the file is not in the one text form;
+ * - `missing`: `requireExisting` and the file does not exist.
+ * Every other failure (the backup, the write, another writer that kept changing the file) is a
+ * plain `Error`.
+ */
+type SettingsRefusalReason = 'unreadable' | 'hand-formatted' | 'missing'
+
+/** A refusal of `transformSettingsFile` before any write; the message names the file, never its content. */
+export class SettingsWriteRefused extends Error {
+  constructor(
+    readonly reason: SettingsRefusalReason,
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
 }
 
 /** The backup sits beside the target file, with this suffix. */
@@ -80,7 +123,8 @@ export function isMissingPathError(error: unknown): boolean {
  * first write, so one change would be lost even if the file stayed intact.
  *
  * The map holds only as many entries as there are distinct files written through it (the user's
- * settings.json and the desktop app's config file), so it does not grow without bound.
+ * settings.json, the desktop app's config file, and the project settings files the rules view
+ * edits), so it grows by one entry per file, not per write.
  */
 const writeQueues = new Map<string, Promise<unknown>>()
 
@@ -180,7 +224,8 @@ async function readSnapshot(fs: SettingsFs, filePath: string): Promise<Snapshot>
       raw = await fs.readFile(filePath, 'utf8')
     } catch (error) {
       if (isNotFoundError(error)) return { raw: undefined, existing: {} }
-      throw new Error(
+      throw new SettingsWriteRefused(
+        'unreadable',
         `Cannot read existing settings at ${filePath} (${errorCode(error) ?? 'unknown error'}); refusing to write`,
         { cause: error },
       )
@@ -190,16 +235,16 @@ async function readSnapshot(fs: SettingsFs, filePath: string): Promise<Snapshot>
         await delay(EMPTY_READ_DELAY_MS)
         continue
       }
-      throw new Error(`Settings at ${filePath} exists but is empty; refusing to write`)
+      throw new SettingsWriteRefused('unreadable', `Settings at ${filePath} exists but is empty; refusing to write`)
     }
     let parsed: unknown
     try {
       parsed = JSON.parse(raw)
     } catch (cause) {
-      throw new Error(`Cannot parse existing settings at ${filePath}; refusing to write`, { cause })
+      throw new SettingsWriteRefused('unreadable', `Cannot parse existing settings at ${filePath}; refusing to write`, { cause })
     }
     if (!isRecord(parsed)) {
-      throw new Error(`Settings at ${filePath} is not a JSON object; refusing to write`)
+      throw new SettingsWriteRefused('unreadable', `Settings at ${filePath} is not a JSON object; refusing to write`)
     }
     return { raw, existing: parsed }
   }
@@ -223,8 +268,10 @@ async function ensureBackup(fs: SettingsFs, filePath: string): Promise<void> {
 
 /**
  * For an existing file that does not parse, is not an object, cannot be read or stays empty, it
- * throws, and it does NOT call the transform or write. Better to change nothing than to lose the
- * user's settings.
+ * throws (`SettingsWriteRefused`, `unreadable`), and it does NOT call the transform or write. Better
+ * to change nothing than to lose the user's settings. `requireExisting` and `requireCanonical` refuse
+ * the same way, on the same read, before the transform. An error the transform throws ends the call
+ * as it is, with nothing written.
  *
  * Optimistic concurrency: if the file's content changed between the read and the rename, or the
  * check before the rename cannot read it, the temp file is dropped and the whole cycle is repeated
@@ -242,7 +289,18 @@ async function writeTransformed(
   const fs = options.fs ?? nodeFs
   for (let attempt = 1; attempt <= CONFLICT_ATTEMPTS; attempt++) {
     const snapshot = await readSnapshot(fs, filePath)
-    const data = JSON.stringify(transform(snapshot.existing), null, 2) + '\n'
+    if (snapshot.raw === undefined) {
+      if (options.requireExisting === true) {
+        throw new SettingsWriteRefused('missing', `Settings at ${filePath} do not exist; refusing to create them`)
+      }
+    } else if (options.requireCanonical === true && !isCanonicalJson(snapshot.raw)) {
+      throw new SettingsWriteRefused(
+        'hand-formatted',
+        `Settings at ${filePath} are not in the form the app writes; refusing to rewrite them`,
+      )
+    }
+    const lineEnd = options.keepLineEnds === true && snapshot.raw !== undefined ? lineEndOf(snapshot.raw) : 'lf'
+    const data = settingsText(transform(snapshot.existing), lineEnd)
     // Unchanged content is not written, so it needs no backup either.
     if (data === snapshot.raw) return
     if (snapshot.raw !== undefined && options.backup !== false) await ensureBackup(fs, filePath)

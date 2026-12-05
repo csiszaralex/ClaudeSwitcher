@@ -14,7 +14,7 @@ const BETA = '6f1c2a3e-0000-4000-8000-0000000000a2'
 /** Invented languages with the one message the tests read. */
 const ENGLISH = { code: 'en', name: 'English', messages: { 'statusLine.sevenDay': 'wk {percent}%' } }
 const HUNGARIAN = { code: 'hu', name: 'Magyar', messages: { 'statusLine.sevenDay': 'hét {percent}%' } }
-const START = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [ALPHA], language: ENGLISH }
+const START = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [ALPHA], appRules: [], language: ENGLISH }
 /** The language the test file started with (`i18n-test-setup.ts`); the host's `setLanguage` changes this process's. */
 const TEST_LANGUAGE = activeLanguage()
 
@@ -254,21 +254,33 @@ describe('runDaemonHost: the auto-accept set', () => {
     h.send(START)
     await settle()
     const decider = h.options().autoDecider!
-    expect(decider.decisionFor(request('r1', ALPHA))).toEqual({ type: 'allow' })
-    expect(decider.decisionFor(request('r2', BETA))).toBeUndefined()
+    expect(decider.decisionFor(request('r1', ALPHA), undefined)).toEqual({ type: 'allow' })
+    expect(decider.decisionFor(request('r2', BETA), undefined)).toBeUndefined()
 
     h.send({ kind: 'auto-accept', sessions: [BETA] })
-    expect(decider.decisionFor(request('r3', ALPHA))).toBeUndefined()
-    expect(decider.decisionFor(request('r4', BETA))).toEqual({ type: 'allow' })
+    expect(decider.decisionFor(request('r3', ALPHA), undefined)).toBeUndefined()
+    expect(decider.decisionFor(request('r4', BETA), undefined)).toEqual({ type: 'allow' })
 
     h.posted.length = 0
     decider.decided(request('r4', BETA), { ok: true })
     const closed = { ok: false, code: 'request-closed', reason: 'closed' } as const
+    expect(decider.decisionFor(request('r5', BETA), undefined)).toEqual({ type: 'allow' })
     decider.decided(request('r5', BETA), closed)
     expect(h.posted).toEqual([
-      { kind: 'auto-decided', sessionId: BETA, toolName: 'Bash', result: { ok: true } },
-      { kind: 'auto-decided', sessionId: BETA, toolName: 'Bash', result: closed },
+      { kind: 'auto-decided', sessionId: BETA, toolName: 'Bash', result: { ok: true }, source: 'auto-accept' },
+      { kind: 'auto-decided', sessionId: BETA, toolName: 'Bash', result: closed, source: 'auto-accept' },
     ])
+  })
+
+  it('reports nothing for an outcome no decision of its own came before', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const h = harness()
+    h.send(START)
+    await settle()
+    h.posted.length = 0
+    h.options().autoDecider!.decided(request('r1', ALPHA), { ok: true })
+    expect(h.posted).toEqual([])
+    expect(errors).toHaveBeenCalledTimes(1)
   })
 
   it('takes only what the mode takes (`autoAcceptTakes`): never a request that turns off the sandbox', async () => {
@@ -276,7 +288,62 @@ describe('runDaemonHost: the auto-accept set', () => {
     h.send(START)
     await settle()
     const sandboxOff = { ...request('r1', ALPHA), toolInput: { command: 'ls', dangerouslyDisableSandbox: true } }
-    expect(h.options().autoDecider!.decisionFor(sandboxOff)).toBeUndefined()
+    expect(h.options().autoDecider!.decisionFor(sandboxOff, undefined)).toBeUndefined()
+  })
+})
+
+describe('runDaemonHost: the app rules', () => {
+  const RULE = 'Bash(git commit *)'
+  /** An invented command, which must never travel to main with an outcome. */
+  const COMMAND = 'git commit -m "invented-message-7d1f"'
+  const RULES = [{ folder: 'P:\\proj\\alpha', rules: [RULE] }]
+  const FACTS = { cwd: 'p:\\proj\\alpha', entrypoint: 'cli' }
+  /** A readable command request of the session in `p:\proj\alpha`. */
+  const commit = (id: string, sessionId: string): PendingDecisionView =>
+    ({ ...request(id, sessionId), cwd: 'P:\\proj\\alpha', toolInput: { command: COMMAND } })
+
+  it('allows a request an app rule of its project matches, and reports the source and the rule but not the command', async () => {
+    const h = harness()
+    h.send({ ...START, autoAccept: [], appRules: RULES })
+    await settle()
+    const decider = h.options().autoDecider!
+    expect(decider.decisionFor(commit('r1', BETA), FACTS)).toEqual({ type: 'allow' })
+    h.posted.length = 0
+    decider.decided(commit('r1', BETA), { ok: true })
+    expect(h.posted).toEqual([
+      { kind: 'auto-decided', sessionId: BETA, toolName: 'Bash', result: { ok: true }, source: 'app-rule', rule: RULE },
+    ])
+    expect(JSON.stringify(h.posted)).not.toContain('invented-message-7d1f')
+  })
+
+  it('lets the auto-accept mode win when both would allow', async () => {
+    const h = harness()
+    h.send({ ...START, autoAccept: [ALPHA], appRules: RULES })
+    await settle()
+    const decider = h.options().autoDecider!
+    expect(decider.decisionFor(commit('r1', ALPHA), FACTS)).toEqual({ type: 'allow' })
+    h.posted.length = 0
+    decider.decided(commit('r1', ALPHA), { ok: true })
+    expect(h.posted).toEqual([{ kind: 'auto-decided', sessionId: ALPHA, toolName: 'Bash', result: { ok: true }, source: 'auto-accept' }])
+  })
+
+  it('decides with every new set main sends', async () => {
+    const h = harness()
+    h.send({ ...START, autoAccept: [] })
+    await settle()
+    const decider = h.options().autoDecider!
+    expect(decider.decisionFor(commit('r1', BETA), FACTS)).toBeUndefined()
+    h.send({ kind: 'app-rules', projects: RULES })
+    expect(decider.decisionFor(commit('r2', BETA), FACTS)).toEqual({ type: 'allow' })
+    h.send({ kind: 'app-rules', projects: [] })
+    expect(decider.decisionFor(commit('r3', BETA), FACTS)).toBeUndefined()
+  })
+
+  it('allows nothing by a rule for a session without registry facts', async () => {
+    const h = harness()
+    h.send({ ...START, autoAccept: [], appRules: RULES })
+    await settle()
+    expect(h.options().autoDecider!.decisionFor(commit('r1', BETA), undefined)).toBeUndefined()
   })
 })
 
