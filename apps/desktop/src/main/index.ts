@@ -550,7 +550,7 @@ async function startApp(): Promise<void> {
       }
       console.log(appRuleOutcomeLine(outcome))
       if (!outcome.result.ok) return
-      allowCount.addRule(outcome.sessionId, outcome.rule, lastOwnPromptOf(outcome.sessionId))
+      allowCount.addRule(outcome.sessionId, outcome.rule, lastOwnPromptOf(outcome.sessionId), Date.now())
       pushAutoAccept()
     },
     onDiagnostic: diagnostics.record,
