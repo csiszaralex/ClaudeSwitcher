@@ -187,6 +187,144 @@ describe('the rules tab', () => {
     expect(document.querySelector('.setup-error')?.textContent).toBe('A fájl megváltozott közben, újratöltöttem. Nézd meg, és próbáld újra.')
   })
 
+  /** Opens the in-place editor on `Bash(npm test)` of the project file, with the text changed unless `change` is false. */
+  async function openEditor(change: boolean): Promise<ReturnType<typeof userEvent.setup>> {
+    const user = userEvent.setup()
+    await user.click(within(ruleRow(PROJECT, 'Bash(npm test)')).getByRole('button', { name: 'Módosítás' }))
+    if (change) {
+      const field = screen.getByRole('textbox', { name: 'Módosítás' })
+      await user.clear(field)
+      await user.type(field, 'Bash(npm test *)')
+    }
+    return user
+  }
+
+  it('keeps reloading on the focus when a refused change leaves no row to edit', async () => {
+    const projects = { [ALPHA]: OWNER_CASE }
+    const refused: RulesEditReply = { ok: false, code: 'changed-meanwhile' }
+    const api = await renderTab(projects, {
+      editRule: () => {
+        // The file loses the rule by hand before the reload that follows the refusal.
+        projects[ALPHA] = OWNER_CASE.map(
+          (source): RuleSourceReply =>
+            source.source === 'project' ? { source: 'project', state: 'ok', lists: lists({ allow: ['Bash(git commit *)'] }) } : source,
+        )
+        return Promise.resolve(refused)
+      },
+    })
+    const user = await openEditor(true)
+    await user.click(screen.getByRole('button', { name: 'Mentés' }))
+    await waitFor(() => {
+      expect(api.loadRules.mock.calls).toEqual([[ALPHA], [ALPHA]])
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('textbox', { name: 'Módosítás' })).toBeNull()
+    })
+    await focusWindow()
+    await waitFor(() => {
+      expect(api.loadRules.mock.calls).toEqual([[ALPHA], [ALPHA], [ALPHA]])
+    })
+  })
+
+  it('reloads the rules when Mentés closes the editor with the text unchanged', async () => {
+    const api = await renderTab({ [ALPHA]: OWNER_CASE })
+    const user = await openEditor(false)
+    await user.click(screen.getByRole('button', { name: 'Mentés' }))
+    await waitFor(() => {
+      expect(api.loadRules.mock.calls).toEqual([[ALPHA], [ALPHA]])
+    })
+    expect(api.editRule.mock.calls).toEqual([])
+    expect(screen.queryByRole('textbox', { name: 'Módosítás' })).toBeNull()
+  })
+
+  it('reloads the rules when Mégse closes the editor', async () => {
+    const api = await renderTab({ [ALPHA]: OWNER_CASE })
+    const user = await openEditor(true)
+    await user.click(screen.getByRole('button', { name: 'Mégse' }))
+    await waitFor(() => {
+      expect(api.loadRules.mock.calls).toEqual([[ALPHA], [ALPHA]])
+    })
+    expect(screen.queryByRole('textbox', { name: 'Módosítás' })).toBeNull()
+  })
+
+  it('loads once, not twice, after a successful change in place', async () => {
+    const projects = { [ALPHA]: OWNER_CASE }
+    const api = await renderTab(projects, {
+      editRule: () => {
+        projects[ALPHA] = OWNER_CASE.map(
+          (source): RuleSourceReply =>
+            source.source === 'project'
+              ? { source: 'project', state: 'ok', lists: lists({ allow: ['Bash(git commit *)', 'Bash(npm test *)'] }) }
+              : source,
+        )
+        return Promise.resolve({ ok: true })
+      },
+    })
+    const user = await openEditor(true)
+    await user.click(screen.getByRole('button', { name: 'Mentés' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('textbox', { name: 'Módosítás' })).toBeNull()
+    })
+    expect(ruleRow(PROJECT, 'Bash(npm test *)')).not.toBeNull()
+    expect(api.loadRules.mock.calls).toEqual([[ALPHA], [ALPHA]])
+  })
+
+  it('keeps the project picker still while an edit is under way', async () => {
+    const replies: ((value: RulesEditReply) => void)[] = []
+    const api = await renderTab(
+      { [ALPHA]: OWNER_CASE, [BETA]: OWNER_CASE },
+      { editRule: () => new Promise<RulesEditReply>((resolve) => replies.push(resolve)) },
+    )
+    await userEvent.setup().click(within(ruleRow(PROJECT, 'Bash(npm test)')).getByRole('button', { name: 'Törlés' }))
+    await waitFor(() => {
+      expect(replies).toHaveLength(1)
+    })
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Projekt' }).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Mappa választása…' }).disabled).toBe(true)
+    await act(async () => {
+      replies[0]?.({ ok: true })
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Projekt' }).disabled).toBe(false)
+    })
+    expect(api.loadRules.mock.calls).toEqual([[ALPHA], [ALPHA]])
+  })
+
+  it('reloads the folder main switched to while an edit was under way, not the edited one', async () => {
+    const replies: ((value: RulesEditReply) => void)[] = []
+    const { api } = fakeSetupApi({
+      rulesFolders: () =>
+        Promise.resolve([
+          { folder: ALPHA, name: 'alpha' },
+          { folder: BETA, name: 'beta' },
+        ]),
+      loadRules: (folder) => Promise.resolve({ ok: true, folder, sources: OWNER_CASE }),
+      editRule: () => new Promise<RulesEditReply>((resolve) => replies.push(resolve)),
+    })
+    onTestFinished(cleanup)
+    const { rerender } = render(<RulesTab api={api} request={{ seq: 0 }} active />)
+    await waitFor(() => {
+      expect(document.querySelector('.rules-source')).not.toBeNull()
+    })
+    await userEvent.setup().click(within(ruleRow(PROJECT, 'Bash(npm test)')).getByRole('button', { name: 'Törlés' }))
+    await waitFor(() => {
+      expect(replies).toHaveLength(1)
+    })
+    rerender(<RulesTab api={api} request={{ folder: BETA, seq: 1 }} active />)
+    await waitFor(() => {
+      expect(api.loadRules.mock.calls).toEqual([[ALPHA], [BETA]])
+    })
+    await act(async () => {
+      replies[0]?.({ ok: true })
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(api.loadRules.mock.calls).toEqual([[ALPHA], [BETA], [BETA]])
+    })
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Projekt' }).value).toBe(BETA)
+  })
+
   it('shows a hand-formatted file read only, with a button that opens it', async () => {
     const api = await renderTab({
       [ALPHA]: [

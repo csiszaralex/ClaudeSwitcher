@@ -20,6 +20,7 @@ import {
   rulesView,
   type RuleRow,
   type RuleTextCheck,
+  type RulesView,
   type SourceView,
 } from './rules-view.js'
 
@@ -54,6 +55,17 @@ interface Editing {
 function sameProject(a: string, b: string): boolean {
   const key = projectKey(a)
   return key !== undefined && key === projectKey(b)
+}
+
+/** True when the loaded view still lists the row being changed in place (same source, kind and rule). */
+function holdsRow(view: RulesView | undefined, editing: Editing): boolean {
+  return (
+    view?.groups.some(
+      (group) =>
+        group.kind === editing.kind &&
+        group.sections.some((section) => section.rows.some((row) => row.source === editing.source && row.rule === editing.rule)),
+    ) ?? false
+  )
 }
 
 /** The source the add form starts with: the local file if it takes a rule (Claude Code's own "don't ask again" file), else the first that does. */
@@ -125,6 +137,10 @@ export function RulesTab({ api, request, active }: { api: SetupApi; request: Rul
   const foldersPending = useRef(false)
   // The `seq` of the last folder request taken.
   const handledRequest = useRef<number | undefined>(undefined)
+  // The folder shown now, for an edit's reload: main can switch the folder (`request.folder`) while
+  // an edit is under way, and the reload must not bring the edited project back.
+  const shownFolder = useRef(folder)
+  shownFolder.current = folder
 
   const load = useCallback(
     async (target: string): Promise<void> => {
@@ -229,6 +245,12 @@ export function RulesTab({ api, request, active }: { api: SetupApi; request: Rul
   }, [folder, load])
 
   const view = loaded === undefined ? undefined : rulesView(loaded)
+  // A row that is gone from the loaded view (a refused change whose reload no longer holds it) has no
+  // editor to close, and an `editing` left set would keep `refresh` from reloading the rules for good.
+  const editingGone = editing !== undefined && !holdsRow(view, editing)
+  useEffect(() => {
+    if (editingGone) setEditing(undefined)
+  }, [editingGone])
   const addable = view?.sources.filter((source) => source.canAdd) ?? []
   const draftSource = addable.some((source) => source.source === draft.source) ? draft.source : view === undefined ? undefined : defaultSource(view.sources)
   const draftKind = draftSource === 'app' ? 'allow' : draft.kind
@@ -248,9 +270,17 @@ export function RulesTab({ api, request, active }: { api: SetupApi; request: Rul
       setMessage(t('rules.editFailed', { error: errorMessage(editError) }))
     }
     // Every reply reloads: after a refusal such as "changed meanwhile" the tab shows the files as they are now.
-    await load(view.folder)
+    const shown = shownFolder.current
+    if (shown !== undefined) await load(shown)
     setBusy(false)
     return ok
+  }
+
+  // Closes the in-place editor without a change sent: the focus reloads were suppressed while it
+  // was open, so the rules are read again here. Not while an edit is under way: its reply reloads.
+  const closeEditor = (): void => {
+    setEditing(undefined)
+    if (folder !== undefined && !busy) void load(folder)
   }
 
   const pick = async (): Promise<void> => {
@@ -300,6 +330,9 @@ export function RulesTab({ api, request, active }: { api: SetupApi; request: Rul
           id="rules-project"
           value={folder ?? ''}
           title={folder}
+          // Not while an edit is under way: its reply reloads the project it started on, which would
+          // leave the picker and the list on different projects.
+          disabled={busy}
           onChange={(event) => {
             setFolder(event.target.value)
           }}
@@ -313,6 +346,7 @@ export function RulesTab({ api, request, active }: { api: SetupApi; request: Rul
       ) : undefined}
       <button
         type="button"
+        disabled={busy}
         onClick={() => {
           void pick()
         }}
@@ -361,7 +395,7 @@ export function RulesTab({ api, request, active }: { api: SetupApi; request: Rul
               event.preventDefault()
               if (!canSave) return
               if (check.rule === row.rule) {
-                setEditing(undefined)
+                closeEditor()
                 return
               }
               void edit({ source: row.source, kind: row.kind, op: 'replace', rule: row.rule, next: check.rule }).then((ok) => {
@@ -384,9 +418,7 @@ export function RulesTab({ api, request, active }: { api: SetupApi; request: Rul
             </button>
             <button
               type="button"
-              onClick={() => {
-                setEditing(undefined)
-              }}
+              onClick={closeEditor}
             >
               {t('rules.cancel')}
             </button>
