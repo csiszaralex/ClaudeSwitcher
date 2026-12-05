@@ -396,7 +396,9 @@ export function projectFolder(path: string): string | undefined {
  * every other character as written. `undefined` where `projectFolder` is. Two paths name the same
  * project when their keys are equal. Only ASCII is folded: NTFS keeps some non-ASCII case pairs
  * (Cherokee, Georgian) as two folders that JavaScript's `toLowerCase` would make one key, so a
- * non-ASCII spelling difference stays two projects, which fails closed.
+ * non-ASCII spelling difference stays two projects, which fails closed. The one case that does not
+ * fail closed: a directory Windows treats as case-sensitive (a per-folder setting) can hold `Alpha`
+ * and `alpha` as two folders that share one key (design §3).
  */
 export function projectKey(path: string): string | undefined {
   return projectFolder(path)?.replace(/[A-Z]/g, (letter) => letter.toLowerCase())

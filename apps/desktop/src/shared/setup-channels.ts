@@ -31,8 +31,9 @@ export const SETUP_CHANNELS = {
    */
   openLanguages: 'setup:open-languages',
   /**
-   * The rules tab's project picker: the folders of the sessions the daemon lists and of the app
-   * rules, one per project (core `projectKey`); answers `RuleFolder[]` (`main/rules-service.ts`).
+   * The rules tab's project picker: the folders of the sessions the daemon lists, of the app rules
+   * and the ones the dialog (`rulesPickFolder`) returned in this run, one per project (core
+   * `projectKey`); answers `RuleFolder[]` (`main/rules-service.ts` `folders`).
    */
   rulesFolders: 'rules:folders',
   /**
