@@ -119,6 +119,7 @@ messages:
   rules.state.missingApp: "Nincs meg."
   rules.state.unreadable: "Nem olvasható, nem módosítom: {message}"
   rules.state.handFormatted: "Kézzel formázott, szerkeszd a szerkesztőben."
+  rules.state.partialApp: "Az app-rules.json néhány elemét eldobtam (lásd a naplót), ezért az alábbi szabályok csak olvashatók, nem módosítom őket. Javítsd a fájlt kézzel."
   rules.open: "Megnyitás"
   rules.additionalDirectories: "További mappák (csak olvasható): {directories}"
   rules.defaultMode: "Alapmód (csak olvasható): {mode}"

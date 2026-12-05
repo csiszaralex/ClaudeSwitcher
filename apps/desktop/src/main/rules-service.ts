@@ -71,7 +71,7 @@ export interface RulesServiceOptions {
   /** The registry `cwd` of every session the daemon lists now (`DaemonClient.state`, `SessionView.cwd`). */
   sessionFolders: () => readonly string[]
   /** The app rules store (`main/app-rules.ts`). */
-  appRules: Pick<AppRules, 'list' | 'readable' | 'add' | 'replace' | 'remove'>
+  appRules: Pick<AppRules, 'list' | 'state' | 'add' | 'replace' | 'remove'>
   /** Main's folder dialog (`dialog.showOpenDialog`): the chosen folder, or `undefined` when none was chosen. */
   chooseFolder: () => Promise<string | undefined>
   /** Opens a file in its default app (`shell.openPath`): `''`, or the error. */
@@ -239,15 +239,17 @@ export function createRulesService(options: RulesServiceOptions): RulesService {
   }
 
   function appSource(folder: string): RuleSourceReply {
+    const state = options.appRules.state()
     // The store then applies no app rule and refuses every change; the tab must not show an empty, editable list.
-    if (!options.appRules.readable()) {
+    if (state === 'unreadable') {
       return { source: 'app', state: 'unreadable', message: 'app-rules.json cannot be used; fix it by hand' }
     }
     const key = projectKey(folder)
     const rules = options.appRules.list().find((project) => projectKey(project.folder) === key)?.rules ?? []
     return {
       source: 'app',
-      state: 'ok',
+      // `partial`: the rules the reader kept apply, but the store refuses every change (read only).
+      state,
       lists: { allow: [...rules], ask: [], deny: [], additionalDirectories: [], defaultMode: undefined },
     }
   }

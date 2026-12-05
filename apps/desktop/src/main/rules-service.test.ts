@@ -3,7 +3,7 @@ import { settingsText, SETTINGS_BACKUP_SUFFIX, userSettingsPath, type AppRulePro
 import { describe, expect, it, vi } from 'vitest'
 import type { AppRuleProject } from '../shared/app-rules.js'
 import type { RuleEditRequest, RulesEditReply, RuleSourceReply, RulesLoadReply } from '../shared/setup-channels.js'
-import type { AppRules } from './app-rules.js'
+import type { AppRules, AppRulesState } from './app-rules.js'
 import { createRulesService, type RulesFs, type RulesServiceOptions } from './rules-service.js'
 
 // Invented data only: the folder, the rules and the token are made up; no real `~/.claude` is read.
@@ -125,11 +125,11 @@ function fakeFs(files: Record<string, string> = {}): FakeFs {
 }
 
 /** A fake app rules store: the projects it holds, and the calls it got. */
-function fakeAppRules(projects: AppRuleProject[] = [], readable = true) {
+function fakeAppRules(projects: AppRuleProject[] = [], state: AppRulesState = 'ok') {
   const done = (): Promise<StoreResult> => Promise.resolve({ ok: true, changed: true })
   return {
     list: () => projects.map((project) => ({ folder: project.folder, rules: [...project.rules] })),
-    readable: () => readable,
+    state: () => state,
     add: vi.fn<AppRules['add']>(done),
     replace: vi.fn<AppRules['replace']>(done),
     remove: vi.fn<AppRules['remove']>(done),
@@ -242,11 +242,20 @@ describe('load', () => {
   })
 
   it('answers the app source unreadable while the store cannot use its file', async () => {
-    const { rules } = service({ fs: fakeFs(), appRules: fakeAppRules([], false) })
+    const { rules } = service({ fs: fakeFs(), appRules: fakeAppRules([], 'unreadable') })
     expect(sourceOf(await rules.load(FOLDER), 'app')).toEqual({
       source: 'app',
       state: 'unreadable',
       message: 'app-rules.json cannot be used; fix it by hand',
+    })
+  })
+
+  it('answers the app source partial with its rules while the file holds a dropped item', async () => {
+    const { rules } = service({ fs: fakeFs(), appRules: fakeAppRules([{ folder: DISPLAY, rules: ['Bash(git commit *)'] }], 'partial') })
+    expect(sourceOf(await rules.load(FOLDER), 'app')).toEqual({
+      source: 'app',
+      state: 'partial',
+      lists: { allow: ['Bash(git commit *)'], ask: [], deny: [], additionalDirectories: [], defaultMode: undefined },
     })
   })
 })

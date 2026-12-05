@@ -92,7 +92,7 @@ describe('createAppRules: load', () => {
   it('reads a missing file as no rules and does not create it', async () => {
     const t = await setup()
     expect(t.store.list()).toEqual([])
-    expect(t.store.readable()).toBe(true)
+    expect(t.store.state()).toBe('ok')
     expect(t.files.size).toBe(0)
     expect(t.lines).toEqual([])
   })
@@ -107,7 +107,7 @@ describe('createAppRules: load', () => {
     const broken = '{ "version": 1, "projects": [ '
     const t = await setup(broken)
     expect(t.store.list()).toEqual([])
-    expect(t.store.readable()).toBe(false)
+    expect(t.store.state()).toBe('unreadable')
     expect(t.lines.some((line) => line.includes('does not parse'))).toBe(true)
     expect(await t.store.add('P:\\proj\\alpha', [RULE])).toEqual({ ok: false, code: 'file-unreadable' })
     expect(await t.store.remove('P:\\proj\\alpha', RULE)).toEqual({ ok: false, code: 'file-unreadable' })
@@ -119,6 +119,7 @@ describe('createAppRules: load', () => {
   it('reads a file holding only {} as no rules, and writes over it', async () => {
     const t = await setup('{}')
     expect(t.store.list()).toEqual([])
+    expect(t.store.state()).toBe('ok')
     expect(await t.store.add('P:\\proj\\alpha', [RULE])).toEqual({ ok: true, changed: true })
     expect(t.json()).toEqual({ version: 1, projects: [{ folder: 'P:\\proj\\alpha', rules: [RULE] }] })
   })
@@ -127,17 +128,18 @@ describe('createAppRules: load', () => {
     const future = JSON.stringify({ version: 2, projects: [] })
     const t = await setup(future)
     expect(t.store.list()).toEqual([])
-    expect(t.store.readable()).toBe(false)
+    expect(t.store.state()).toBe('unreadable')
     expect(await t.store.add('P:\\proj\\alpha', [RULE])).toEqual({ ok: false, code: 'file-unreadable' })
     expect(t.file()).toBe(future)
   })
 
-  it('keeps the good items of a file with a bad one, but does not rewrite it', async () => {
+  it('keeps the good items of a file with a dropped one as partial, and refuses every change', async () => {
     const content = fileOf([{ folder: 'P:\\proj\\alpha', rules: [RULE, 'Bash(*)'] }])
     const t = await setup(content)
     expect(t.store.list()).toEqual([{ folder: 'P:\\proj\\alpha', rules: [RULE] }])
-    expect(t.store.readable()).toBe(true)
+    expect(t.store.state()).toBe('partial')
     expect(await t.store.add('P:\\proj\\alpha', [PUSH])).toEqual({ ok: false, code: 'file-unreadable' })
+    expect(await t.store.remove('P:\\proj\\alpha', RULE)).toEqual({ ok: false, code: 'file-unreadable' })
     expect(t.file()).toBe(content)
     expect(t.fs.writes).toBe(0)
   })
@@ -172,17 +174,29 @@ describe('createAppRules: the log holds no rule text', () => {
   })
 })
 
-describe('createAppRules: readable', () => {
+describe('createAppRules: state', () => {
   it('follows the last read: broken by hand, then fixed', async () => {
     const good = fileOf([{ folder: 'P:\\proj\\alpha', rules: [RULE] }])
     const t = await setup(good)
-    expect(t.store.readable()).toBe(true)
+    expect(t.store.state()).toBe('ok')
     t.store.watch()
     await settle()
     await t.touched('{ broken')
-    expect(t.store.readable()).toBe(false)
+    expect(t.store.state()).toBe('unreadable')
     await t.touched(good)
-    expect(t.store.readable()).toBe(true)
+    expect(t.store.state()).toBe('ok')
+  })
+
+  it('reads a hand-added rule the reader drops as partial, and whole again once it is removed', async () => {
+    const good = fileOf([{ folder: 'P:\\proj\\alpha', rules: [RULE] }])
+    const t = await setup(good)
+    t.store.watch()
+    await settle()
+    await t.touched(fileOf([{ folder: 'P:\\proj\\alpha', rules: [RULE, 'Bash(git commit -m "x" *)'] }]))
+    expect(t.store.state()).toBe('partial')
+    expect(t.store.list()).toEqual([{ folder: 'P:\\proj\\alpha', rules: [RULE] }])
+    await t.touched(good)
+    expect(t.store.state()).toBe('ok')
   })
 })
 

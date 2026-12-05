@@ -121,6 +121,7 @@ messages:
   rules.state.missingApp: "Missing."
   rules.state.unreadable: "Cannot be read, not changed: {message}"
   rules.state.handFormatted: "Formatted by hand; edit it in an editor."
+  rules.state.partialApp: "Some items of app-rules.json were dropped (see the log), so the rules below are shown read only and not changed. Fix the file by hand."
   rules.open: "Open"
   rules.additionalDirectories: "Additional directories (read only): {directories}"
   rules.defaultMode: "Default mode (read only): {mode}"

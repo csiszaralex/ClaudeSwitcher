@@ -161,6 +161,10 @@ describe('rulesView: the app rule offer', () => {
     expect(offerFor('Bash(git commit *)', emptyApp, 'P:\\')).toEqual({ kind: 'confirm' })
   })
 
+  it('offers nothing while the app rules file holds a dropped item', () => {
+    expect(offerFor('Bash(git commit *)', { source: 'app', state: 'partial', lists: lists() })).toBeUndefined()
+  })
+
   it('offers nothing while the app rules cannot be read', () => {
     expect(offerFor('Bash(git commit *)', { source: 'app', state: 'unreadable', message: 'app-rules.json cannot be used; fix it by hand' })).toBeUndefined()
   })
@@ -252,6 +256,30 @@ describe('rulesView: sources and order', () => {
     expect(view.groups.flatMap((group) => group.sections.flatMap((section) => section.rows.map((row) => [row.source, row.editable])))).toEqual([['project', false]])
   })
 
+  it('shows a partial app source with its rules, read only, with its note and without an open button', () => {
+    const view = rulesView({
+      folder: FOLDER,
+      sources: [
+        ...sources({}).slice(0, 3),
+        { source: 'app', state: 'partial', lists: lists({ allow: ['Bash(git commit *)'] }) },
+      ],
+    })
+    expect(view.sources[3]).toEqual({
+      source: 'app',
+      label: 'App',
+      state: 'partial',
+      note: 'Az app-rules.json néhány elemét eldobtam (lásd a naplót), ezért az alábbi szabályok csak olvashatók, nem módosítom őket. Javítsd a fájlt kézzel.',
+      editable: false,
+      canAdd: false,
+      canOpen: false,
+      additionalDirectories: [],
+      defaultMode: undefined,
+    })
+    expect(view.groups.flatMap((group) => group.sections.flatMap((section) => section.rows.map((row) => [row.source, row.rule, row.editable])))).toEqual([
+      ['app', 'Bash(git commit *)', false],
+    ])
+  })
+
   it('lets an ok source be edited and added to', () => {
     const [user] = rulesView({ folder: FOLDER, sources: sources({}) }).sources
     expect(user).toMatchObject({ editable: true, canAdd: true, canOpen: false })
@@ -319,6 +347,15 @@ describe('the readers of the rules replies', () => {
     }
     expect(readRulesLoadReply(structuredClone(reply))).toEqual(reply)
     expect(readRulesLoadReply({ ok: false, code: 'folder-refused' })).toEqual({ ok: false, code: 'folder-refused' })
+  })
+
+  it('reads a partial app source with its lists, and refuses one without them or of another source', () => {
+    const partial = { source: 'app', state: 'partial', lists: lists({ allow: ['Bash(git commit *)'] }) }
+    const reply = (app: unknown): unknown => ({ ok: true, folder: FOLDER, sources: [...sources({}).slice(0, 3), app] })
+    expect(readRulesLoadReply(reply(partial))).toEqual(reply(partial))
+    expect(readRulesLoadReply(reply({ source: 'app', state: 'partial' }))).toBeUndefined()
+    const other = { ...partial, source: 'user' }
+    expect(readRulesLoadReply({ ok: true, folder: FOLDER, sources: [other, ...sources({}).slice(1)] })).toBeUndefined()
   })
 
   it('refuses a malformed load reply', () => {

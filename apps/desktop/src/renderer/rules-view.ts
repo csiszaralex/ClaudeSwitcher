@@ -119,7 +119,8 @@ function readSource(raw: unknown): RuleSourceReply | undefined {
   if (!isRuleSource(source)) return undefined
   if (state === 'missing') return { source, state }
   if (state === 'unreadable') return typeof raw['message'] === 'string' ? { source, state, message: raw['message'] } : undefined
-  if (state !== 'ok' && state !== 'hand-formatted') return undefined
+  // Only the app source is `partial`: a file the app writes whole is never read in part.
+  if (state !== 'ok' && state !== 'hand-formatted' && !(state === 'partial' && source === 'app')) return undefined
   const lists = readLists(raw['lists'])
   return lists === undefined ? undefined : { source, state, lists }
 }
@@ -206,7 +207,7 @@ export interface SourceView {
   state: RuleSourceReply['state']
   /** The state's sentence; absent while the source is `ok`. */
   note?: string
-  /** Its rules can be changed and removed: only a source the app may write (`ok`). */
+  /** Its rules can be changed and removed: only a source the app may write (`ok`); a `partial` app source is read only. */
   editable: boolean
   /** A rule can be added to it: `ok`, or a missing project file, which the add creates. */
   canAdd: boolean
@@ -263,12 +264,19 @@ export interface RulesView {
   groups: KindGroup[]
 }
 
+/** Whether the source was read with its rules (`ok`, `hand-formatted`, `partial`), read only for the last two. */
+function hasLists(reply: RuleSourceReply): reply is Extract<RuleSourceReply, { lists: RuleLists }> {
+  return 'lists' in reply
+}
+
 function stateNote(reply: RuleSourceReply): string | undefined {
   switch (reply.state) {
     case 'ok':
       return undefined
     case 'hand-formatted':
       return t('rules.state.handFormatted')
+    case 'partial':
+      return t('rules.state.partialApp')
     case 'unreadable':
       return t('rules.state.unreadable', { message: reply.message })
     case 'missing':
@@ -279,7 +287,7 @@ function stateNote(reply: RuleSourceReply): string | undefined {
 }
 
 function sourceView(reply: RuleSourceReply): SourceView {
-  const lists = reply.state === 'ok' || reply.state === 'hand-formatted' ? reply.lists : undefined
+  const lists = hasLists(reply) ? reply.lists : undefined
   const note = stateNote(reply)
   return {
     source: reply.source,
@@ -304,7 +312,7 @@ function appRuleConfirmations(rule: string, folder: string): string[] {
 }
 
 function appRuleOffer(rule: string, folder: string, app: RuleSourceReply | undefined): AppRuleOffer | undefined {
-  // Without a readable app rules file the add would be refused; its state says why.
+  // Only an `ok` app rules file takes the add: a `partial` or `unreadable` one refuses it, and its state says why.
   if (app?.state !== 'ok') return undefined
   if (app.lists.allow.includes(rule)) return { kind: 'exists' }
   const problem = appRuleProblem(rule)
@@ -347,8 +355,7 @@ function notesFor(
   const kinds: readonly ('ask' | 'deny')[] = source === 'app' ? ['deny'] : ['deny', 'ask']
   const covering: Covering[] = []
   for (const file of files) {
-    if (file.state !== 'ok' && file.state !== 'hand-formatted') continue
-    if (file.source === 'app') continue
+    if (file.source === 'app' || !hasLists(file)) continue
     for (const kind of kinds) {
       for (const other of file.lists[kind]) {
         const coverage = ruleCovers(other, rule)
@@ -399,7 +406,7 @@ export function rulesView(reply: { folder: string; sources: readonly RuleSourceR
     const sections: SourceSection[] = []
     for (const source of SOURCE_ORDER) {
       const found = reply.sources.find((item) => item.source === source)
-      if (found === undefined || (found.state !== 'ok' && found.state !== 'hand-formatted')) continue
+      if (found === undefined || !hasLists(found)) continue
       const rules = found.lists[kind]
       if (rules.length === 0) continue
       sections.push({

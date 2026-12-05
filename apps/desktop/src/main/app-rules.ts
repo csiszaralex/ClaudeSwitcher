@@ -95,6 +95,18 @@ const pollFile: FileWatcher = (file, onChange) => {
   }
 }
 
+/**
+ * How the file read now can be used:
+ * - `ok`: it reads whole (a missing file and one holding only `{}` included); the rules apply and
+ *   every change is accepted;
+ * - `partial`: the reader dropped an item (`readAppRules`, logged); the rest applies, but no change
+ *   is written, so the dropped item is not lost: every change refuses with `file-unreadable`;
+ * - `unreadable`: nothing could be used (the file cannot be read, does not parse, is not a version 1
+ *   object, or its `projects` is not a list): no app rule applies and every change refuses with
+ *   `file-unreadable`.
+ */
+export type AppRulesState = 'ok' | 'partial' | 'unreadable'
+
 export interface AppRulesOptions {
   /** The file (`appRulesPath`); its directory must exist. */
   file: string
@@ -136,12 +148,10 @@ export interface AppRules {
   /** Every project and its rules, a copy. */
   list(): AppRuleProject[]
   /**
-   * False after the last read (`load`, or the watch) found the file but could not read or parse
-   * it, or it was not a version 1 object with a `projects` list: then `list` is empty, no app rule
-   * applies, and every change refuses with `file-unreadable`. True otherwise, a missing file
-   * included (a file holding an item the reader drops reads as true; its changes still refuse).
+   * How the last read (`load`, or the watch) found the file (`AppRulesState`). Only `ok` accepts a
+   * change; `partial` keeps `list` as read, `unreadable` leaves it empty.
    */
-  readable(): boolean
+  state(): AppRulesState
   /**
    * Adds `rules` to the project of `folder` (by `projectKey`), creating its entry (with `folder` in
    * its display form, `projectFolder`) when missing. A rule already present is skipped; any rule
@@ -179,8 +189,8 @@ export function createAppRules(options: AppRulesOptions): AppRules {
   const readText = (file: string): Promise<string> =>
     options.fs === undefined ? readFile(file, 'utf8') : options.fs.readFile(file, 'utf8')
   let projects: AppRuleProject[] = []
-  /** True after a read that found the file but could not use it: every change refuses. */
-  let unreadable = false
+  /** How the last read found the file; every change but one on an `ok` file refuses. */
+  let state: AppRulesState = 'ok'
   let stopWatch: (() => void) | undefined
   /**
    * Every read and every change, one after the other: a read the watch started can neither
@@ -202,39 +212,44 @@ export function createAppRules(options: AppRulesOptions): AppRules {
     return true
   }
 
-  /** The file as `load` reads it: its projects, and whether it is unusable (never written then). Logs why. */
-  async function readState(): Promise<{ projects: AppRuleProject[]; unreadable: boolean }> {
+  /** The file as `load` reads it: its projects and how far it can be used (`AppRulesState`; never written unless `ok`). Logs why. */
+  async function readState(): Promise<{ projects: AppRuleProject[]; state: AppRulesState }> {
     let raw: string
     try {
       raw = await readText(options.file)
     } catch (error) {
-      if (isNotFoundError(error)) return { projects: [], unreadable: false }
+      if (isNotFoundError(error)) return { projects: [], state: 'ok' }
       options.log(`[claudeswitcher] app rules: none; the file cannot be read: ${errorMessage(error)}`)
-      return { projects: [], unreadable: true }
+      return { projects: [], state: 'unreadable' }
     }
     let parsed: unknown
     try {
       parsed = JSON.parse(raw)
     } catch (error) {
       options.log(`[claudeswitcher] app rules: none; the file does not parse (${jsonProblem(error)}), and is not written until fixed`)
-      return { projects: [], unreadable: true }
+      return { projects: [], state: 'unreadable' }
     }
     // As `current` for a write: `{}` holds no rule, and writing over it loses nothing.
-    if (isRecord(parsed) && Object.keys(parsed).length === 0) return { projects: [], unreadable: false }
-    const loaded = readAppRules(parsed, options.log)
+    if (isRecord(parsed) && Object.keys(parsed).length === 0) return { projects: [], state: 'ok' }
+    // Every line the reader logs once the file is a version 1 object is one dropped item.
+    const dropped: string[] = []
+    const loaded = readAppRules(parsed, (line) => {
+      dropped.push(line)
+      options.log(line)
+    })
     if (loaded === undefined) {
       options.log('[claudeswitcher] app rules: none; the file is not written until fixed')
-      return { projects: [], unreadable: true }
+      return { projects: [], state: 'unreadable' }
     }
-    return { projects: loaded, unreadable: false }
+    return { projects: loaded, state: dropped.length > 0 ? 'partial' : 'ok' }
   }
 
   /** Reads the file again after the watch saw it change. */
   function reload(): Promise<void> {
     return serial(async () => {
-      const state = await readState()
-      unreadable = state.unreadable
-      if (adopt(state.projects)) {
+      const read = await readState()
+      state = read.state
+      if (adopt(read.projects)) {
         options.log(`[claudeswitcher] app rules: the file changed; ${String(projects.length)} project(s) with rules now`)
       }
     })
@@ -259,7 +274,7 @@ export function createAppRules(options: AppRulesOptions): AppRules {
     what: string,
     operation: (projects: AppRuleProject[]) => AppRuleProject[] | Refusal,
   ): Promise<AppRulesResult> {
-    if (unreadable) return { ok: false, code: 'file-unreadable' }
+    if (state !== 'ok') return { ok: false, code: 'file-unreadable' }
     // Set by the transform, which runs again on a conflict: its last run is what was written.
     let written = projects
     try {
@@ -317,9 +332,9 @@ export function createAppRules(options: AppRulesOptions): AppRules {
   return {
     load: () =>
       serial(async () => {
-        const state = await readState()
-        projects = state.projects
-        unreadable = state.unreadable
+        const read = await readState()
+        projects = read.projects
+        state = read.state
       }),
     watch() {
       if (stopWatch !== undefined) return
@@ -334,7 +349,7 @@ export function createAppRules(options: AppRulesOptions): AppRules {
       stopWatch = undefined
     },
     list: () => copy(projects),
-    readable: () => !unreadable,
+    state: () => state,
     add(folder, rules) {
       const target = folderOf(folder)
       if (target === undefined) return Promise.resolve({ ok: false, code: 'folder-invalid' })

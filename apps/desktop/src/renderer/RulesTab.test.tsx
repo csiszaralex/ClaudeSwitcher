@@ -373,6 +373,23 @@ describe('the rules tab', () => {
     })
   })
 
+  it('shows an app source with a dropped item read only, with its note and without an offer', async () => {
+    await renderTab({
+      [ALPHA]: [
+        { source: 'user', state: 'ok', lists: lists({ ask: ['Bash(git commit *)'] }) },
+        { source: 'project', state: 'ok', lists: lists({ allow: ['Bash(git commit *)'] }) },
+        { source: 'local', state: 'missing' },
+        { source: 'app', state: 'partial', lists: lists({ allow: ['Bash(git push *)'] }) },
+      ],
+    })
+    const row = ruleRow('App', 'Bash(git push *)')
+    expect(within(row).queryAllByRole('button')).toEqual([])
+    expect(screen.getByText(/^Az app-rules\.json néhány elemét eldobtam/)).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Legyen app szabály' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Megnyitás' })).toBeNull()
+    expect([...screen.getByRole<HTMLSelectElement>('combobox', { name: 'Hová' }).options].map((option) => option.value)).toEqual(['user', 'project', 'local'])
+  })
+
   it('says the integration is not installed while the user file is missing, and adds nothing there', async () => {
     await renderTab({
       [ALPHA]: [

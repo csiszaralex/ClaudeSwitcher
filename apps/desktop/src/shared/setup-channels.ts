@@ -119,15 +119,18 @@ export interface RuleLists {
  * - `ok`: its lists; the app may edit it;
  * - `hand-formatted`: its lists, read-only: the file is not in the form the app writes (core
  *   `isCanonicalJson`), so a write would change more than the edit;
+ * - `partial`: only the app source: its rules as the app reads them, read-only, because the file holds
+ *   an item the reader drops (`main/app-rules.ts` `AppRulesState`), which a write would lose;
  * - `missing`: the file does not exist;
  * - `unreadable`: it cannot be read, is empty, does not parse, or its `permissions` part has the
  *   wrong shape; `message` says which in English, with at most a line and column, never a part of
  *   the file's text.
- * The app source is `ok` with its rules as `allow`, or `unreadable` while the app rules store cannot
- * use `app-rules.json` (`main/app-rules.ts` `AppRules.readable`).
+ * The app source is `ok` with its rules as `allow`, `partial` with the rules that were read, or
+ * `unreadable` while the app rules store cannot use `app-rules.json` (`main/app-rules.ts`
+ * `AppRules.state`).
  */
 export type RuleSourceReply =
-  | { source: RuleSource; state: 'ok' | 'hand-formatted'; lists: RuleLists }
+  | { source: RuleSource; state: 'ok' | 'hand-formatted' | 'partial'; lists: RuleLists }
   | { source: RuleSource; state: 'missing' }
   | { source: RuleSource; state: 'unreadable'; message: string }
 

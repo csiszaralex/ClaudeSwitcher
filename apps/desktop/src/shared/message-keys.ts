@@ -388,6 +388,7 @@ export interface MessageParams {
   'rules.state.missingLocal': undefined
   'rules.state.missingProject': undefined
   'rules.state.missingUser': undefined
+  'rules.state.partialApp': undefined
   'rules.state.unreadable': { message: string | number }
   'search.keys': undefined
   'search.label': undefined
