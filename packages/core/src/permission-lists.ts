@@ -1,5 +1,5 @@
 import { isRecord } from './guards.js'
-import { formatRule, parseRules } from './rule-text.js'
+import { settingsRuleTool } from './app-rule.js'
 
 /**
  * The permission lists of a Claude Code settings file (`permissions.allow`, `.ask`, `.deny`), read
@@ -101,7 +101,8 @@ export function readPermissionLists(settings: unknown): PermissionListsResult {
 
 /**
  * One change to one list. `add` appends, `remove` drops the rule, `replace` puts `next` in the
- * rule's place. `next` is read only by `replace`.
+ * rule's place. `next` is read only by `replace`. The rule a `remove` or `replace` names is compared
+ * as an exact string, whatever its form.
  */
 export interface RuleEdit {
   kind: PermissionKind
@@ -117,7 +118,7 @@ type RuleEditRefusal =
   | PermissionsShapeProblem
   /** A `kind` or `op` outside the type: input from another process that skipped its check. */
   | 'invalid-edit'
-  /** `rule` (or `next`) is not exactly one rule in `rule-text.ts` `formatRule` form. */
+  /** `add`'s `rule` or `replace`'s `next` is not one rule of a settings file (`app-rule.ts` `settingsRuleTool`). */
   | 'invalid-rule'
   /** `replace` without `next`. */
   | 'replace-needs-next'
@@ -133,25 +134,22 @@ export type RuleEditResult =
   | { ok: true; settings: Record<string, unknown> }
   | { ok: false; refusal: RuleEditRefusal; field?: string }
 
-/** True when the text is exactly one rule as `formatRule` writes it: no blank around it, no second line. */
-function isOneFormattedRule(text: string): boolean {
-  const parsed = parseRules(text)
-  if (!parsed.ok || parsed.rules.length !== 1) return false
-  const [rule] = parsed.rules
-  return rule !== undefined && formatRule(rule) === text
-}
-
-/** The new list, or the refusal. */
+/**
+ * The new list, or the refusal. Only a text that goes into the list is read as a rule
+ * (`app-rule.ts` `settingsRuleTool`); the rule a `remove` or `replace` names needs only to be in the
+ * list, so a malformed rule written by hand can still be removed or corrected.
+ */
 function editedList(list: string[], edit: RuleEdit): string[] | RuleEditRefusal {
   switch (edit.op) {
     case 'add':
+      if (settingsRuleTool(edit.rule) === undefined) return 'invalid-rule'
       return list.includes(edit.rule) ? 'duplicate' : [...list, edit.rule]
     case 'remove':
       return list.includes(edit.rule) ? list.filter((rule) => rule !== edit.rule) : 'changed-meanwhile'
     case 'replace': {
       const { next } = edit
       if (next === undefined) return 'replace-needs-next'
-      if (!isOneFormattedRule(next)) return 'invalid-rule'
+      if (settingsRuleTool(next) === undefined) return 'invalid-rule'
       const index = list.indexOf(edit.rule)
       if (index === -1) return 'changed-meanwhile'
       if (list.includes(next)) return 'duplicate'
@@ -174,7 +172,6 @@ export function applyRuleEdit(settings: unknown, edit: RuleEdit): RuleEditResult
   if (!read.ok) return { ok: false, refusal: read.problem }
   const list = stringList(read.permissions[edit.kind])
   if (list === undefined) return { ok: false, refusal: 'field-wrong-type', field: edit.kind }
-  if (!isOneFormattedRule(edit.rule)) return { ok: false, refusal: 'invalid-rule' }
   const next = editedList(list, edit)
   if (!Array.isArray(next)) return { ok: false, refusal: next }
   return { ok: true, settings: { ...read.settings, permissions: { ...read.permissions, [edit.kind]: next } } }

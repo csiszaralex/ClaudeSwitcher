@@ -547,7 +547,7 @@ export function appRuleMatch(
  */
 export type RuleCoverage = 'all' | 'some' | 'unknown' | 'none'
 
-/** Any permission rule of a settings file, as `ruleCovers` reads it (not only what an app rule may be). */
+/** Any permission rule of a settings file, as `ruleCovers` and `settingsRuleTool` read it (not only what an app rule may be). */
 type AnyRule =
   | { kind: 'mcp'; server: string; tool: string | undefined }
   | { kind: 'mcp-parenthesised' }
@@ -575,6 +575,23 @@ function parseAnyRule(rule: string): AnyRule | undefined {
   if (only === undefined || formatRule(only) !== rule) return undefined
   const { toolName, ruleContent } = only
   return { kind: 'tool', tool: toolName, content: ruleContent === '*' ? undefined : ruleContent }
+}
+
+/**
+ * The one reader of "one permission rule of a Claude Code settings file, as written": its tool name,
+ * or `undefined` when `text` is not such a rule. It reads the forms `ruleCovers` reads (same parser):
+ * - `Tool` or `Tool(content)`, exactly as `rule-text.ts` `formatRule` writes it: no blank around it,
+ *   no line break, no empty `()`. The tool name is `Tool`.
+ * - `mcp__<server>`, `mcp__<server>__*` and `mcp__<server>__<tool>`. An MCP rule has no content part,
+ *   so its tool name is the whole text (`mcp__github__*`); it holds only name characters and `*`.
+ * - Not an `mcp__` rule with parentheses: Claude Code skips it when it loads the settings file
+ *   (design §1.3), so writing one would change nothing.
+ * `permission-lists.ts` `applyRuleEdit` checks every text it writes into a list with it.
+ */
+export function settingsRuleTool(text: string): string | undefined {
+  const rule = parseAnyRule(text)
+  if (rule === undefined || rule.kind === 'mcp-parenthesised') return undefined
+  return rule.kind === 'mcp' ? text : rule.tool
 }
 
 function mcpCoverage(outer: { server: string; tool: string | undefined }, inner: { server: string; tool: string | undefined }): RuleCoverage {

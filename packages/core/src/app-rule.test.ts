@@ -10,6 +10,7 @@ import {
   projectKey,
   type RuleCoverage,
   ruleCovers,
+  settingsRuleTool,
   splitStrict,
 } from './app-rule.js'
 
@@ -624,5 +625,31 @@ describe('ruleCovers', () => {
   ]
   it.each(cases)('%s: %s over %s is %s', (_name, outer, inner, coverage) => {
     expect(ruleCovers(outer, inner)).toBe(coverage)
+  })
+})
+
+describe('settingsRuleTool', () => {
+  it('gives the tool of a rule in formatRule form', () => {
+    expect(settingsRuleTool('Read')).toBe('Read')
+    expect(settingsRuleTool('Bash(curl -u demo:invented https://example.test *)')).toBe('Bash')
+    expect(settingsRuleTool('Bash(*)')).toBe('Bash')
+    expect(settingsRuleTool('WebFetch(domain:example.test)')).toBe('WebFetch')
+  })
+
+  it('reads every MCP form and names it by its whole text', () => {
+    for (const rule of ['mcp__demo', 'mcp__demo__*', 'mcp__demo__run', 'mcp__demo-x__run_it']) {
+      expect(settingsRuleTool(rule)).toBe(rule)
+    }
+  })
+
+  it('refuses an MCP rule with parentheses, which Claude Code skips', () => {
+    expect(settingsRuleTool('mcp__demo(x)')).toBeUndefined()
+    expect(settingsRuleTool('mcp__demo__run(x)')).toBeUndefined()
+  })
+
+  it('refuses a text that is not one rule as written', () => {
+    for (const text of ['', 'Bash()', 'Bash(a) ', ' Read', 'Bash(ls', 'two words', 'Read\nWrite', 'Bash(a\rb)', 'mcp__', 'mcp__demo__', 'mcp__demo__run*', 'mcp__demo ']) {
+      expect(settingsRuleTool(text)).toBeUndefined()
+    }
   })
 })

@@ -225,14 +225,52 @@ describe('applyRuleEdit', () => {
     })
   })
 
-  it('refuses a rule or a next that is not exactly one rule in formatRule form', () => {
-    for (const rule of ['', ' Read', 'Read ', 'Read\nWrite', 'Bash()', 'Bash(ls', 'two words', 'Bash(ls)\n']) {
+  it('refuses an add or a next that is not one rule of a settings file', () => {
+    for (const rule of ['', ' Read', 'Read ', 'Read\nWrite', 'Bash()', 'Bash(ls', 'two words', 'Bash(ls)\n', 'mcp__demo(x)']) {
       expect(applyRuleEdit(sample(), { kind: 'allow', op: 'add', rule })).toEqual({ ok: false, refusal: 'invalid-rule' })
       expect(applyRuleEdit(sample(), { kind: 'allow', op: 'replace', rule: 'Read', next: rule })).toEqual({
         ok: false,
         refusal: 'invalid-rule',
       })
     }
+  })
+
+  it('adds, replaces to and removes every MCP form', () => {
+    for (const rule of ['mcp__demo__*', 'mcp__demo', 'mcp__demo__run']) {
+      expect(applyRuleEdit(sample(), { kind: 'deny', op: 'add', rule })).toMatchObject({
+        ok: true,
+        settings: { permissions: { deny: [rule] } },
+      })
+      expect(applyRuleEdit(sample(), { kind: 'ask', op: 'replace', rule: 'Bash(git commit *)', next: rule })).toMatchObject({
+        ok: true,
+        settings: { permissions: { ask: [rule] } },
+      })
+      const removed = applyRuleEdit({ permissions: { allow: ['Read', rule] } }, { kind: 'allow', op: 'remove', rule })
+      expect(removed).toEqual({ ok: true, settings: { permissions: { allow: ['Read'] } } })
+    }
+  })
+
+  it('removes a malformed rule written by hand, but never adds one', () => {
+    for (const rule of ['Bash()', 'Bash(a) ', 'mcp__demo(x)']) {
+      const settings = { permissions: { allow: ['Read', rule] } }
+      expect(applyRuleEdit(settings, { kind: 'allow', op: 'remove', rule })).toEqual({
+        ok: true,
+        settings: { permissions: { allow: ['Read'] } },
+      })
+      expect(applyRuleEdit({}, { kind: 'allow', op: 'add', rule })).toEqual({ ok: false, refusal: 'invalid-rule' })
+    }
+  })
+
+  it('replaces a malformed rule with a good one in its place', () => {
+    const settings = { permissions: { allow: ['Bash(a) ', 'Read'] } }
+    expect(applyRuleEdit(settings, { kind: 'allow', op: 'replace', rule: 'Bash(a) ', next: 'Bash(a)' })).toEqual({
+      ok: true,
+      settings: { permissions: { allow: ['Bash(a)', 'Read'] } },
+    })
+    expect(applyRuleEdit(settings, { kind: 'allow', op: 'replace', rule: 'Bash(a) ', next: 'Bash()' })).toEqual({
+      ok: false,
+      refusal: 'invalid-rule',
+    })
   })
 
   it('refuses settings of the wrong shape', () => {
