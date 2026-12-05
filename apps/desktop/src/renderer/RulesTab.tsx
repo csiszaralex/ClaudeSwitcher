@@ -105,7 +105,7 @@ function ready(check: RuleTextCheck, confirmedFor: string | undefined): check is
  * the project from the four sources (`rules-view.ts` `rulesView`), and the edits through main's
  * rules service. Every edit is read again by main right before the write; the tab reloads after each.
  */
-export function RulesTab({ api, request }: { api: SetupApi; request: RulesRequest }): JSX.Element {
+export function RulesTab({ api, request, active }: { api: SetupApi; request: RulesRequest; active: boolean }): JSX.Element {
   const [folders, setFolders] = useState<RuleFolder[] | undefined>()
   const [folder, setFolder] = useState<string | undefined>()
   const [loaded, setLoaded] = useState<Loaded | undefined>()
@@ -115,22 +115,34 @@ export function RulesTab({ api, request }: { api: SetupApi; request: RulesReques
   const [draftConfirmed, setDraftConfirmed] = useState<string | undefined>()
   const [editing, setEditing] = useState<Editing | undefined>()
   const [editConfirmed, setEditConfirmed] = useState<string | undefined>()
-  // The folder the latest load asked for: a slower reply for another folder is dropped.
-  const loading = useRef<string | undefined>(undefined)
+  // The number of the latest rules load: a slower reply of an earlier one (another folder, or the
+  // same folder asked again) is dropped.
+  const latestLoad = useRef(0)
+  // Whether the latest rules load has no reply yet: the window's focus does not start a second one.
+  const loadPending = useRef(false)
+  // The same for the candidate folder list.
+  const latestFolders = useRef(0)
+  const foldersPending = useRef(false)
   // The `seq` of the last folder request taken.
   const handledRequest = useRef<number | undefined>(undefined)
 
   const load = useCallback(
     async (target: string): Promise<void> => {
-      loading.current = target
+      latestLoad.current += 1
+      const mine = latestLoad.current
+      loadPending.current = true
       let reply
       try {
         reply = readRulesLoadReply(await api.loadRules(target))
       } catch (loadError) {
-        if (loading.current === target) setMessage(t('rules.loadFailed', { error: errorMessage(loadError) }))
+        if (latestLoad.current === mine) {
+          loadPending.current = false
+          setMessage(t('rules.loadFailed', { error: errorMessage(loadError) }))
+        }
         return
       }
-      if (loading.current !== target) return
+      if (latestLoad.current !== mine) return
+      loadPending.current = false
       if (reply === undefined) {
         setMessage(t('setup.malformedReply'))
         return
@@ -145,26 +157,56 @@ export function RulesTab({ api, request }: { api: SetupApi; request: RulesReques
     [api],
   )
 
-  // The candidate folders once; then the folder main asked for, else the first candidate.
-  useEffect(() => {
-    let current = true
-    api
-      .rulesFolders()
-      .then((raw) => {
-        if (!current) return
-        const read = readRuleFolders(raw)
-        if (read === undefined) setMessage(t('setup.malformedReply'))
-        setFolders(read ?? [])
-      })
-      .catch((foldersError: unknown) => {
-        if (!current) return
+  // The candidate folders: a reply of an earlier request is dropped. A failed or malformed reply
+  // keeps the list shown (empty before the first one).
+  const loadFolders = useCallback(async (): Promise<void> => {
+    latestFolders.current += 1
+    const mine = latestFolders.current
+    foldersPending.current = true
+    let read
+    try {
+      read = readRuleFolders(await api.rulesFolders())
+    } catch (foldersError) {
+      if (latestFolders.current === mine) {
+        foldersPending.current = false
         setMessage(t('rules.loadFailed', { error: errorMessage(foldersError) }))
-        setFolders([])
-      })
-    return () => {
-      current = false
+        setFolders((previous) => previous ?? [])
+      }
+      return
     }
+    if (latestFolders.current !== mine) return
+    foldersPending.current = false
+    if (read === undefined) setMessage(t('setup.malformedReply'))
+    setFolders((previous) => read ?? previous ?? [])
   }, [api])
+
+  // The candidate folders at the start; then the folder main asked for, else the first candidate.
+  useEffect(() => {
+    void loadFolders()
+  }, [loadFolders])
+
+  // Reads the folders and the project's rules again, unless a rules load or an edit is under way;
+  // the rules also not while a rule is being changed in place.
+  const refresh = useCallback((): void => {
+    if (!foldersPending.current) void loadFolders()
+    if (folder !== undefined && !loadPending.current && !busy && editing === undefined) void load(folder)
+  }, [busy, editing, folder, load, loadFolders])
+
+  // A hand edit of a settings file, or a session in another folder, shows when the window gets the
+  // focus while this tab shows, and when the tab is switched to.
+  const wasActive = useRef(active)
+  useEffect(() => {
+    if (active && !wasActive.current) refresh()
+    wasActive.current = active
+  }, [active, refresh])
+
+  useEffect(() => {
+    if (!active) return
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.removeEventListener('focus', refresh)
+    }
+  }, [active, refresh])
 
   useEffect(() => {
     if (folders === undefined) return

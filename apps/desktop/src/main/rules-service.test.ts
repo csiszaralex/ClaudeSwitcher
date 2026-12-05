@@ -608,6 +608,24 @@ describe('the folder allowlist', () => {
   })
 })
 
+describe('folders and the dialog', () => {
+  it('keeps offering a folder the dialog returned, after the others and once by project key', async () => {
+    const answers = ['q:\\work\\beta', 'P:\\PROJ\\ALPHA']
+    const { rules } = service({
+      fs: fakeFs(),
+      sessionFolders: () => ['p:\\proj\\alpha'],
+      chooseFolder: () => Promise.resolve(answers.shift()),
+    })
+    expect(rules.folders()).toEqual([{ folder: 'P:\\proj\\alpha', name: 'alpha' }])
+    await rules.pickFolder()
+    await rules.pickFolder()
+    expect(rules.folders()).toEqual([
+      { folder: 'P:\\proj\\alpha', name: 'alpha' },
+      { folder: 'Q:\\work\\beta', name: 'beta' },
+    ])
+  })
+})
+
 describe('openFile', () => {
   it('opens the file of the source, resolved in main', async () => {
     const openPath = vi.fn((file: string) => Promise.resolve(file === LOCAL_FILE ? '' : 'simulated failure'))

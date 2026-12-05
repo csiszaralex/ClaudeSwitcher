@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { useBuiltInLanguage } from '../main/language-testing.js'
@@ -106,6 +106,45 @@ describe('the setup window tabs', () => {
     expect(document.querySelector('.hotkey-capture')).not.toBeNull()
     await waitFor(() => {
       expect(api.showTab.mock.calls).toEqual([['settings'], ['rules'], ['settings']])
+    })
+  })
+
+  it('reloads the rules on a window focus only while the rules tab shows', async () => {
+    const { api } = await renderSetup(setupState(), { rulesFolders: () => Promise.resolve(FOLDERS) })
+    const user = userEvent.setup()
+    // The settings tab: the rules tab is not even mounted yet.
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+      await Promise.resolve()
+    })
+    expect(api.loadRules.mock.calls).toEqual([])
+    await user.click(screen.getByRole('tab', { name: 'Szabályok' }))
+    await waitFor(() => {
+      expect(api.loadRules.mock.calls).toEqual([[ALPHA]])
+    })
+    // Back on the settings tab the rules tab stays mounted, but hidden: it loads nothing.
+    await user.click(screen.getByRole('tab', { name: 'Beállítások' }))
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+      await Promise.resolve()
+    })
+    expect(api.loadRules.mock.calls).toEqual([[ALPHA]])
+    expect(api.rulesFolders.mock.calls).toHaveLength(1)
+    // Switching to the rules tab again reloads the folders and the rules.
+    await user.click(screen.getByRole('tab', { name: 'Szabályok' }))
+    await waitFor(() => {
+      expect(api.loadRules.mock.calls).toEqual([[ALPHA], [ALPHA]])
+    })
+    await waitFor(() => {
+      expect(api.rulesFolders.mock.calls).toHaveLength(2)
+    })
+    // And on the rules tab a window focus reloads.
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(api.loadRules.mock.calls).toEqual([[ALPHA], [ALPHA], [ALPHA]])
     })
   })
 

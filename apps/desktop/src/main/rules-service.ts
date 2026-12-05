@@ -81,8 +81,9 @@ export interface RulesServiceOptions {
 
 export interface RulesService {
   /**
-   * The projects the picker offers: the sessions' folders first, then the app rules' projects, one
-   * per `projectKey`, in their display form (core `projectFolder`; a folder without one is left out).
+   * The projects the picker offers: the sessions' folders first, then the app rules' projects, then the
+   * folders main's dialog returned in this run, one per `projectKey`, in their display form (core
+   * `projectFolder`; a folder without one is left out).
    */
   folders(): RuleFolder[]
   /** Opens main's folder dialog; the chosen folder is accepted from then on, until the app quits. */
@@ -387,7 +388,9 @@ export function createRulesService(options: RulesServiceOptions): RulesService {
 
   return {
     folders() {
-      return [...knownFolders().values()].map((folder) => ({ folder, name: lastPathSegment(folder) ?? folder }))
+      const known = knownFolders()
+      const offered = [...known.values(), ...[...picked].filter(([key]) => !known.has(key)).map(([, display]) => display)]
+      return offered.map((folder) => ({ folder, name: lastPathSegment(folder) ?? folder }))
     },
 
     async pickFolder() {

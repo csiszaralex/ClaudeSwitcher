@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import type { SetupApi } from '../preload/setup-api.js'
@@ -45,7 +45,7 @@ async function renderTab(
     ...answers,
   })
   onTestFinished(cleanup)
-  render(<RulesTab api={api} request={request} />)
+  render(<RulesTab api={api} request={request} active />)
   await waitFor(() => {
     expect(document.querySelector('.rules-source, .setup-error')).not.toBeNull()
   })
@@ -62,6 +62,14 @@ function ruleRow(source: string, rule: string, kind = 'Engedélyezés (allow)'):
 }
 
 const PROJECT = 'Projekt (.claude/settings.json)'
+
+/** The window getting the focus, as the renderer's `window` sees it. */
+async function focusWindow(): Promise<void> {
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'))
+    await Promise.resolve()
+  })
+}
 
 describe('the rules tab', () => {
   it('loads the first project and switches to another one', async () => {
@@ -212,6 +220,116 @@ describe('the rules tab', () => {
       screen.getByText('Nincs meg. Az első felvett szabály létrehozza. Az app nem veszi fel a git kizárásai közé, ahogy a Claude Code teszi.'),
     ).not.toBeNull()
     expect([...screen.getByRole<HTMLSelectElement>('combobox', { name: 'Hová' }).options].map((option) => option.value)).toEqual(['project', 'local', 'app'])
+  })
+
+  it('reloads the rules when the window gets the focus, and shows a rule added meanwhile', async () => {
+    const projects = { [ALPHA]: OWNER_CASE }
+    const api = await renderTab(projects)
+    expect(screen.queryByText('Bash(npm run build)')).toBeNull()
+    projects[ALPHA] = OWNER_CASE.map(
+      (source): RuleSourceReply =>
+        source.source === 'project'
+          ? { source: 'project', state: 'ok', lists: lists({ allow: ['Bash(git commit *)', 'Bash(npm test)', 'Bash(npm run build)'] }) }
+          : source,
+    )
+    await focusWindow()
+    await waitFor(() => {
+      expect(api.loadRules.mock.calls).toEqual([[ALPHA], [ALPHA]])
+    })
+    expect(ruleRow(PROJECT, 'Bash(npm run build)')).not.toBeNull()
+  })
+
+  it('reloads the folder list when the window gets the focus, and keeps the chosen folder', async () => {
+    let folders = [{ folder: ALPHA, name: 'alpha' }]
+    const api = await renderTab({ [ALPHA]: OWNER_CASE, [GAMMA]: OWNER_CASE }, { rulesFolders: () => Promise.resolve(folders) })
+    expect([...screen.getByRole<HTMLSelectElement>('combobox', { name: 'Projekt' }).options].map((option) => option.value)).toEqual([ALPHA])
+    folders = [
+      { folder: GAMMA, name: 'gamma' },
+      { folder: ALPHA, name: 'alpha' },
+    ]
+    await focusWindow()
+    await waitFor(() => {
+      expect(api.rulesFolders.mock.calls).toHaveLength(2)
+    })
+    await waitFor(() => {
+      expect([...screen.getByRole<HTMLSelectElement>('combobox', { name: 'Projekt' }).options].map((option) => option.value)).toEqual([GAMMA, ALPHA])
+    })
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Projekt' }).value).toBe(ALPHA)
+  })
+
+  it('keeps a rule being changed in place when the window gets the focus', async () => {
+    const api = await renderTab({ [ALPHA]: OWNER_CASE })
+    const user = userEvent.setup()
+    await user.click(within(ruleRow(PROJECT, 'Bash(npm test)')).getByRole('button', { name: 'Módosítás' }))
+    const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Módosítás' })
+    await user.clear(field)
+    await user.type(field, 'Bash(npm test *)')
+    await focusWindow()
+    // The folders are read again, the rules are not: the open edit stays as typed.
+    await waitFor(() => {
+      expect(api.rulesFolders.mock.calls).toHaveLength(2)
+    })
+    expect(api.loadRules.mock.calls).toEqual([[ALPHA]])
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Módosítás' }).value).toBe('Bash(npm test *)')
+  })
+
+  it('keeps what is typed in the add form when the window gets the focus', async () => {
+    const api = await renderTab({ [ALPHA]: OWNER_CASE })
+    await userEvent.setup().type(screen.getByRole('textbox', { name: 'Új szabály' }), 'Bash(npm run lint)')
+    await focusWindow()
+    await waitFor(() => {
+      expect(api.loadRules.mock.calls).toEqual([[ALPHA], [ALPHA]])
+    })
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Új szabály' }).value).toBe('Bash(npm run lint)')
+  })
+
+  it('does not start a second load of the rules while one is in flight', async () => {
+    const replies: ((value: unknown) => void)[] = []
+    const { api } = fakeSetupApi({
+      rulesFolders: () => Promise.resolve([{ folder: ALPHA, name: 'alpha' }]),
+      loadRules: () => new Promise((resolve) => replies.push(resolve)),
+    })
+    onTestFinished(cleanup)
+    render(<RulesTab api={api} request={{ seq: 0 }} active />)
+    await waitFor(() => {
+      expect(replies).toHaveLength(1)
+    })
+    await focusWindow()
+    expect(api.loadRules.mock.calls).toEqual([[ALPHA]])
+    await act(async () => {
+      replies[0]?.({ ok: true, folder: ALPHA, sources: OWNER_CASE })
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(document.querySelector('.rules-source')).not.toBeNull()
+    })
+  })
+
+  it('reloads when it turns active, but not on its first draw, and keeps a rule being changed in place', async () => {
+    const { api } = fakeSetupApi({
+      rulesFolders: () => Promise.resolve([{ folder: ALPHA, name: 'alpha' }]),
+      loadRules: (folder) => Promise.resolve({ ok: true, folder, sources: OWNER_CASE }),
+    })
+    onTestFinished(cleanup)
+    const { rerender } = render(<RulesTab api={api} request={{ seq: 0 }} active />)
+    await waitFor(() => {
+      expect(document.querySelector('.rules-source')).not.toBeNull()
+    })
+    expect(api.loadRules.mock.calls).toEqual([[ALPHA]])
+    rerender(<RulesTab api={api} request={{ seq: 0 }} active={false} />)
+    rerender(<RulesTab api={api} request={{ seq: 0 }} active />)
+    await waitFor(() => {
+      expect(api.loadRules.mock.calls).toEqual([[ALPHA], [ALPHA]])
+    })
+    expect(api.rulesFolders.mock.calls).toHaveLength(2)
+    // An open edit blocks the rules reload of the next activation.
+    await userEvent.setup().click(within(ruleRow(PROJECT, 'Bash(npm test)')).getByRole('button', { name: 'Módosítás' }))
+    rerender(<RulesTab api={api} request={{ seq: 0 }} active={false} />)
+    rerender(<RulesTab api={api} request={{ seq: 0 }} active />)
+    await waitFor(() => {
+      expect(api.rulesFolders.mock.calls).toHaveLength(3)
+    })
+    expect(api.loadRules.mock.calls).toHaveLength(2)
   })
 
   it('words a refused load', async () => {

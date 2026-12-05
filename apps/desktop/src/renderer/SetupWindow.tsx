@@ -398,7 +398,7 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
       ) : undefined}
       {rulesShown && state.showAll ? (
         <div hidden={shownTab !== 'rules'}>
-          <RulesTab api={api} request={rulesRequest} />
+          <RulesTab api={api} request={rulesRequest} active={shownTab === 'rules'} />
         </div>
       ) : undefined}
       {shownTab === 'settings' ? settingsPage : undefined}
