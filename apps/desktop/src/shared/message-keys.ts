@@ -67,6 +67,8 @@ export interface MessageParams {
   'decision.preview': undefined
   'decision.questionUnreadable': undefined
   'decision.released': { where: string | number }
+  'decision.rulesLink': undefined
+  'decision.rulesLinkTitle': undefined
   'decision.sandboxOff': undefined
   'decision.truncated': { limit: string | number; where: string | number }
   'decision.unreadable': { where: string | number }
@@ -153,7 +155,10 @@ export interface MessageParams {
   'help.list.moveKeys': undefined
   'help.list.peek': undefined
   'help.list.peekKeys': undefined
+  'help.list.rules': undefined
   'help.list.search': undefined
+  'help.list.settings': undefined
+  'help.list.settingsKeys': undefined
   'help.list.tab': undefined
   'help.list.tabKeys': undefined
   'help.list.timed': undefined

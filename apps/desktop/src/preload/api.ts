@@ -66,6 +66,10 @@ export interface ClaudeSwitcherApi {
    */
   onAutoAcceptChanged: (callback: (raw: unknown) => void) => () => void
   focusSession: (sessionId: string) => Promise<boolean>
+  /** Opens the setup window on its settings tab (Ctrl+,). */
+  openSettings: () => Promise<void>
+  /** Opens the setup window on the rules tab, on the project of the session (R, the panel's "Szabályok…"); the folder is main's, from the session. */
+  openRules: (sessionId: string) => Promise<void>
   /**
    * The session's recent conversation; the main process gives a `ConversationReply`, the renderer
    * reads it with a check (`readConversationReply`).

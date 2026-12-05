@@ -1620,6 +1620,92 @@ describe('the to-do mark (T)', () => {
   })
 })
 
+describe('opening the setup window (Ctrl+, and R)', () => {
+  it('opens the settings on Ctrl+, from the list, once for a held key', async () => {
+    const { api, user } = await renderOverlay({ sessions: LIST })
+    await user.keyboard('{Control>},{/Control}')
+    expect(api.openSettings).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(document.body, { key: ',', code: 'Comma', ctrlKey: true, repeat: true })
+    expect(api.openSettings).toHaveBeenCalledTimes(1)
+    expect(api.openRules).not.toHaveBeenCalled()
+  })
+
+  it('opens the settings from the search field, but from no other text field, and not with Alt, Shift or without Ctrl', async () => {
+    const { api, user } = await renderOverlay({ sessions: LIST })
+    await user.keyboard('/')
+    await user.keyboard('{Control>},{/Control}')
+    expect(api.openSettings).toHaveBeenCalledTimes(1)
+    expect(searchField()?.value).toBe('')
+    await user.keyboard('{Escape}')
+
+    await user.keyboard('{Shift>}{Delete}{/Shift}')
+    expect(document.querySelector('input.until-field')).not.toBeNull()
+    await user.keyboard('{Control>},{/Control}')
+    expect(api.openSettings).toHaveBeenCalledTimes(1)
+    await user.keyboard('{Escape}')
+
+    fireEvent.keyDown(document.body, { key: ',', code: 'Comma', ctrlKey: true, altKey: true })
+    fireEvent.keyDown(document.body, { key: '?', code: 'Comma', ctrlKey: true, shiftKey: true })
+    fireEvent.keyDown(document.body, { key: ',', code: 'Comma' })
+    expect(api.openSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens the rules of the selected row\'s session on R, with the session id only', async () => {
+    const { api, user, armKeys } = await renderOverlay({ sessions: LIST })
+    armKeys()
+    await user.keyboard('r')
+    expect(api.openRules.mock.calls).toEqual([[sessionId(1)]])
+    await user.keyboard('{ArrowDown}R')
+    expect(api.openRules.mock.calls).toEqual([[sessionId(1)], [sessionId(2)]])
+    expect(api.openSettings).not.toHaveBeenCalled()
+  })
+
+  it('has the guard of the panel letters for R: not right after the list appears, not held, not with a modifier', async () => {
+    const { api, user, armKeys, show } = await renderOverlay({ sessions: LIST })
+    await show()
+    await user.keyboard('r')
+    expect(api.openRules).not.toHaveBeenCalled()
+
+    armKeys()
+    await user.keyboard('{Control>}r{/Control}{Alt>}r{/Alt}{Shift>}R{/Shift}')
+    expect(api.openRules).not.toHaveBeenCalled()
+    await user.keyboard('{r>3/}')
+    expect(api.openRules.mock.calls).toEqual([[sessionId(1)]])
+  })
+
+  it('types r in the search field, and does nothing on R in the peek, the key help, the time bar or on the excluded group\'s header', async () => {
+    const { api, user, armKeys } = await renderOverlay({ sessions: LIST, excluded: [sessionId(3)] })
+    armKeys()
+    await user.keyboard('/r')
+    expect(searchField()?.value).toBe('r')
+    await user.keyboard('{Escape} ')
+    expect(document.querySelector('section.peek')).not.toBeNull()
+    await user.keyboard('r')
+    await user.keyboard(' ?r')
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    await user.keyboard('?{Shift>}{Delete}{/Shift}r')
+    expect(document.querySelector<HTMLInputElement>('input.until-field')?.value).toBe('r')
+    await user.keyboard('{Escape}{ArrowDown}{ArrowDown}')
+    expect(header()).not.toBeNull()
+    await user.keyboard('r')
+    expect(api.openRules).not.toHaveBeenCalled()
+  })
+
+  it('opens the rules from the link in the rule box of a request, for its session', async () => {
+    const alpha = session(1, 'alpha', { entrypoint: 'claude-vscode' })
+    const request: PendingDecisionView = { ...bashRequest(1, 'git commit -m x'), cwd: alpha.cwd }
+    const { api, user } = await renderOverlay({ sessions: [alpha, session(2, 'beta')], decisions: [request] })
+    await user.click(screen.getByRole('button', { name: 'Szabályok…' }))
+    expect(api.openRules.mock.calls).toEqual([[sessionId(1)]])
+    expect(api.decide).not.toHaveBeenCalled()
+  })
+
+  it('has no link for a request whose session the registry does not list', async () => {
+    await renderOverlay({ sessions: [], decisions: [bashRequest(1, 'git commit -m x')] })
+    expect(screen.queryByRole('button', { name: 'Szabályok…' })).toBeNull()
+  })
+})
+
 describe('the key help (?)', () => {
   const request = bashRequest(1, 'pnpm test')
   /** The help, while it shows. */

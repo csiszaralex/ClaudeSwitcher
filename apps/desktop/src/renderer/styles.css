@@ -402,6 +402,8 @@ body {
 }
 .decision button:disabled { opacity: 0.45; cursor: default; }
 .decision button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The rule box's "Szabályok…" link (the panel's `rule-link` button): plain text, not a button of the row. */
+.decision button.rule-link { padding: 0 2px; border: none; background: none; color: var(--link); font-size: 11px; text-decoration: underline; }
 .decision kbd {
   padding: 0 4px;
   border: 1px solid var(--kbd-border);

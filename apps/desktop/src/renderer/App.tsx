@@ -51,6 +51,7 @@ import { pendingRowText } from '../shared/row-text.js'
 import { requestSource, type RequestSource, type SessionHost } from '../shared/request-source.js'
 import { moveSelection, nextAfterDecision, resolveSelectedIndex, selectOnShow, trackArrivals, type Pull } from './selection.js'
 import { isSearchChord, isSearchKey } from './session-search.js'
+import { isRulesKey, isSettingsChord } from './settings-keys.js'
 import { hasRemoteControl, outsideAppMessage } from './session-marker.js'
 import { SourceLabel } from './SourceLabel.js'
 import { agentLabel, type AgentLabel } from './agent-label.js'
@@ -522,6 +523,24 @@ export function App({
     else searchField.current?.focus()
   }
 
+  /**
+   * The panel letters' guard (key-guard.ts `shortcutAllowed`) for a keydown of a row key (T, R): not
+   * held, no modifier, not in a text field, not right after the overlay appeared or a new request
+   * pulled the selection, not right after typing in a field.
+   */
+  function letterAllowed(event: KeyboardEvent): boolean {
+    const key = {
+      repeat: event.repeat,
+      ctrlKey: event.ctrlKey,
+      altKey: event.altKey,
+      metaKey: event.metaKey,
+      shiftKey: event.shiftKey,
+      typingTarget: isTypingTarget(event.target),
+    }
+    const armedAt = Math.max(keyHistory.current.shownArmedAt, pulledArmedAt.current)
+    return shortcutAllowed(key, { armedAt, lastTypedAt: keyHistory.current.lastTypedAt, now: Date.now() })
+  }
+
   // No dependency list: the row list is a new array on every render, so the handler would be
   // replaced on every render anyway, and this way it surely sees the freshest rows.
   useEffect(() => {
@@ -541,6 +560,14 @@ export function App({
         if (isTypingTarget(event.target) && !inSearch) return
         event.preventDefault()
         openSearch()
+        return
+      }
+      // Ctrl+, opens the setup window on its settings tab (settings-keys.ts). Like Ctrl+K it works
+      // from the search field, but not from another text field. A held key does not open it again.
+      if (isSettingsChord(event)) {
+        if (isTypingTarget(event.target) && !inSearch) return
+        event.preventDefault()
+        if (!event.repeat) void window.claudeswitcher.openSettings()
         return
       }
       // A plain `/` opens it too, but only outside every text field, the search field included,
@@ -640,19 +667,18 @@ export function App({
       if (isTodoKey(event)) {
         event.preventDefault()
         const row = selectedRowView
-        const key = {
-          repeat: event.repeat,
-          ctrlKey: event.ctrlKey,
-          altKey: event.altKey,
-          metaKey: event.metaKey,
-          shiftKey: event.shiftKey,
-          typingTarget: isTypingTarget(event.target),
-        }
-        const armedAt = Math.max(keyHistory.current.shownArmedAt, pulledArmedAt.current)
-        const clock = { armedAt, lastTypedAt: keyHistory.current.lastTypedAt, now: Date.now() }
-        if (row?.session !== undefined && shortcutAllowed(key, clock)) {
+        if (row?.session !== undefined && letterAllowed(event)) {
           trackExcluded(window.claudeswitcher.setTodo(row.sessionId, nextTodoState(exclusion.todo.get(row.sessionId), keyHistory.current.shownArmedAt)))
         }
+        return
+      }
+      // R opens the setup window on the rules tab, on the selected row's project (settings-keys.ts),
+      // behind the same guard as T. Main finds the folder from the session id. A row without a
+      // session and the group's header do nothing.
+      if (isRulesKey(event)) {
+        event.preventDefault()
+        const row = selectedRowView
+        if (row?.session !== undefined && letterAllowed(event)) void window.claudeswitcher.openRules(row.sessionId)
         return
       }
       // On a focused button or <summary>, Enter belongs to the element (presses or opens it), not a jump.

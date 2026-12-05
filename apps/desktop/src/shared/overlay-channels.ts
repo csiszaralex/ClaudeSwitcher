@@ -114,6 +114,19 @@ export const OVERLAY_CHANNELS = {
   allowWithAppRule: 'decision:allow-with-app-rule',
   focusSession: 'session:focus',
   /**
+   * Ctrl+, in the overlay: opens the setup window on its settings tab, as the tray's "Beállítások"
+   * item does (main `setupWindow.open({ showAll: true, tab: 'settings' })`). No argument.
+   */
+  openSettings: 'overlay:open-settings',
+  /**
+   * R on a row, and the decision panel's "Szabályok…": opens the setup window on the rules tab, on
+   * the project of a session. The one argument is the session id (a non-empty string, at most
+   * `MAX_OPEN_RULES_ID_LENGTH` characters in main `overlay-open.ts` `readSessionId`); main takes the
+   * folder from that session's registry `cwd` in the daemon's mirror, so the renderer sends no path.
+   * An unknown session or a `cwd` without a project opens the tab without a folder.
+   */
+  openRules: 'overlay:open-rules',
+  /**
    * A session's recent conversation for the peek (main `conversation-reader.ts`), as a
    * `ConversationReply`; the renderer reads it with a check (`readConversationReply`).
    */

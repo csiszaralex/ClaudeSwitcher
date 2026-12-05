@@ -322,6 +322,19 @@ export function DecisionPanel({
                 })}
               </div>
             </div>
+            {/* The same as R on the row: the rules tab on the session's project (main reads its folder). Only for a session the registry lists. */}
+            {session !== undefined && (
+              <button
+                type="button"
+                className="rule-link"
+                title={t('decision.rulesLinkTitle')}
+                onClick={() => {
+                  void window.claudeswitcher.openRules(decision.sessionId)
+                }}
+              >
+                {t('decision.rulesLink')}
+              </button>
+            )}
           </div>
         )
       }

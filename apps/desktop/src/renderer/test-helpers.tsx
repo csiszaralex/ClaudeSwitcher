@@ -219,6 +219,8 @@ function fakeApi(
     focusSession: vi.fn(() => Promise.resolve(true)),
     conversation: vi.fn(() => Promise.resolve(setup.conversation ?? { ok: true, version: 'v1', entries: [] })),
     hide: vi.fn(() => Promise.resolve()),
+    openSettings: vi.fn(() => Promise.resolve()),
+    openRules: vi.fn<ClaudeSwitcherApi['openRules']>(() => Promise.resolve()),
     decide: vi.fn(() => Promise.resolve({ ok: true })),
     // Saved and allowed; the main side's checks and refusals are `main/app-rule-allow.test.ts`'s.
     allowWithAppRule: vi.fn(() => Promise.resolve({ ok: true })),

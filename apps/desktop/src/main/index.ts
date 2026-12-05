@@ -70,6 +70,7 @@ import { createLanguageService } from './languages.js'
 import { rendererLocation } from './ipc-sender.js'
 import { ensureLogFile, installFileLog } from './log-file.js'
 import { createNotifier } from './notifier.js'
+import { openRulesHandler, openSettingsHandler } from './overlay-open.js'
 import { createOverlayController } from './overlay-window.js'
 import { PERF_LOG_INTERVAL_MS, createPerfCounters } from './perf-log.js'
 import { createQuitSequence } from './quit-sequence.js'
@@ -1145,6 +1146,13 @@ async function startApp(): Promise<void> {
     },
   })
   registerRulesIpc(handleFrom, SETUP_PAGE, rules)
+
+  // The overlay's ways into the setup window (`overlay-open.ts`): Ctrl+, and R / "Szabályok…". Like
+  // the tray's settings item, they only open the window; the overlay is not hidden here, it hides
+  // itself when the window takes the focus (`overlay-window.ts` `blur`).
+  const overlayOpen = { state: () => running.state(), setup: setupWindow, isQuitting: quitSequence.isQuitting }
+  handleFrom(RENDERER, OVERLAY_CHANNELS.openSettings, openSettingsHandler(overlayOpen))
+  handleFrom(RENDERER, OVERLAY_CHANNELS.openRules, openRulesHandler(overlayOpen))
 
   // The window opens by itself only while a setting is unconfirmed; the integration never opens it.
   const startup = settings.snapshot()
