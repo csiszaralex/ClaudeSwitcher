@@ -1376,7 +1376,7 @@ decisions:
   rule Claude Code writes would be shadowed by the same ask), never `updatedInput` (which Claude
   Code evaluates against the ask rules again), never `deny`. That the panel's A lets a global-ask
   request through, the owner confirmed live (spec §5, answer 7); an app rule's allow of one, and
-  what a deny rule does to the hook, are live tests L1 and L2.
+  what a deny rule does to the hook, are live tests L1 and L2 (`docs/live-test.md`).
 - *Its own file.* `app-rules.json` in `userData` (`main/app-rules.ts`), not `config.json`:
   `loadConfig` answers a broken `config.json` with the defaults, and a settings save rewrites it; a
   permission store should share neither fate with a hotkey. `{ "version": 1, "projects": [{
@@ -1406,8 +1406,8 @@ decisions:
   every call of the command matched. **The project is the registry `cwd`, not the request's**: the
   hook's `cwd` follows the agent's `cd`, so a session started elsewhere that `cd`s into the project
   gets no rule, and one that `cd`s out loses it. Whether the registry `cwd` itself stays the start
-  folder after a `cd` or `/cd` is not measured (live test L4). A session not in the registry yet
-  gets no rule. The host reports each allow with its source and rule (`auto-decided`); main logs
+  folder after a `cd` or `/cd` is not measured (live test L4, `docs/live-test.md`). A session not
+  in the registry yet gets no rule. The host reports each allow with its source and rule (`auto-decided`); main logs
   the session, the tool and the rule by its tool name, never the rule's text or the command
   (`appRuleOutcomeLine`, `shared/app-rules.ts` `ruleLabel`).
 - *A strict matcher, a subset of Claude Code's* (core `app-rule.ts`, pure, also in `/browser` for
