@@ -224,9 +224,10 @@ export function App({
   // `inExcludedGroup`), so neither the show nor the step after a decision selects one. `allRows`,
   // `excluded`, `ids`, `query` and `groupOpen` are for the search's first match (`onQuery`) and the
   // selection after an exclusion's reply (`setExcluded`).
-  const latest = useRef({ rows: keptRows(allRows, excluded), decisions, allRows, excluded, ids, query, groupOpen })
+  // `seenFinishes` is for the show's second selection (`showSeen`).
+  const latest = useRef({ rows: keptRows(allRows, excluded), decisions, allRows, excluded, ids, query, groupOpen, seenFinishes })
   useEffect(() => {
-    latest.current = { rows: keptRows(allRows, excluded), decisions, allRows, excluded, ids, query, groupOpen }
+    latest.current = { rows: keptRows(allRows, excluded), decisions, allRows, excluded, ids, query, groupOpen, seenFinishes }
   })
 
   // For the guard on the panel's key letters (key-guard.ts): when the overlay appeared, and when
@@ -262,9 +263,26 @@ export function App({
     setSelectedId(next)
   }, [decisions])
 
+  /**
+   * The seen finishes the list held when the overlay last appeared, while the show's selection
+   * still waits for their fresh reply, else `undefined`. The show reads them again
+   * (`useSeenFinishes`), but selects at once, on the old ones: a ✓ just opened from the list
+   * (`focusSession` sees it in main) would still be green there, and the show would select it
+   * again instead of the next one. So once the reply has changed them, the show selects again
+   * (`selectOnShow`), unless the user has acted meanwhile (a key, a click): their choice stays.
+   */
+  const showSeen = useRef<SeenFinishes | undefined>(undefined)
+  useEffect(() => {
+    const before = showSeen.current
+    if (before === undefined || before === seenFinishes) return
+    showSeen.current = undefined
+    setSelectedId((current) => selectOnShow(latest.current.rows, latest.current.decisions, current))
+  }, [seenFinishes])
+
   /** The user moves the selection himself (the arrows, a click, the search): a remembered pull is forgotten. */
   function selectByUser(id: string | undefined): void {
     pull.current = undefined
+    showSeen.current = undefined
     setSelectedId(id)
   }
 
@@ -302,6 +320,8 @@ export function App({
         setGroupOpen(false)
         setUntilBarId(undefined)
         pull.current = undefined
+        // A notification's session stays selected: the second selection is only for the show's own pick.
+        showSeen.current = preferred === undefined ? latest.current.seenFinishes : undefined
         setSelectedId((current) => selectOnShow(latest.current.rows, latest.current.decisions, current, preferred))
       }),
     [],
@@ -545,6 +565,8 @@ export function App({
   // replaced on every render anyway, and this way it surely sees the freshest rows.
   useEffect(() => {
     function onKey(event: KeyboardEvent): void {
+      // A key acts on the selection as it is now: the show's second selection would undo it (`showSeen`).
+      showSeen.current = undefined
       if (helpOpen) {
         onHelpKey(event)
         return

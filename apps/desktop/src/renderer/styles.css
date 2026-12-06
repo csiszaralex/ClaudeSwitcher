@@ -388,7 +388,7 @@ body {
   border-radius: 5px;
   background: var(--bg);
 }
-.rule-group-title { padding-left: 4px; color: var(--text-dim); font-size: 11px; line-height: 1.3; }
+.rule-group-title { color: var(--text-dim); font-size: 11px; line-height: 1.3; text-align: center; }
 .rule-group-buttons { display: flex; gap: 4px; }
 .decision-error { margin: 6px 0 0; color: var(--danger); }
 .decision button {
@@ -402,8 +402,10 @@ body {
 }
 .decision button:disabled { opacity: 0.45; cursor: default; }
 .decision button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* The rule box's "Szabályok…" link (the panel's `rule-link` button): plain text, not a button of the row. */
-.decision button.rule-link { padding: 0 2px; border: none; background: none; color: var(--link); font-size: 11px; text-decoration: underline; }
+/* The rule box's "Szabályok…" link (the panel's `rule-link` button): rarely needed (R on the row does the
+   same), so it is quiet plain text at the row's far end, and shows as a link only under the pointer or the focus. */
+.decision button.rule-link { margin-left: auto; padding: 0 2px; border: none; background: none; color: var(--text-dim); font-size: 11px; opacity: 0.7; }
+.decision button.rule-link:hover, .decision button.rule-link:focus-visible { color: var(--link); text-decoration: underline; opacity: 1; }
 .decision kbd {
   padding: 0 4px;
   border: 1px solid var(--kbd-border);

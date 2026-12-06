@@ -59,6 +59,44 @@ describe('the list keys', () => {
     expect(api.focusSession.mock.calls).toEqual([[sessionId(2)]])
   })
 
+  it('selects the next green ✓ on the next show after a jump to one, not the one just opened', async () => {
+    // The jump sees the finish in main; the show reads the seen finishes again, and only that reply
+    // turns alpha's ✓ blue, after the show's own selection.
+    const sessions = [
+      session(1, 'alpha', { stoppedAt: Date.parse('2026-11-21T09:58:00.000Z') }),
+      session(2, 'beta', { stoppedAt: Date.parse('2026-11-21T09:59:00.000Z') }),
+    ]
+    const { api, user, show } = await renderOverlay({ sessions })
+    await show()
+    expect(selectedName()).toBe('alpha')
+    await user.keyboard('{Enter}')
+    expect(api.focusSession.mock.calls).toEqual([[sessionId(1)]])
+    await show()
+    expect(selectedName()).toBe('beta')
+  })
+
+  it('keeps the row the user moved to before the show had read the seen finishes', async () => {
+    const sessions = [
+      session(1, 'alpha', { stoppedAt: Date.parse('2026-11-21T09:58:00.000Z') }),
+      session(2, 'beta', { stoppedAt: Date.parse('2026-11-21T09:59:00.000Z') }),
+      session(3, 'gamma'),
+    ]
+    const { api, user, show } = await renderOverlay({ sessions })
+    await show()
+    await user.keyboard('{Enter}')
+    // The seen finishes' reply of the next show lands only after the user's arrow.
+    let answer: (raw: unknown) => void = () => undefined
+    api.finishesSeen.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    await show()
+    await user.keyboard('{ArrowDown}{ArrowDown}')
+    expect(selectedName()).toBe('gamma')
+    await act(async () => {
+      answer([[sessionId(1), Date.parse('2026-11-21T09:58:00.000Z'), false]])
+      await Promise.resolve()
+    })
+    expect(selectedName()).toBe('gamma')
+  })
+
   it('jumps on the release of Enter, not on its press, so the session window never gets the key', async () => {
     const { api, user } = await renderOverlay({ sessions: LIST })
     await user.keyboard('{Enter>}')
