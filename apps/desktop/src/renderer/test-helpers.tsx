@@ -20,7 +20,7 @@ import type { AutoAcceptEntry } from '../shared/auto-accept.js'
 import type { DueEntry, ExcludedReply, TodoState, WeeklyReset } from '../shared/excluded-sessions.js'
 import { activeLanguage } from '../shared/i18n.js'
 import type { ConversationReply } from '../shared/overlay-channels.js'
-import { clearFinish, seenFinishesReply, type SeenFinish } from '../shared/session-finished.js'
+import { acknowledgeFinish, clearFinish, seenFinishesReply, type SeenFinish } from '../shared/session-finished.js'
 import { App } from './App.js'
 import { SHORTCUT_ARM_MS, TYPING_COOLDOWN_MS } from './key-guard.js'
 import { useAutoAccept } from './useAutoAccept.js'
@@ -111,8 +111,8 @@ function excludedReply({ excluded, until, returned, due, todo, weeklyReset }: Fa
 /**
  * The fake preload API. It answers like the main process: the state over IPC, the seen finishes,
  * the excluded sessions and the auto-accept sessions in their wire formats, a clear, an exclusion,
- * a time from the bar, a Delete or Backspace on a due row, a to-do mark (T) and a completed Shift+A
- * hold applied with the main process's rules (only a listed session; `shared/session-finished.ts`
+ * a time from the bar, a Delete or Backspace on a due row, a to-do mark (T), a jump (Enter, which sees the finish as
+ * `acknowledgeFinish`) and a completed Shift+A hold applied with the main process's rules (only a listed session; `shared/session-finished.ts`
  * `clearFinish`; an exclusion remembers whether the session was running and ends its returned and
  * due marks but keeps the to-do mark, as
  * `main/excluded-sessions.ts` `exclude`; a time must be a finite number in the future and keeps an
@@ -216,7 +216,12 @@ function fakeApi(
         autoAcceptPush.delete(callback)
       }
     }),
-    focusSession: vi.fn(() => Promise.resolve(true)),
+    // As main's jump: the session's finish counts as seen (`acknowledgeFinish`), read on the next `shown`.
+    focusSession: vi.fn((sessionId: string) => {
+      const view = listed(sessionId)
+      if (view !== undefined) acknowledgeFinish(seen, view, state.sessions)
+      return Promise.resolve(true)
+    }),
     conversation: vi.fn(() => Promise.resolve(setup.conversation ?? { ok: true, version: 'v1', entries: [] })),
     hide: vi.fn(() => Promise.resolve()),
     openSettings: vi.fn(() => Promise.resolve()),
