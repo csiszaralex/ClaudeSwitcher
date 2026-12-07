@@ -72,6 +72,8 @@ const ACTIVITY_FIELDS = {
   tabTitle: true,
   promptedBy: true,
   lastOwnPromptAt: true,
+  lastTurnAt: true,
+  lastTurnEnded: true,
   model: true,
   effort: true,
 } satisfies FieldList<SessionActivity>

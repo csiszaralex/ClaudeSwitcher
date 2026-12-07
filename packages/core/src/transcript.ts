@@ -67,6 +67,10 @@ export function readActivityFromLines(lines: readonly string[], earlierLines: re
     if (!Number.isNaN(at)) {
       activity.lastEventAt = at
       if (isOwnPrompt(rec)) activity.lastOwnPromptAt = at
+      if (rec['type'] === 'user' || rec['type'] === 'assistant') {
+        activity.lastTurnAt = at
+        activity.lastTurnEnded = isTurnEnd(rec) ? true : undefined
+      }
     }
 
     const titled = titleRecordOf(rec)
