@@ -623,6 +623,18 @@ async function startApp(): Promise<void> {
     }
     return seenFinishesReply(finishesSeen)
   })
+  handleFrom(RENDERER, OVERLAY_CHANNELS.seeFinish, (sessionId: unknown) => {
+    // IPC input, checked here. The user opened the session's peek (Space): they see its
+    // conversation, so its finish is seen, as after a jump (`focusSession`). Read from the daemon's
+    // state now, so a session that waits on the ones it prompted records nothing (`acknowledgeFinish`).
+    // The tray shows the change on its next tick.
+    if (typeof sessionId === 'string') {
+      const { sessions } = running.state()
+      const view = sessions.find((s) => s.sessionId === sessionId)
+      if (view !== undefined) acknowledgeFinish(finishesSeen, view, sessions)
+    }
+    return seenFinishesReply(finishesSeen)
+  })
   handleFrom(RENDERER, OVERLAY_CHANNELS.excludedSessions, () => excludedSessions.reply())
   handleFrom(RENDERER, OVERLAY_CHANNELS.setExcluded, (sessionId: unknown, exclude: unknown) => {
     // IPC input: the renderer may send anything, hence `unknown`, checked here. Only a session the

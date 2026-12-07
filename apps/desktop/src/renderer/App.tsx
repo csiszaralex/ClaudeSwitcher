@@ -643,6 +643,9 @@ export function App({
         if (row?.session !== undefined) {
           if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
           setPeekId(row.sessionId)
+          // The peek shows the conversation: its finish counts as seen, and the ✓ turns blue at once
+          // (main checks the session's state, `OVERLAY_CHANNELS.seeFinish`).
+          trackSeen(window.claudeswitcher.seeFinish(row.sessionId))
         }
         return
       }

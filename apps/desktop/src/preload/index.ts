@@ -31,6 +31,7 @@ const api: ClaudeSwitcherApi = {
   onDaemonConnection: (callback) => onPush(OVERLAY_CHANNELS.daemonConnection, callback),
   finishesSeen: () => ipcRenderer.invoke(OVERLAY_CHANNELS.finishesSeen),
   clearFinish: (sessionId) => ipcRenderer.invoke(OVERLAY_CHANNELS.clearFinish, sessionId),
+  seeFinish: (sessionId) => ipcRenderer.invoke(OVERLAY_CHANNELS.seeFinish, sessionId),
   excludedSessions: () => ipcRenderer.invoke(OVERLAY_CHANNELS.excludedSessions),
   setExcluded: (sessionId, excluded) => ipcRenderer.invoke(OVERLAY_CHANNELS.setExcluded, sessionId, excluded),
   setExcludedUntil: (sessionId, until) => ipcRenderer.invoke(OVERLAY_CHANNELS.setExcludedUntil, sessionId, until),

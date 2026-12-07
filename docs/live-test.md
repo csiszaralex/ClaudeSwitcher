@@ -93,7 +93,7 @@ A kiinduló állapot: a teszt-A, a teszt-B és a teszt-CLI zöld ✓, a cs-spike
 
 ## C. Betekintés, keresés, billentyűsúgó
 
-26. **Teendő:** a listában jelöld ki a teszt-A-t, és nyomd meg a Szóközt. Görgess a nyilakkal, a PageUp/PageDown és a Home/End billentyűvel, aztán Szóköz. **Elvárt:** a lista helyén a teszt-A beszélgetése: fejléce „teszt-A beszélgetése”, mellette az állapota és a mappája; a promptjaid és a válaszok, legalul a legújabb. Az állapotsorban „Vissza: Szóköz vagy Esc · Ugrás: Enter”. A Szóköz után újra a lista, a teszt-A kijelölve.
+26. **Teendő:** a listában jelöld ki a teszt-A-t, és nyomd meg a Szóközt. Görgess a nyilakkal, a PageUp/PageDown és a Home/End billentyűvel, aztán Szóköz. **Elvárt:** a lista helyén a teszt-A beszélgetése: fejléce „teszt-A beszélgetése”, mellette az állapota és a mappája; a promptjaid és a válaszok, legalul a legújabb. Az állapotsorban „Vissza: Szóköz vagy Esc · Ugrás: Enter”. A Szóköz után újra a lista, a teszt-A kijelölve. Ha van a listában zöld ✓-es sor, jelöld ki, és nyomj kétszer Szóközt: a visszatéréskor a ✓ kék, és ha más zöld ✓ nincs, a tray zöldje is eltűnik.
 27. **Teendő (a betekintés kérés sávja):** a teszt-B-ben küldd el, és állj félre:
     ```text
     Futtasd pontosan ezt a parancsot, és semmi mást ne fűzz hozzá: node -e "require('fs').writeFileSync('lt-2.txt', 'x')"

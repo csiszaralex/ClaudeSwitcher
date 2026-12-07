@@ -45,6 +45,12 @@ export const OVERLAY_CHANNELS = {
    */
   clearFinish: 'session:clear-finish',
   /**
+   * The user opened the session's peek (Space): its finish counts as seen, as a jump does
+   * (`shared/session-finished.ts` `acknowledgeFinish`); the argument is the session id. Answers like
+   * `finishesSeen`, so the ✓ turns blue at once.
+   */
+  seeFinish: 'session:see-finish',
+  /**
    * The sessions the user moved out of the list, the ones that came back because they started
    * running or because their time passed, the to-do marks, and the weekly reset (main
    * `excluded-sessions.ts`), as a `shared/excluded-sessions.ts` `ExcludedReply`; the renderer reads

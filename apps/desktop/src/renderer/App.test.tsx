@@ -296,6 +296,18 @@ describe('the peek', () => {
     },
   })
 
+  it('turns a green ✓ blue when Space opens the peek: the finish counts as seen', async () => {
+    const finished = session(1, 'alpha', { stoppedAt: Date.parse('2026-11-21T09:59:00.000Z') })
+    const { api, user, settle } = await renderOverlay({ sessions: [finished, session(2, 'beta')] })
+    expect(row('alpha').querySelector('.marker')?.className).toContain('tone-done')
+    await user.keyboard(' ')
+    await settle()
+    expect(api.seeFinish.mock.calls).toEqual([[sessionId(1)]])
+    expect(peek()).not.toBeNull()
+    await user.keyboard('{Escape}')
+    expect(row('alpha').querySelector('.marker')?.className).toContain('tone-seen')
+  })
+
   it('opens on Space, shows the pending request, decides nothing, and jumps on Enter', async () => {
     const { api, user, armKeys, settle } = await renderOverlay(setup())
     expect(selectedName()).toBe('alpha')
