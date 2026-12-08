@@ -1,7 +1,7 @@
 import { POLL_INTERVAL_MS, type LiveSession, type SessionActivity, type SubagentView } from '@claudeswitcher/core'
 import type { SubagentReading } from './scanner.js'
 import { describe, expect, it, vi } from 'vitest'
-import { SessionStore } from './session-store.js'
+import { KEPT_FINISH_TOLERANCE_MS, KEPT_FINISH_WAIT_MS, SessionStore } from './session-store.js'
 
 function live(sessionId: string, over: Partial<LiveSession['record']> = {}): LiveSession {
   return {
@@ -736,5 +736,261 @@ describe('SessionStore: working right after an allow', () => {
     expect(status(store)).toBe('waiting')
     store.applyPending(new Map(), 4_000, 's1', undefined, 's1')
     expect(status(store)).toBe('working')
+  })
+})
+
+describe('SessionStore: kept finishes (keep)', () => {
+  // Invented ids and times. The kept time is deliberately not round: the store must hand back the
+  // very number main recorded its seen and cleared marks with.
+  const alpha = '5f0c2a1e-8b7d-4c3e-9a21-0d6e4f7b8c90'
+  const bravo = '9a3e7d52-1c4b-4f8e-b6a0-2e5d9c1f7a34'
+  const keptAt = 1_796_625_600_123
+  const later = keptAt + 60_000
+
+  function stoppedAt(store: SessionStore, id: string): number | undefined {
+    return store.views().find((v) => v.sessionId === id)?.stoppedAt
+  }
+  function keeping(
+    finishes: { sessionId: string; stoppedAt: number }[],
+    running: string[] = [],
+  ): { store: SessionStore; settled: () => number } {
+    const store = new SessionStore()
+    let count = 0
+    store.keep(finishes, running, () => {
+      count += 1
+    })
+    return { store, settled: () => count }
+  }
+
+  it('restores a kept finish exactly, when the transcript has no turn record after it', () => {
+    const { store } = keeping([{ sessionId: alpha, stoppedAt: keptAt }])
+    store.applySnapshot([live(alpha)], new Map([[alpha, { lastTurnAt: keptAt - 2_000, lastTurnEnded: true }]]), later)
+    // The same number, not a new stamp: main's seen and cleared marks are per `stoppedAt` and stay
+    // main's; the store never touches them.
+    expect(stoppedAt(store, alpha)).toBe(keptAt)
+  })
+
+  it('restores a kept finish whose last turn record is within the tolerance after it', () => {
+    const { store } = keeping([{ sessionId: alpha, stoppedAt: keptAt }])
+    store.applySnapshot([live(alpha)], new Map([[alpha, { lastTurnAt: keptAt + KEPT_FINISH_TOLERANCE_MS }]]), later)
+    expect(stoppedAt(store, alpha)).toBe(keptAt)
+  })
+
+  it('drops a kept finish when a turn record came later, or when the transcript has none', () => {
+    const { store } = keeping([
+      { sessionId: alpha, stoppedAt: keptAt },
+      { sessionId: bravo, stoppedAt: keptAt },
+    ])
+    const worked = new Map<string, SessionActivity>([[alpha, { lastTurnAt: keptAt + KEPT_FINISH_TOLERANCE_MS + 1, lastTurnEnded: true }]])
+    store.applySnapshot([live(alpha), live(bravo)], worked, later)
+    expect(stoppedAt(store, alpha)).toBeUndefined()
+    expect(stoppedAt(store, bravo)).toBeUndefined()
+
+    // Settled for good: a later reading that would pass does not bring it back.
+    store.applySnapshot([live(alpha), live(bravo)], new Map([[bravo, { lastTurnAt: keptAt }]]), later + 3_000)
+    expect(stoppedAt(store, bravo)).toBeUndefined()
+  })
+
+  it('lets a live Stop before the listing win over the kept finish', () => {
+    const { store } = keeping([{ sessionId: alpha, stoppedAt: keptAt }])
+    store.applyLifecycle({ sessionId: alpha, cwd: 'c', kind: 'stop' }, later)
+    store.applySnapshot([live(alpha)], new Map([[alpha, { lastTurnAt: keptAt }]]), later + 1_000)
+    expect(stoppedAt(store, alpha)).toBe(later)
+  })
+
+  it('drops the kept finish at a hook before the listing: PreToolUse, a waiting Notification, a new decision, SessionEnd', () => {
+    const hooks: Array<(store: SessionStore) => void> = [
+      (store) => { store.applyToolStarted(alpha) },
+      (store) => { store.applyNotification({ sessionId: alpha, cwd: 'c', type: 'permission_prompt' }, later) },
+      (store) => { store.applyPending(new Map([[alpha, later]]), later) },
+      (store) => { store.applyLifecycle({ sessionId: alpha, cwd: 'c', kind: 'end' }, later) },
+    ]
+    for (const hook of hooks) {
+      const { store, settled } = keeping([{ sessionId: alpha, stoppedAt: keptAt }])
+      hook(store)
+      expect(settled()).toBe(1)
+      // Leave the wait and the decision behind, so only the candidate could bring the finish back.
+      store.applyPending(new Map(), later + 500)
+      store.applyNotification({ sessionId: alpha, cwd: 'c', type: 'idle_prompt' }, later + 500)
+      store.applySnapshot([live(alpha)], new Map([[alpha, { lastTurnAt: keptAt }]]), later + 1_000)
+      expect(stoppedAt(store, alpha)).toBeUndefined()
+    }
+  })
+
+  it('clears a restored finish in the same snapshot when the session works now', () => {
+    const working: SubagentReading = { agentId: 'a1', runningTool: 'Grep', updatedAt: later }
+    const cases: Array<[LiveSession, SessionActivity, ReadonlyMap<string, readonly SubagentReading[]>]> = [
+      [live(alpha), { lastTurnAt: keptAt, runningTool: 'Bash' }, new Map()],
+      [live(alpha), { lastTurnAt: keptAt }, new Map([[alpha, [working]]])],
+      [live(alpha, { status: 'busy', statusUpdatedAt: keptAt + 5_000 }), { lastTurnAt: keptAt }, new Map()],
+    ]
+    for (const [session, activity, subagents] of cases) {
+      const { store } = keeping([{ sessionId: alpha, stoppedAt: keptAt }])
+      store.applySnapshot([session], new Map([[alpha, activity]]), later, subagents)
+      store.applySnapshot([live(alpha)], new Map([[alpha, { lastTurnAt: keptAt }]]), later + 3_000)
+      expect(stoppedAt(store, alpha)).toBeUndefined()
+    }
+  })
+
+  it('keeps a restored finish beside a registry busy from before it, a leftover', () => {
+    const { store } = keeping([{ sessionId: alpha, stoppedAt: keptAt }])
+    store.applySnapshot(
+      [live(alpha, { status: 'busy', statusUpdatedAt: keptAt - 5_000 })],
+      new Map([[alpha, { lastTurnAt: keptAt }]]),
+      later,
+    )
+    expect(stoppedAt(store, alpha)).toBe(keptAt)
+  })
+
+  it('emits the restored finish with the first state that lists the session', () => {
+    const { store } = keeping([{ sessionId: alpha, stoppedAt: keptAt }])
+    const emitted: Array<number | undefined> = []
+    store.onChange(() => emitted.push(stoppedAt(store, alpha)))
+    store.applySnapshot([live(alpha)], new Map([[alpha, { lastTurnAt: keptAt }]]), later)
+    expect(emitted).toEqual([keptAt])
+  })
+
+  it('never drops a candidate on an empty listing, and drops an unlisted one only after the wait', () => {
+    const { store, settled } = keeping([{ sessionId: alpha, stoppedAt: keptAt }], [bravo])
+    const other = live('c1d8f0b6-7e2a-4935-8d4c-5b9a0e3f6d21')
+    // No picture yet (the process probe has no snapshot): however long, nothing is dropped.
+    store.applySnapshot([], noActivity, later)
+    store.applySnapshot([], noActivity, later + 10 * KEPT_FINISH_WAIT_MS)
+    // The first listing starts the wait.
+    const first = later + 20 * KEPT_FINISH_WAIT_MS
+    store.applySnapshot([other], noActivity, first)
+    store.applySnapshot([other], noActivity, first + KEPT_FINISH_WAIT_MS - 1)
+    expect(settled()).toBe(0)
+    // An empty listing after the wait drops nothing either.
+    store.applySnapshot([], noActivity, first + KEPT_FINISH_WAIT_MS)
+    expect(settled()).toBe(0)
+
+    // The next listing after the wait: the kept finish is still a candidate and is restored; the
+    // running candidate, unlisted, is dropped.
+    store.applySnapshot([other, live(alpha)], new Map([[alpha, { lastTurnAt: keptAt }]]), first + KEPT_FINISH_WAIT_MS + 1)
+    expect(stoppedAt(store, alpha)).toBe(keptAt)
+    expect(settled()).toBe(1)
+    store.applySnapshot(
+      [other, live(alpha), live(bravo)],
+      new Map<string, SessionActivity>([[bravo, { lastTurnAt: keptAt, lastTurnEnded: true }]]),
+      first + KEPT_FINISH_WAIT_MS + 3_000,
+    )
+    expect(stoppedAt(store, bravo)).toBeUndefined()
+  })
+
+  it('drops an unlisted kept finish at the first listing the wait after the first one, not before', () => {
+    const { store, settled } = keeping([{ sessionId: alpha, stoppedAt: keptAt }])
+    const other = live('c1d8f0b6-7e2a-4935-8d4c-5b9a0e3f6d21')
+    store.applySnapshot([other], noActivity, later)
+    store.applySnapshot([other], noActivity, later + KEPT_FINISH_WAIT_MS - 1)
+    expect(settled()).toBe(0)
+    store.applySnapshot([other], noActivity, later + KEPT_FINISH_WAIT_MS)
+    expect(settled()).toBe(1)
+    store.applySnapshot([other, live(alpha)], new Map([[alpha, { lastTurnAt: keptAt }]]), later + KEPT_FINISH_WAIT_MS + 3_000)
+    expect(stoppedAt(store, alpha)).toBeUndefined()
+  })
+
+  it('reports settled once: at once without candidates, else when no candidate of either kind waits', () => {
+    expect(keeping([]).settled()).toBe(1)
+
+    const { store, settled } = keeping([{ sessionId: alpha, stoppedAt: keptAt }], [bravo])
+    store.applySnapshot([live(alpha)], new Map([[alpha, { lastTurnAt: keptAt }]]), later)
+    expect(settled()).toBe(0)
+    store.applySnapshot([live(alpha), live(bravo)], noActivity, later + 3_000)
+    expect(settled()).toBe(1)
+    store.applySnapshot([live(alpha), live(bravo)], noActivity, later + 6_000)
+    store.applyLifecycle({ sessionId: alpha, cwd: 'c', kind: 'stop' }, later + 7_000)
+    expect(settled()).toBe(1)
+  })
+
+  it('reports settled after the state that carries the restored finish', () => {
+    const store = new SessionStore()
+    const order: string[] = []
+    store.onChange(() => order.push(`state ${String(stoppedAt(store, alpha))}`))
+    store.keep([{ sessionId: alpha, stoppedAt: keptAt }], [], () => order.push('settled'))
+    store.applySnapshot([live(alpha)], new Map([[alpha, { lastTurnAt: keptAt }]]), later)
+    expect(order).toEqual([`state ${String(keptAt)}`, 'settled'])
+  })
+})
+
+describe('SessionStore: a session running at quit (keep)', () => {
+  const alpha = 'e7b2c4d9-3f1a-4a6b-8c5e-1d0f9a2b7c63'
+  const turnEndAt = 1_796_625_900_456
+  const now = turnEndAt + 120_000
+  const ended: SessionActivity = { lastTurnAt: turnEndAt, lastTurnEnded: true }
+
+  function running(): SessionStore {
+    const store = new SessionStore()
+    store.keep([], [alpha], () => undefined)
+    return store
+  }
+  const stoppedAt = (store: SessionStore): number | undefined => store.views()[0]?.stoppedAt
+
+  it('gives an idle session whose last turn record ends a turn a new finish at that record', () => {
+    const store = running()
+    store.applySnapshot([live(alpha, { status: 'idle', statusUpdatedAt: turnEndAt + 100 })], new Map([[alpha, ended]]), now)
+    expect(stoppedAt(store)).toBe(turnEndAt)
+    expect(store.views()[0]?.status).toBe('idle')
+  })
+
+  it('gives none to a session still working or waiting', () => {
+    const cases: Array<(store: SessionStore) => void> = [
+      (store) => { store.applySnapshot([live(alpha)], new Map([[alpha, { ...ended, runningTool: 'Bash' }]]), now) },
+      (store) => { store.applySnapshot([live(alpha, { status: 'busy', statusUpdatedAt: turnEndAt - 50_000 })], new Map([[alpha, ended]]), now) },
+      (store) => { store.applySnapshot([registryWaiting(alpha, turnEndAt + 1_000)], new Map([[alpha, ended]]), now) },
+      (store) => {
+        store.applyPending(new Map([[alpha, now - 1_000]]), now - 1_000)
+        store.applySnapshot([live(alpha)], new Map([[alpha, ended]]), now)
+      },
+      (store) => {
+        const working: SubagentReading = { agentId: 'a1', turnOpen: true, updatedAt: now - 500 }
+        store.applySnapshot([live(alpha)], new Map([[alpha, ended]]), now, new Map([[alpha, [working]]]))
+      },
+    ]
+    for (const scan of cases) {
+      const store = running()
+      scan(store)
+      expect(stoppedAt(store)).toBeUndefined()
+    }
+  })
+
+  it('gives none when the last turn record does not end a turn, when there is none, or when the session was not running', () => {
+    for (const activity of [{ lastTurnAt: turnEndAt }, {}]) {
+      const store = running()
+      store.applySnapshot([live(alpha)], new Map([[alpha, activity]]), now)
+      expect(stoppedAt(store)).toBeUndefined()
+    }
+    const idleAtQuit = new SessionStore()
+    idleAtQuit.keep([], [], () => undefined)
+    idleAtQuit.applySnapshot([live(alpha)], new Map([[alpha, ended]]), now)
+    expect(stoppedAt(idleAtQuit)).toBeUndefined()
+  })
+
+  it('settles the candidate at its listing: a session busy then gets no finish later', () => {
+    const store = running()
+    store.applySnapshot([live(alpha)], new Map([[alpha, { ...ended, runningTool: 'Bash' }]]), now)
+    store.applySnapshot([live(alpha)], new Map([[alpha, ended]]), now + 3_000)
+    expect(stoppedAt(store)).toBeUndefined()
+  })
+
+  it('lets a live Stop before the listing win', () => {
+    const store = running()
+    store.applyLifecycle({ sessionId: alpha, cwd: 'c', kind: 'stop' }, now - 1_000)
+    store.applySnapshot([live(alpha)], new Map([[alpha, ended]]), now)
+    expect(stoppedAt(store)).toBe(now - 1_000)
+  })
+
+  it('gives way to a kept finish that holds, and wins over one that fails', () => {
+    const keptAt = turnEndAt + 500
+    const holds = new SessionStore()
+    holds.keep([{ sessionId: alpha, stoppedAt: keptAt }], [alpha], () => undefined)
+    holds.applySnapshot([live(alpha)], new Map([[alpha, ended]]), now)
+    expect(stoppedAt(holds)).toBe(keptAt)
+
+    const olderKept = turnEndAt - 60_000
+    const fails = new SessionStore()
+    fails.keep([{ sessionId: alpha, stoppedAt: olderKept }], [alpha], () => undefined)
+    fails.applySnapshot([live(alpha)], new Map([[alpha, ended]]), now)
+    expect(stoppedAt(fails)).toBe(turnEndAt)
   })
 })
