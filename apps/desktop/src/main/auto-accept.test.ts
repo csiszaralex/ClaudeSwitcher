@@ -356,7 +356,7 @@ describe('createAutoAccept with the real daemon: an allowed request never notifi
     const client: ModeDaemon = { state: () => daemon.state(), decide: (id, decision) => Promise.resolve(daemon.decide(id, decision)) }
     expect(await mode.set('sid-100', true, client)).toBe(true)
 
-    const notifier = createNotifier()
+    const notifier = createNotifier(0)
     const tick = () => {
       const state = daemon.state()
       const notices = notifier.observe({

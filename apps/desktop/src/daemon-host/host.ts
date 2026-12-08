@@ -123,7 +123,9 @@ export interface HostDeps {
  * keeping the GUI language main sends (`start`, `language`) for the statusLine's line and the
  * auto-accept set and app rules for its decider (`start`, `auto-accept`, `app-rules`),
  * forwarding the daemon's updates, timings, diagnostic events and its decider's outcomes
- * (`HostToMain`), and after a scan the time of the last hook when it changed (`last-hook`). A message it
+ * (`HostToMain`), and after a scan the time of the last hook when it changed (`last-hook`). The
+ * start's kept finishes and running ids go to the daemon, which reports once when it holds none of
+ * them any more (`finishes-settled`). A message it
  * cannot read is logged by its kind only and dropped. One `start` per process: main forks a new host
  * for a restart. On `stop` it stops the daemon (a stop that failed is logged), answers `stopped`
  * and exits; a `stop` during the start waits for it.
@@ -157,6 +159,14 @@ export function runDaemonHost(deps: HostDeps): void {
         },
         // The statusLine's line in the GUI language this process got from main (`setLanguage`).
         statusLineText: (report) => statusLineText(report),
+        keptFinishes: message.finishes,
+        runningAtQuit: message.running,
+        // Posted at once, also when the daemon reports it inside `startDaemon` (a start without
+        // candidates), before `started`: main's client hands on every message of its host as it
+        // comes, before the start's answer too (`main/daemon-client.ts` `launch`).
+        onFinishesSettled: () => {
+          port.post({ kind: 'finishes-settled' })
+        },
       })
       daemon = running
       // At most one message per scan, only when a hook came since the last one.

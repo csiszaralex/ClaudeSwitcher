@@ -93,6 +93,8 @@ function harness(overrides: Partial<DaemonClientOptions> = {}) {
     start: START,
     language: ENGLISH,
     appRules: [],
+    kept: () => ({ finishes: [], running: [] }),
+    onFinishesSettled: vi.fn(),
     isQuitting: () => quitting,
     onTimed: vi.fn(),
     onAutoDecided: vi.fn(),
@@ -145,7 +147,7 @@ describe('startDaemonClient: the start', () => {
   it('sends the start options and the empty auto-accept set, and resolves with the port and the probe', async () => {
     const h = harness()
     const client = await started(h)
-    expect(h.hosts[0]!.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [], appRules: [], language: ENGLISH })
+    expect(h.hosts[0]!.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [], appRules: [], language: ENGLISH, finishes: [], running: [] })
     expect(client.port).toBe(47821)
     expect(client.probe).toBe('native')
     expect(client.pid()).toBe(1000)
@@ -310,7 +312,7 @@ describe('startDaemonClient: the app rules', () => {
   it('starts the host with the given rules, and sends every change to the running host', async () => {
     const h = harness({ appRules: ALPHA_RULES })
     const client = await started(h)
-    expect(h.hosts[0]!.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [], appRules: ALPHA_RULES, language: ENGLISH })
+    expect(h.hosts[0]!.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [], appRules: ALPHA_RULES, language: ENGLISH, finishes: [], running: [] })
     client.setAppRules([])
     expect(lastPosted(h.hosts[0]!, 'app-rules')).toEqual({ kind: 'app-rules', projects: [] })
   })
@@ -331,6 +333,51 @@ describe('startDaemonClient: the language', () => {
     const client = await started(h)
     client.setLanguage(HUNGARIAN)
     expect(lastPosted(h.hosts[0]!, 'language')).toEqual({ kind: 'language', language: HUNGARIAN })
+  })
+})
+
+describe('startDaemonClient: the kept finishes', () => {
+  const FINISHES = [{ sessionId: ALPHA, stoppedAt: 1_796_625_600_000 }]
+
+  it('asks kept() for the first start and again for a restart, and sends both lists with each start', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const kept = vi
+      .fn<DaemonClientOptions['kept']>()
+      .mockReturnValueOnce({ finishes: FINISHES, running: [BETA] })
+      .mockReturnValueOnce({ finishes: [], running: [ALPHA] })
+    const h = harness({ kept })
+    await started(h)
+    expect(kept).toHaveBeenCalledTimes(1)
+    expect(lastPosted(h.hosts[0]!, 'start')).toMatchObject({ finishes: FINISHES, running: [BETA] })
+    h.hosts[0]!.exit(1)
+    await vi.advanceTimersByTimeAsync(HOST_RESTART_DELAY_MS)
+    expect(kept).toHaveBeenCalledTimes(2)
+    expect(h.hosts[1]!.posted[0]).toMatchObject({ kind: 'start', finishes: [], running: [ALPHA] })
+  })
+
+  it("hands finishes-settled on, also when it comes before the host's 'started'", async () => {
+    const h = harness()
+    const client = h.start()
+    h.hosts[0]!.send({ kind: 'finishes-settled' })
+    expect(h.options.onFinishesSettled).toHaveBeenCalledTimes(1)
+    h.hosts[0]!.send({ kind: 'started', port: 47821, probe: 'native' })
+    await client
+    h.hosts[0]!.send({ kind: 'finishes-settled' })
+    expect(h.options.onFinishesSettled).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores the report of a host that is no longer the current one', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const h = harness()
+    await started(h)
+    h.hosts[0]!.exit(1)
+    await vi.advanceTimersByTimeAsync(HOST_RESTART_DELAY_MS)
+    h.hosts[0]!.send({ kind: 'finishes-settled' })
+    expect(h.options.onFinishesSettled).not.toHaveBeenCalled()
   })
 })
 
@@ -366,7 +413,7 @@ describe('startDaemonClient: a lost host', () => {
     await vi.advanceTimersByTimeAsync(1)
     expect(h.hosts).toHaveLength(2)
     const restarted = h.hosts[1]!
-    expect(restarted.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [ALPHA], appRules: ALPHA_RULES, language: HUNGARIAN })
+    expect(restarted.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [ALPHA], appRules: ALPHA_RULES, language: HUNGARIAN, finishes: [], running: [] })
 
     // Up only after the restarted host scanned once.
     restarted.send({ kind: 'started', port: 47821, probe: 'native' })

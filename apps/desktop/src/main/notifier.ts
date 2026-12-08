@@ -94,12 +94,17 @@ function finishedNotice(session: NotifierSession): Notice {
  *   the wait began does not notify again. `stoppedAt` disappears while a subagent runs and
  *   comes back with the same value, which is not a new finish, so the last value is kept, also for a
  *   session that drops out of the list for a moment (one number per session id, never pruned).
+ * - A `stoppedAt` from before `startedAt` (the time the notifier was created) notifies nothing: it
+ *   is a finish restored from an earlier run of the app, or one the daemon stamped with the time of
+ *   a transcript record written while the app was off (daemon `session-store.ts`
+ *   `SessionStore.keep`), so no news; the tray and the list show it. A live finish is later: the
+ *   daemon stamps a `Stop` with its own `Date.now()` when the hook arrives.
  * - An excluded session's finish notifies nothing (`NotifierInput.excluded`); its requests do.
  * - The memory is updated on every call, also when a toast is held back (a setting off, the overlay
  *   visible, the session excluded): a request or a finish that arrived then never notifies later, and
  *   turning a setting on or bringing a session back does not replay the past.
  */
-export function createNotifier(): { observe: (input: NotifierInput) => Notice[] } {
+export function createNotifier(startedAt: number): { observe: (input: NotifierInput) => Notice[] } {
   let started = false
   let knownDecisions: ReadonlySet<string> = new Set()
   const lastStoppedAt = new Map<string, number>()
@@ -120,7 +125,7 @@ export function createNotifier(): { observe: (input: NotifierInput) => Notice[] 
       for (const session of state.sessions) {
         const { stoppedAt } = session
         if (stoppedAt === undefined || waitsOn(session, state.sessions).length > 0) continue
-        const fresh = started && lastStoppedAt.get(session.sessionId) !== stoppedAt
+        const fresh = started && stoppedAt >= startedAt && lastStoppedAt.get(session.sessionId) !== stoppedAt
         if (fresh && !excluded.has(session.sessionId)) finished.push(finishedNotice(session))
         lastStoppedAt.set(session.sessionId, stoppedAt)
       }
