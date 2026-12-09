@@ -14,7 +14,7 @@ const BETA = '6f1c2a3e-0000-4000-8000-0000000000a2'
 /** Invented languages with the one message the tests read. */
 const ENGLISH = { code: 'en', name: 'English', messages: { 'statusLine.sevenDay': 'wk {percent}%' } }
 const HUNGARIAN = { code: 'hu', name: 'Magyar', messages: { 'statusLine.sevenDay': 'hét {percent}%' } }
-const START = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [ALPHA], appRules: [], language: ENGLISH }
+const START = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [ALPHA], appRules: [], language: ENGLISH, finishes: [], running: [] }
 /** The language the test file started with (`i18n-test-setup.ts`); the host's `setLanguage` changes this process's. */
 const TEST_LANGUAGE = activeLanguage()
 
@@ -41,7 +41,7 @@ async function settle(): Promise<void> {
  * The host against a fake parent port and a fake daemon. `send` is a message from main, `posted`
  * every message the host sent; `options` the options the host started the daemon with.
  */
-function harness(opts: { startFails?: string; startGate?: Promise<void> } = {}) {
+function harness(opts: { startFails?: string; startGate?: Promise<void>; settleInStart?: boolean } = {}) {
   const posted: HostToMain[] = []
   let listener: (raw: unknown) => void = () => undefined
   const listeners = new Set<(update: DaemonUpdate) => void>()
@@ -61,6 +61,8 @@ function harness(opts: { startFails?: string; startGate?: Promise<void> } = {}) 
   } satisfies HostDaemon
   const startDaemon = vi.fn(async (given: DaemonOptions): Promise<HostDaemon> => {
     options = given
+    // As the daemon does for a start without candidates: the report comes inside `startDaemon`.
+    if (opts.settleInStart === true) given.onFinishesSettled?.()
     await opts.startGate
     if (opts.startFails !== undefined) throw new Error(opts.startFails)
     return daemon
@@ -136,6 +138,34 @@ describe('runDaemonHost: the start', () => {
     expect(h.startDaemon).not.toHaveBeenCalled()
     expect(errors).toHaveBeenCalledWith("[daemon-host] ignored a malformed 'start'")
     for (const call of errors.mock.calls) expect(JSON.stringify(call)).not.toContain(TOKEN)
+  })
+})
+
+describe('runDaemonHost: the kept finishes', () => {
+  const FINISHES = [{ sessionId: ALPHA, stoppedAt: 1_796_625_600_000 }]
+
+  it("passes the start's kept finishes and running ids to the daemon", async () => {
+    const h = harness()
+    h.send({ ...START, finishes: FINISHES, running: [BETA] })
+    await settle()
+    expect(h.options().keptFinishes).toEqual(FINISHES)
+    expect(h.options().runningAtQuit).toEqual([BETA])
+  })
+
+  it("posts finishes-settled when the daemon reports it, also from inside startDaemon, before 'started'", async () => {
+    const h = harness({ settleInStart: true })
+    h.send(START)
+    await settle()
+    expect(h.posted).toEqual([{ kind: 'finishes-settled' }, { kind: 'started', port: 47821, probe: 'native' }])
+  })
+
+  it('posts finishes-settled when the daemon reports it later', async () => {
+    const h = harness()
+    h.send({ ...START, finishes: FINISHES })
+    await settle()
+    h.posted.length = 0
+    h.options().onFinishesSettled?.()
+    expect(h.posted).toEqual([{ kind: 'finishes-settled' }])
   })
 })
 

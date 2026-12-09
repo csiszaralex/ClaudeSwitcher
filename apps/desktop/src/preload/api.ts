@@ -33,6 +33,8 @@ export interface ClaudeSwitcherApi {
   finishesSeen: () => Promise<unknown>
   /** Clears the ✓ of the session's finish; answers like `finishesSeen`. */
   clearFinish: (sessionId: string) => Promise<unknown>
+  /** Counts the session's finish as seen (its peek opened); answers like `finishesSeen`. */
+  seeFinish: (sessionId: string) => Promise<unknown>
   /**
    * The sessions moved out of the list, the ones that came back because they started running or
    * because their time passed, the to-do marks, and the weekly reset; the renderer reads them with

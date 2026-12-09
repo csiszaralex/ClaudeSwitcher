@@ -52,13 +52,15 @@ export type SeenFinishes = ReadonlyMap<string, SeenFinish>
 /**
  * Records that the user has seen a session's finish: `main/index.ts` calls it whenever the user
  * opens the session from the overlay (`focusSession`), whether or not a window came to the front,
- * and when the session's VS Code tab stayed in front (`main/seen-elsewhere.ts` `createSeenWatch`).
+ * or its peek (`OVERLAY_CHANNELS.seeFinish`), and when the session's VS Code tab stayed in front
+ * (`main/seen-elsewhere.ts` `createSeenWatch`).
  * Per session and `stoppedAt`: the next finish of the session has a new `stoppedAt`, so it counts as
  * unseen again. A new turn clears the finish anyway, since `stoppedAt` goes. A `stoppedAt` that
  * disappears while a subagent runs comes back with the same value, which stays seen, so entries are
- * never pruned (one entry per session id, in memory only, as the daemon's `stoppedAt` itself). A
- * finish already recorded keeps its entry, so seeing a cleared finish again does not bring its ✓
- * back.
+ * never pruned (one entry per session id). Kept across a restart by `main/kept-finishes.ts`: the
+ * entry of every finish the daemon still shows, or may still restore, goes to `finishes.json`, and
+ * seeds the map again at the next start. A finish already recorded keeps its entry, so seeing a cleared finish again does
+ * not bring its ✓ back.
  *
  * A session that waits on others (`waitsOn`) is no finish to acknowledge: opening it then records
  * nothing, so when the last recipient goes idle its finish shows as unseen.

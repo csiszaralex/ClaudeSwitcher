@@ -7,6 +7,7 @@ import {
   type HostToMain,
   type MainToHost,
   type ProbeKind,
+  type StartMessage,
 } from '../daemon-host/protocol.js'
 import type { AppRuleProject } from '../shared/app-rules.js'
 import type { DaemonConnection } from '../shared/daemon-connection.js'
@@ -53,6 +54,18 @@ export interface DaemonClientOptions {
   language: Language
   /** The app rules the first start gets (main `app-rules.ts`); `setAppRules` changes them for the running host and every restart. */
   appRules: readonly AppRuleProject[]
+  /**
+   * The kept finishes and running ids a start gets (`StartMessage` `finishes`, `running`), called
+   * for every start, the first and every restart: for the first, what `finishes.json` held; for a
+   * restart, what main would write at that moment (`main/kept-finishes.ts` `keptFinishesOf`), so a
+   * restarted host gets back the finishes its predecessor showed.
+   */
+  kept: () => Pick<StartMessage, 'finishes' | 'running'>
+  /**
+   * The current host's daemon holds no kept finish or running id of its start any more
+   * (`finishes-settled`), at most once per host. It may come before the host's `started`.
+   */
+  onFinishesSettled: () => void
   /** True once the app quits: a lost host is then not restarted. */
   isQuitting: () => boolean
   /** One run of a daemon job (`DaemonOptions.onTimed`), for the `[perf]` line. */
@@ -135,7 +148,8 @@ interface Started {
  * decisions waiting for a reply, and starts a new host with the same token and port after
  * `HOST_RESTART_DELAY_MS`, at most `HOST_RESTART_LIMIT` times within `HOST_RESTART_WINDOW_MS`; after
  * that it stays down and says so (`connection` `stopped`), and while the app quits it stays down
- * too. A restarted host scans once before the daemon counts as up again.
+ * too. A restarted host scans once before the daemon counts as up again. Every start carries the
+ * kept finishes and running ids main gives at that moment (`DaemonClientOptions.kept`).
  */
 export async function startDaemonClient(options: DaemonClientOptions): Promise<DaemonClient> {
   let phase: Phase = 'starting'
@@ -238,6 +252,9 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
       case 'last-hook':
         lastHookAt = message.at
         return
+      case 'finishes-settled':
+        options.onFinishesSettled()
+        return
       case 'stopped':
         for (const done of stopWaiters.splice(0)) done()
         return
@@ -293,7 +310,16 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
         }
         lost(code)
       })
-      host.post({ kind: 'start', ...options.start, autoAccept: [...autoAccept], appRules: copyProjects(appRules), language })
+      const { finishes, running } = options.kept()
+      host.post({
+        kind: 'start',
+        ...options.start,
+        autoAccept: [...autoAccept],
+        appRules: copyProjects(appRules),
+        language,
+        finishes: finishes.map(({ sessionId, stoppedAt }) => ({ sessionId, stoppedAt })),
+        running: [...running],
+      })
     })
   }
 

@@ -10,6 +10,7 @@ import {
   parseUserDecision,
   readTranscriptConversation,
   resolveClaudeDir,
+  writeFileAtomic,
 } from '@claudeswitcher/core'
 import {
   app,
@@ -30,6 +31,17 @@ import { startDaemonClient } from './daemon-client.js'
 import { createExcludedSessions } from './excluded-sessions.js'
 import { loadConfig, saveExcludedSessions, saveSettings, saveSkippedVersion } from './config.js'
 import { createFocusReturn } from './focus-return.js'
+import {
+  createKeptFinishes,
+  keptFinishesOf,
+  keptFinishesPath,
+  loadKeptFinishes,
+  seedSeenFinishes,
+  startListsOf,
+  type KeptFinishes,
+  type KeptSession,
+  type KeptStartLists,
+} from './kept-finishes.js'
 import {
   TAB_FOCUS_SETTLE_MS,
   captureForeground,
@@ -527,6 +539,38 @@ async function startApp(): Promise<void> {
     },
   })
   await appRules.load()
+  // The finishes kept from the last run (`kept-finishes.ts`, `finishes.json` beside `config.json`),
+  // read before the daemon host starts, so its first `start` carries them.
+  const keptAtStart = await loadKeptFinishes(userData, (line) => {
+    console.log(line)
+  })
+  // The finishes the user has seen (`acknowledgeFinish`): by opening the session from the overlay
+  // (`focusSession`) or its peek (`OVERLAY_CHANNELS.seeFinish`), or by keeping its VS Code tab in
+  // front (`watchSeen`); and the ones whose ✓ the user cleared (`clearFinish`, Delete or Backspace
+  // in the list). The tray tick and the overlay (`OVERLAY_CHANNELS.finishesSeen`) read them. Seeded
+  // with the seen and cleared marks of `finishes.json`; the marks of the finishes the daemon still
+  // lists are written back there (`keptFinishes` below), so they survive a restart.
+  const finishesSeen = new Map<string, SeenFinish>()
+  seedSeenFinishes(finishesSeen, keptAtStart)
+  // What the current host's start got (`kept` below), carried into the file while its daemon may
+  // still restore it; `undefined` once the daemon reported `finishes-settled` (`keptFinishesOf`).
+  let carried: KeptStartLists | undefined = startListsOf(keptAtStart)
+  // The mirror's sessions once `running` exists; none while the first host starts.
+  let mirroredSessions = (): readonly KeptSession[] => []
+  const keptNow = (): KeptFinishes => keptFinishesOf(mirroredSessions(), finishesSeen, carried)
+  // Writes `finishes.json` when its content changed (`observe` in the tray tick below), at most once
+  // per `KEPT_FINISHES_WRITE_DELAY_MS`, and once more at quit (`setPersist` below).
+  const keptFinishes = createKeptFinishes({
+    file: keptFinishesPath(userData),
+    initial: keptAtStart,
+    write: writeFileAtomic,
+    log: (line) => {
+      console.log(line)
+    },
+    error: (line, error) => {
+      console.error(line, error)
+    },
+  })
   // The daemon runs in a process of its own, the daemon host (`daemon-client.ts`, `host-process.ts`),
   // and `running` is main's client of it. A local, non-null constant: the handlers capture it, so no
   // `!` is needed, and the type guarantees that every handler sees the same client after startup.
@@ -537,6 +581,15 @@ async function startApp(): Promise<void> {
     start: { claudeDir: resolveClaudeDir(), port: DAEMON_PORT, token },
     language: languages.current(),
     appRules: appRules.list(),
+    // Every start, a restart's too, gets what the file would hold now: for the first, the file as
+    // read; for a restart, the finishes the lost host showed and what its start still carried.
+    kept: () => {
+      carried = startListsOf(keptNow())
+      return carried
+    },
+    onFinishesSettled: () => {
+      carried = undefined
+    },
     isQuitting: quitSequence.isQuitting,
     onTimed: (job, ms, chars) => {
       perf.add(job, ms, chars)
@@ -556,6 +609,7 @@ async function startApp(): Promise<void> {
     onDiagnostic: diagnostics.record,
   })
   lastOwnPromptOf = (sessionId) => running.state().sessions.find((s) => s.sessionId === sessionId)?.activity.lastOwnPromptAt
+  mirroredSessions = () => running.state().sessions
   quitSequence.setDaemon(running)
   // A quit began while the daemon started: `before-quit` saw no daemon then, so stop this one here.
   if (quitSequence.isQuitting()) {
@@ -568,12 +622,6 @@ async function startApp(): Promise<void> {
   appRules.watch()
   await running.refresh()
 
-  // The finishes the user has seen (`acknowledgeFinish`): by opening the session from the overlay
-  // (`focusSession`), or by keeping its VS Code tab in front (`watchSeen`); and the ones whose ✓ the
-  // user cleared (`clearFinish`, Delete or Backspace in the list). The tray tick and the overlay
-  // (`OVERLAY_CHANNELS.finishesSeen`) read them. In memory only, as the daemon's `stoppedAt` itself
-  // (`SessionStore`).
-  const finishesSeen = new Map<string, SeenFinish>()
   // The watch that counts a finish as seen when its VS Code tab stays in front (`watchSeen` below);
   // here, before the jump handler, which holds it while a jump brings up a tab (`jumpedTo`).
   const seenWatch = createSeenWatch()
@@ -620,6 +668,18 @@ async function startApp(): Promise<void> {
       const { sessions } = running.state()
       const view = sessions.find((s) => s.sessionId === sessionId)
       if (view !== undefined) clearFinish(finishesSeen, view, sessions)
+    }
+    return seenFinishesReply(finishesSeen)
+  })
+  handleFrom(RENDERER, OVERLAY_CHANNELS.seeFinish, (sessionId: unknown) => {
+    // IPC input, checked here. The user opened the session's peek (Space): they see its
+    // conversation, so its finish is seen, as after a jump (`focusSession`). Read from the daemon's
+    // state now, so a session that waits on the ones it prompted records nothing (`acknowledgeFinish`).
+    // The tray shows the change on its next tick.
+    if (typeof sessionId === 'string') {
+      const { sessions } = running.state()
+      const view = sessions.find((s) => s.sessionId === sessionId)
+      if (view !== undefined) acknowledgeFinish(finishesSeen, view, sessions)
     }
     return seenFinishesReply(finishesSeen)
   })
@@ -1171,7 +1231,8 @@ async function startApp(): Promise<void> {
   const showToast = createToaster((sessionId) => {
     overlay.show(sessionId)
   })
-  const notifier = createNotifier()
+  // Created now: a finish stamped before this moment (restored from the last run) is no news.
+  const notifier = createNotifier(Date.now())
 
   // A finish counts as seen too when its VS Code tab stays in front (`main/seen-elsewhere.ts`). The
   // foreground window is read every `SEEN_POLL_MS`, only while such a finish may be seen
@@ -1231,6 +1292,9 @@ async function startApp(): Promise<void> {
     if (ruleCounts.restarted.length > 0 || ruleCounts.gone.length > 0) pushAutoAccept()
     const excluded = excludedSessions.quietFinishes(state.sessions)
     tray.setState(trayState({ ...state, acknowledged: finishesSeen, excluded, now }))
+    // The finish marks to keep, from this tick's state and the seen marks: a change since the last
+    // write is written within KEPT_FINISHES_WRITE_DELAY_MS (`kept-finishes.ts`).
+    keptFinishes.observe(keptFinishesOf(state.sessions, finishesSeen, carried))
     // Reads only; the notice follows a change made outside the app too. The line shows the last read.
     if (now - integrationReadAt >= INTEGRATION_RECHECK_MS) {
       readIntegration().then(
@@ -1295,6 +1359,12 @@ async function startApp(): Promise<void> {
   }, PERF_LOG_INTERVAL_MS)
   perfTimer.unref()
 
+  // The quit writes the kept finishes once more, from the state at that moment (the tray tick has
+  // stopped by then), in parallel with the daemon stop.
+  quitSequence.setPersist(() => {
+    keptFinishes.observe(keptNow())
+    return keptFinishes.flush()
+  })
   // The quit cleanup belongs to the quit sequence's single `before-quit` handler, which runs it once.
   // The timer stops BEFORE the tray: the quit still waits up to STOP_TIMEOUT_MS for the daemon, and
   // a `syncTray` running meanwhile would reach a destroyed tray icon.

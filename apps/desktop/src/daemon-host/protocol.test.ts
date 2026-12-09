@@ -8,10 +8,23 @@ const SESSION = '6f1c2a3e-0000-4000-8000-0000000000a1'
 const LANGUAGE = { code: 'en', name: 'English', messages: { 'statusLine.sevenDay': 'wk {percent}%' } }
 /** Invented app rules. */
 const RULES = [{ folder: 'P:\\proj\\alpha', rules: ['Bash(git commit *)'] }]
+/** An invented kept finish and running id. */
+const FINISHES = [{ sessionId: SESSION, stoppedAt: 1_796_625_600_000 }]
+const RUNNING = ['6f1c2a3e-0000-4000-8000-0000000000a2']
 
 describe('readMainToHost', () => {
   it('reads every valid message', () => {
-    const start = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [SESSION], appRules: RULES, language: LANGUAGE }
+    const start = {
+      kind: 'start',
+      claudeDir: 'p:\\home\\.claude',
+      port: 47821,
+      token: TOKEN,
+      autoAccept: [SESSION],
+      appRules: RULES,
+      language: LANGUAGE,
+      finishes: FINISHES,
+      running: RUNNING,
+    }
     expect(readMainToHost(start)).toEqual(start)
     expect(readMainToHost({ kind: 'refresh', id: 1 })).toEqual({ kind: 'refresh', id: 1 })
     expect(readMainToHost({ kind: 'decide', id: 2, requestId: 'r1', decision: { type: 'allow' } })).toEqual({
@@ -34,7 +47,7 @@ describe('readMainToHost', () => {
   })
 
   it('refuses malformed messages', () => {
-    const valid = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [], appRules: [], language: LANGUAGE }
+    const valid = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [], appRules: [], language: LANGUAGE, finishes: [], running: [] }
     for (const raw of [
       undefined,
       null,
@@ -80,7 +93,7 @@ describe('readMainToHost: the app rules', () => {
     ]
     const kept = [...RULES, { folder: 'P:\\proj\\beta', rules: ['Bash(git push *)'] }]
     for (const message of [
-      { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [], appRules: projects, language: LANGUAGE },
+      { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [], appRules: projects, language: LANGUAGE, finishes: [], running: [] },
       { kind: 'app-rules', projects },
     ]) {
       const lines: string[] = []
@@ -92,6 +105,51 @@ describe('readMainToHost: the app rules', () => {
       expect(lines.join('\n')).not.toContain('hunter2')
       expect(lines.join('\n')).not.toContain('Bash(')
     }
+  })
+})
+
+describe('readMainToHost: the kept finishes and running ids', () => {
+  const start = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [], appRules: [], language: LANGUAGE }
+  const dropped = (index: number): string =>
+    `dropped kept finish ${String(index)} of the start: not an object with a non-empty sessionId and a finite stoppedAt`
+
+  it('drops a bad item with a line naming its position, and keeps the start and the rest', () => {
+    const lines: string[] = []
+    const read = readMainToHost(
+      {
+        ...start,
+        finishes: [...FINISHES, { sessionId: '', stoppedAt: 1 }, { sessionId: SESSION, stoppedAt: Number.NaN }, { sessionId: 5, stoppedAt: 1 }, SESSION, null],
+        running: [...RUNNING, '', 7],
+      },
+      (line) => lines.push(line),
+    )
+    expect(read).toEqual({ ...start, finishes: FINISHES, running: RUNNING })
+    expect(lines).toEqual([
+      dropped(1),
+      dropped(2),
+      dropped(3),
+      dropped(4),
+      dropped(5),
+      'dropped running id 1 of the start: not a non-empty string',
+      'dropped running id 2 of the start: not a non-empty string',
+    ])
+    expect(lines.join('\n')).not.toContain(TOKEN)
+  })
+
+  it('keeps a start whose lists are missing or not lists, without them, with a line each', () => {
+    for (const lists of [{}, { finishes: 'x', running: { id: SESSION } }]) {
+      const lines: string[] = []
+      expect(readMainToHost({ ...start, ...lists }, (line) => lines.push(line))).toEqual({ ...start, finishes: [], running: [] })
+      expect(lines).toEqual([
+        "the start's finishes are not a list; starting without kept finishes",
+        "the start's running ids are not a list; starting without them",
+      ])
+    }
+  })
+
+  it('copies each finish with its two fields only', () => {
+    const read = readMainToHost({ ...start, finishes: [{ ...FINISHES[0], mark: 'seen' }], running: RUNNING })
+    expect(read?.kind === 'start' ? read.finishes : undefined).toEqual(FINISHES)
   })
 })
 
@@ -122,6 +180,7 @@ describe('readHostToMain', () => {
       { kind: 'diagnostic', event: { kind: 'unacknowledged', sessionId: SESSION, toolName: 'Bash' } },
       ...CLOSE_REASON_ORDER.map((reason) => ({ kind: 'diagnostic', event: { kind: 'closed', reason } })),
       { kind: 'last-hook', at: 1_700_000_000_000 },
+      { kind: 'finishes-settled' },
       { kind: 'stopped' },
     ]) {
       expect(readHostToMain(message)).toEqual(message)

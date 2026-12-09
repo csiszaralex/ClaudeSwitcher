@@ -30,11 +30,11 @@ function fetchSeenFinishes(): Promise<unknown> {
 /**
  * The finishes the user has seen, as the main process keeps them (`acknowledgeFinish`,
  * `clearFinish`). Read when the page loads and on every `shown`: the main process acknowledges a
- * finish only while the overlay is hidden, after hiding it when the user opens the session from the
- * overlay (`focusSession`), and never while it is visible when the session's VS Code tab is in front
- * (`watchSeen` in `main/index.ts`), so the next time the list is visible it has the fresh map. The
- * one change made while the list shows, a cleared ✓ (Delete or Backspace), answers with the whole map: App
- * passes that reply to the returned function, so the row redraws at once.
+ * jump's finish only after hiding the overlay (`focusSession`), and a finish whose VS Code tab is in
+ * front never while the overlay is visible (`watchSeen` in `main/index.ts`), so the next time the
+ * list is visible it has the fresh map. The two changes made while the list shows, a cleared ✓
+ * (Delete or Backspace) and a peek opened (Space, `OVERLAY_CHANNELS.seeFinish`), answer with the
+ * whole map: App passes that reply to the returned function, so the row redraws at once.
  */
 export function useSeenFinishes(): [SeenFinishes, (reply: Promise<unknown>) => void] {
   return useShownValue(fetchSeenFinishes, readSeenFinishes, NONE_SEEN, 'the seen finishes')

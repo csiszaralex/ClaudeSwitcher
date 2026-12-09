@@ -1,5 +1,5 @@
 import { isRecord, parseUserDecision, type UserDecision } from '@claudeswitcher/core'
-import type { DaemonJob, DaemonState, DaemonUpdate, DiagnosticEvent } from '@claudeswitcher/daemon'
+import type { DaemonJob, DaemonState, DaemonUpdate, DiagnosticEvent, KeptFinish } from '@claudeswitcher/daemon'
 import { readAppRuleProjects, type AppRuleProject } from '../shared/app-rules.js'
 import { isRefusalCode, type HostDecideResult } from '../shared/decision-refusal.js'
 import { readLanguage, type Language } from '../shared/i18n.js'
@@ -13,14 +13,18 @@ import { readLanguage, type Language } from '../shared/i18n.js'
  * and each item's ids), and the renderer still checks every field of it (`sanitizeState`).
  *
  * The token travels only in `start`. No log line on either side carries it: of a message it
- * received the host logs only an app rule item it dropped (its folder and rule, `readMainToHost`),
- * and main logs only the kind of a malformed one (`describeMessage`).
+ * received the host logs only an app rule item it dropped (its folder and rule, `readMainToHost`)
+ * and the position of a kept finish or running id it dropped (`readStartFinishes`), and main logs
+ * only the kind of a malformed one (`describeMessage`).
  */
 
 /**
  * Main to host: run the daemon on `port` with `token` over `claudeDir`, with these sessions in the
- * auto-accept mode, these app rules (`appRules`, main `app-rules.ts`), and with the GUI `language`
- * for the statusLine's line (`shared/plan-usage.ts` `statusLineText`).
+ * auto-accept mode, these app rules (`appRules`, main `app-rules.ts`), with the GUI `language`
+ * for the statusLine's line (`shared/plan-usage.ts` `statusLineText`), and with the finishes kept
+ * from before (`finishes`) and the sessions that were running then (`running`), which the daemon
+ * restores while they still hold (`DaemonOptions.keptFinishes`, `runningAtQuit`; main
+ * `kept-finishes.ts`).
  */
 export interface StartMessage {
   kind: 'start'
@@ -30,6 +34,8 @@ export interface StartMessage {
   autoAccept: string[]
   appRules: AppRuleProject[]
   language: Language
+  finishes: KeptFinish[]
+  running: string[]
 }
 
 /** Main to host. `id` correlates the reply (`RefreshedMessage`, `DecidedMessage`). */
@@ -75,6 +81,8 @@ export type HostToMain =
   | { kind: 'diagnostic'; event: DiagnosticEvent }
   /** When the daemon's last hook arrived (`Daemon.lastHookAt`); sent after a scan, when it changed. */
   | { kind: 'last-hook'; at: number }
+  /** The daemon holds no kept finish or running id of the start any more (`DaemonOptions.onFinishesSettled`); at most once per host. */
+  | { kind: 'finishes-settled' }
   | { kind: 'stopped' }
 
 /** Which part of the host's decider allowed a request by itself (`daemon-host/host.ts` `createHostAutoDecider`). */
@@ -178,11 +186,48 @@ function readUpdate(raw: unknown): DaemonUpdate | undefined {
 
 const ignoreLine = (): void => undefined
 
+const isFinishItem = (value: unknown): value is KeptFinish =>
+  isRecord(value) && isString(value['sessionId']) && value['sessionId'] !== '' && isFiniteNumber(value['stoppedAt'])
+
+/**
+ * The kept finishes of a `start`, item by item: an item that is not an object with a non-empty
+ * `sessionId` and a finite `stoppedAt` is dropped with a line to `log`, a value that is not a list
+ * gives none. Never the whole start: a dropped start would leave the app without a daemon. Main
+ * builds the list from checked values (`kept-finishes.ts`), so a drop means a bug.
+ */
+function readStartFinishes(raw: unknown, log: (line: string) => void): KeptFinish[] {
+  if (!Array.isArray(raw)) {
+    log("the start's finishes are not a list; starting without kept finishes")
+    return []
+  }
+  const finishes: KeptFinish[] = []
+  raw.forEach((item: unknown, index) => {
+    if (isFinishItem(item)) finishes.push({ sessionId: item.sessionId, stoppedAt: item.stoppedAt })
+    else log(`dropped kept finish ${String(index)} of the start: not an object with a non-empty sessionId and a finite stoppedAt`)
+  })
+  return finishes
+}
+
+/** The running ids of a `start`, as `readStartFinishes` reads its finishes: a bad item dropped with a line, never the start. */
+function readStartRunning(raw: unknown, log: (line: string) => void): string[] {
+  if (!Array.isArray(raw)) {
+    log("the start's running ids are not a list; starting without them")
+    return []
+  }
+  const running: string[] = []
+  raw.forEach((item: unknown, index) => {
+    if (isString(item) && item !== '') running.push(item)
+    else log(`dropped running id ${String(index)} of the start: not a non-empty string`)
+  })
+  return running
+}
+
 /**
  * A message the host may receive, or `undefined` for anything else. The app rules (`start`'s
  * `appRules`, `app-rules`) are read item by item as from the file (`shared/app-rules.ts`
  * `readAppRuleProjects`): a bad item is dropped with a line to `log`, a value that is not a list
- * makes the message malformed.
+ * makes the message malformed. `start`'s `finishes` and `running` are read item by item too, but
+ * never make it malformed (`readStartFinishes`).
  */
 export function readMainToHost(raw: unknown, log: (line: string) => void = ignoreLine): MainToHost | undefined {
   if (!isRecord(raw)) return undefined
@@ -201,7 +246,9 @@ export function readMainToHost(raw: unknown, log: (line: string) => void = ignor
       ) {
         return undefined
       }
-      return { kind: 'start', claudeDir, port, token, autoAccept: [...autoAccept], appRules, language }
+      const finishes = readStartFinishes(raw['finishes'], log)
+      const running = readStartRunning(raw['running'], log)
+      return { kind: 'start', claudeDir, port, token, autoAccept: [...autoAccept], appRules, language, finishes, running }
     }
     case 'refresh':
       return isId(raw['id']) ? { kind: 'refresh', id: raw['id'] } : undefined
@@ -273,6 +320,8 @@ export function readHostToMain(raw: unknown): HostToMain | undefined {
     }
     case 'last-hook':
       return isFiniteNumber(raw['at']) ? { kind: 'last-hook', at: raw['at'] } : undefined
+    case 'finishes-settled':
+      return { kind: 'finishes-settled' }
     case 'stopped':
       return { kind: 'stopped' }
     default:

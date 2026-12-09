@@ -157,6 +157,11 @@ function fakeApi(
       if (view !== undefined) clearFinish(seen, view, state.sessions)
       return Promise.resolve(seenFinishesReply(seen))
     }),
+    seeFinish: vi.fn((sessionId: string) => {
+      const view = listed(sessionId)
+      if (view !== undefined) acknowledgeFinish(seen, view, state.sessions)
+      return Promise.resolve(seenFinishesReply(seen))
+    }),
     excludedSessions: vi.fn(() => Promise.resolve(excludedReply(exclusion))),
     setExcluded: vi.fn((sessionId: string, exclude: boolean) => {
       const view = listed(sessionId)

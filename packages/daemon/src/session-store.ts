@@ -4,6 +4,7 @@ import {
   subagentWorking,
   type LiveSession,
   type SessionActivity,
+  type SessionStatus,
   type SessionView,
   type SubagentView,
 } from '@claudeswitcher/core'
@@ -53,6 +54,35 @@ const LATE_PROMPT_WINDOW_MS = 10_000
  * (Claude Code before 2.1.296) has only this bound, and the transcript's running tool by then.
  */
 const ALLOW_WORKING_MS = 3 * POLL_INTERVAL_MS
+
+/**
+ * A finish of an earlier run of the daemon, handed back at start (`SessionStore.keep`): the session
+ * and the `stoppedAt` its view carried then.
+ */
+export interface KeptFinish {
+  sessionId: string
+  /** The kept `SessionView.stoppedAt` (epoch ms), restored as this very number. */
+  stoppedAt: number
+}
+
+/**
+ * How much later than a kept `stoppedAt` the transcript's last turn record (`lastTurnAt`) may be
+ * stamped while the kept finish still holds. `stoppedAt` is the daemon's `Date.now()` when the Stop
+ * hook arrived (`applyLifecycle`), after the turn's records were written, so a record of the ended
+ * turn is stamped earlier; this only absorbs a record of that turn stamped a moment later. Not
+ * measured. Too small only drops a mark that would have held; too large could keep the old finish
+ * of a session that ran a whole turn within it while the app was off.
+ */
+export const KEPT_FINISH_TOLERANCE_MS = 1_000
+
+/**
+ * How long a candidate (a kept finish or a session running at quit, `keep`) waits for its session
+ * once a scan has listed any session: it is dropped at the first scan that lists a session and runs
+ * this long or longer after the first such scan. Two polls (`POLL_INTERVAL_MS`): the next poll lists
+ * a session whose registry file a scan caught mid-write, and the second is the spare. An empty
+ * listing never drops one: until the process probe has a snapshot every scan lists nothing.
+ */
+export const KEPT_FINISH_WAIT_MS = 2 * POLL_INTERVAL_MS
 
 interface WaitState {
   since: number
@@ -116,6 +146,18 @@ export class SessionStore {
    * a native No of a later request. A wait shows over it, as over any work.
    */
   readonly #allowedAt = new Map<string, number>()
+  /**
+   * The kept finishes still waiting for their session (`keep`), session id to the kept `stoppedAt`.
+   * A candidate is settled (removed) when a snapshot lists its session, when a hook ends the
+   * session's finish first (`#endFinish`), or after the wait (`KEPT_FINISH_WAIT_MS`).
+   */
+  readonly #kept = new Map<string, number>()
+  /** The sessions running at the last quit still waiting for their listing (`keep`), settled like `#kept`. */
+  readonly #running = new Set<string>()
+  /** The `now` of the first snapshot that listed any session: the wait for the candidates starts there. */
+  #firstListedAt: number | undefined
+  /** Called once, when no candidate of either kind waits any more (`keep`). */
+  #onSettled: (() => void) | undefined
   readonly #listeners: Array<() => void> = []
 
   onChange(listener: () => void): void {
@@ -128,6 +170,94 @@ export class SessionStore {
         listener()
       } catch (error) {
         console.error('[store] listener failed', error)
+      }
+    }
+    // After the listeners: the state that carries a restored finish goes out before the report that
+    // nothing waits any more.
+    this.#reportIfSettled()
+  }
+
+  /**
+   * Hands the store the finishes of an earlier run and the sessions that were running then, as
+   * candidates that wait for their session's listing. Call it once, before the first snapshot.
+   *
+   * At the snapshot that lists its session, before the snapshot's own clearing rules run:
+   * - a kept finish whose session has no `stoppedAt` yet is restored as its very number when the
+   *   transcript's last turn record (`SessionActivity.lastTurnAt`) is at most
+   *   `KEPT_FINISH_TOLERANCE_MS` after it: the session ran no turn since;
+   * - a running session that still has no `stoppedAt` then, and is idle (`#statusOf`) with a last
+   *   turn record that ends a turn (`lastTurnEnded`), gets a new finish stamped `lastTurnAt`.
+   *
+   * A hook that ends the session's finish first drops its candidates (`#endFinish`), and an unlisted
+   * candidate is dropped after `KEPT_FINISH_WAIT_MS`. The seen and cleared marks of a finish are not
+   * the store's: the restored `stoppedAt` is the number they were recorded with.
+   *
+   * @param onSettled Called once, when no candidate of either kind waits any more: at once when there
+   * is none, else after the state that settled the last one. A throw is logged.
+   */
+  keep(finishes: readonly KeptFinish[], running: readonly string[], onSettled: () => void): void {
+    for (const { sessionId, stoppedAt } of finishes) this.#kept.set(sessionId, stoppedAt)
+    for (const sessionId of running) this.#running.add(sessionId)
+    this.#onSettled = onSettled
+    this.#reportIfSettled()
+  }
+
+  #reportIfSettled(): void {
+    const onSettled = this.#onSettled
+    if (onSettled === undefined || this.#kept.size > 0 || this.#running.size > 0) return
+    // Once: a store that has reported forgets the callback.
+    this.#onSettled = undefined
+    try {
+      onSettled()
+    } catch (error) {
+      console.error('[store] the settled listener failed', error)
+    }
+  }
+
+  /**
+   * The session moved after its finish (or ended): the "just finished" mark goes, and so do its
+   * candidates (`keep`), so a hook that arrives before the session's first listing wins over the
+   * kept state.
+   */
+  #endFinish(sessionId: string): void {
+    this.#stoppedAt.delete(sessionId)
+    this.#kept.delete(sessionId)
+    this.#running.delete(sessionId)
+  }
+
+  /**
+   * Settles the candidates of the listed sessions (`keep`), restoring what still holds, and drops
+   * the unlisted ones once the wait is over. Runs inside `applySnapshot`, after the new snapshot is
+   * in place and before its clearing rules, which then apply to a restored value as to a live one.
+   */
+  #settleCandidates(ids: ReadonlySet<string>, now: number): void {
+    if (ids.size > 0) this.#firstListedAt ??= now
+    const waited = ids.size > 0 && this.#firstListedAt !== undefined && now - this.#firstListedAt >= KEPT_FINISH_WAIT_MS
+
+    for (const [id, stoppedAt] of [...this.#kept]) {
+      if (!ids.has(id)) {
+        if (waited) this.#kept.delete(id)
+        continue
+      }
+      this.#kept.delete(id)
+      // A Stop since the daemon started: the live finish wins.
+      if (this.#stoppedAt.has(id)) continue
+      const lastTurnAt = this.#activities.get(id)?.lastTurnAt
+      if (lastTurnAt !== undefined && lastTurnAt <= stoppedAt + KEPT_FINISH_TOLERANCE_MS) this.#stoppedAt.set(id, stoppedAt)
+    }
+
+    for (const id of [...this.#running]) {
+      if (!ids.has(id)) {
+        if (waited) this.#running.delete(id)
+        continue
+      }
+      this.#running.delete(id)
+      // A live finish, or the kept finish restored just above: the session ran no turn since, so its
+      // kept mark stays.
+      if (this.#stoppedAt.has(id)) continue
+      const activity = this.#activities.get(id)
+      if (activity?.lastTurnEnded === true && activity.lastTurnAt !== undefined && this.#statusOf(id) === 'idle') {
+        this.#stoppedAt.set(id, activity.lastTurnAt)
       }
     }
   }
@@ -177,6 +307,10 @@ export class SessionStore {
     this.#sessions = new Map(sessions.map((s) => [s.record.sessionId, s]))
     this.#activities = activities
     this.#subagents = subagents
+
+    // The kept finishes and the sessions running at quit first, so the clearing rules below apply to
+    // what they restore, and the one emit of this snapshot already carries it.
+    this.#settleCandidates(ids, now)
 
     // A running tool in the snapshot: the session works again after the Stop.
     for (const [id, activity] of activities) {
@@ -238,7 +372,7 @@ export class SessionStore {
     if (!late) {
       if (WAITING_TYPES.has(event.type)) {
         this.#waiting.set(event.sessionId, { since: now, text: event.text })
-        this.#stoppedAt.delete(event.sessionId)
+        this.#endFinish(event.sessionId)
       } else {
         this.#clearWait(event.sessionId, now)
       }
@@ -251,9 +385,11 @@ export class SessionStore {
     this.#clearWait(event.sessionId, now)
     // The turn or the session is over: whatever the allow started has ended.
     this.#allowedAt.delete(event.sessionId)
+    // Either way the kept state of the session is over: a new finish, or no session.
+    this.#endFinish(event.sessionId)
     if (event.kind === 'stop') this.#stoppedAt.set(event.sessionId, now)
-    // An ended session is not "just finished": if the registry still shows it for one more round, it must not come back so.
-    if (event.kind === 'end') this.#stoppedAt.delete(event.sessionId)
+    // An ended session is not "just finished" (`#endFinish` above): if the registry still shows it for
+    // one more round, it must not come back so.
     this.#emit()
   }
 
@@ -262,7 +398,7 @@ export class SessionStore {
    * from now: the session works again. The snapshot would see this only later, from the transcript.
    */
   applyToolStarted(sessionId: string): void {
-    this.#stoppedAt.delete(sessionId)
+    this.#endFinish(sessionId)
     this.#emit()
   }
 
@@ -304,7 +440,7 @@ export class SessionStore {
   ): void {
     // A newly pending decision is a new PermissionRequest: the session moved again after the Stop.
     for (const id of pendingSince.keys()) {
-      if (!this.#pending.has(id)) this.#stoppedAt.delete(id)
+      if (!this.#pending.has(id)) this.#endFinish(id)
     }
     this.#pending = new Map(pendingSince)
     if (resolvedByApp !== undefined) {
@@ -337,6 +473,23 @@ export class SessionStore {
     return record === undefined ? undefined : { cwd: record.cwd, entrypoint: record.entrypoint }
   }
 
+  /**
+   * The session's status from what the store holds now: the one rule of `views`, which the restore
+   * of a session running at quit (`#settleCandidates`) asks too.
+   */
+  #statusOf(sessionId: string): SessionStatus {
+    // A wait (hook, decision, registry) wins over a subagent's work too.
+    if (this.#waiting.has(sessionId) || this.#pending.has(sessionId) || this.#registryWaitSince(sessionId) !== undefined) {
+      return 'waiting'
+    }
+    const working =
+      this.#activities.get(sessionId)?.runningTool !== undefined ||
+      (this.#subagents.get(sessionId) ?? []).some(subagentWorking) ||
+      this.#registryBusy(sessionId) ||
+      this.#allowedAt.has(sessionId)
+    return working ? 'working' : 'idle'
+  }
+
   views(): SessionView[] {
     const views: SessionView[] = []
 
@@ -346,23 +499,12 @@ export class SessionStore {
       const pending = this.#pending.get(sessionId)
       const registryWait = this.#registryWaitSince(sessionId)
       const subagents = this.#subagents.get(sessionId) ?? []
-      const anySubagentWorking = subagents.some(subagentWorking)
-
-      // A wait (hook, decision, registry) wins over a subagent's work too.
-      const status =
-        wait !== undefined || pending !== undefined || registryWait !== undefined ? 'waiting'
-        : activity.runningTool !== undefined ||
-            anySubagentWorking ||
-            this.#registryBusy(sessionId) ||
-            this.#allowedAt.has(sessionId)
-          ? 'working'
-        : 'idle'
 
       views.push({
         sessionId,
         name: displayName(session.record),
         cwd: session.record.cwd,
-        status,
+        status: this.#statusOf(sessionId),
         activity,
         pid: session.record.pid,
         windowPid: session.window?.pid,

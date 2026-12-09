@@ -107,6 +107,21 @@ export interface SessionActivity {
    */
   lastOwnPromptAt?: number | undefined
   /**
+   * When the latest `user` or `assistant` record of the transcript tail was written (epoch ms, its
+   * `timestamp`). Every turn writes such records (the prompt, a tool result, each answer), and a
+   * title, `system` or `last-prompt` record is none, so this moves only with a turn, unlike
+   * `lastEventAt`. A record without a parseable `timestamp` does not count. Absent while the tail
+   * holds none.
+   */
+  lastTurnAt?: number | undefined
+  /**
+   * `true` when the record `lastTurnAt` names ends a turn (`cross-session.ts` `isTurnEnd`: an
+   * `assistant` record with `stop_reason: "end_turn"`, or a synthetic one such as the usage limit
+   * record); absent when it does not (a `tool_use` answer, a prompt, a tool result, an interruption)
+   * and while `lastTurnAt` is absent.
+   */
+  lastTurnEnded?: true | undefined
+  /**
    * The model of the session's main agent, raw (`message.model`, for example `claude-opus-5-5`): the
    * latest `assistant` record of the transcript tail that is neither synthetic nor a subagent's
    * (`agent-settings.ts` `agentSettingsOf`). Absent while the tail holds none.

@@ -19,12 +19,12 @@ import { createHookApp } from './hook-server.js'
 import { isKnownNotificationType } from './notification-types.js'
 import { scanSessions } from './scanner.js'
 import { logServerErrors } from './server-errors.js'
-import { SessionStore } from './session-store.js'
+import { SessionStore, type KeptFinish } from './session-store.js'
 import { createTranscriptCache } from './transcript-cache.js'
 import { createToken } from './token.js'
 
 export type { AutoDecider, PendingDecisionView } from './decision-broker.js'
-export type { SessionFacts } from './session-store.js'
+export type { KeptFinish, SessionFacts } from './session-store.js'
 export type { DiagnosticEvent } from './diagnostics.js'
 export { createToken, isToken } from './token.js'
 
@@ -118,6 +118,23 @@ export interface DaemonOptions {
    * empty line.
    */
   statusLineText?: ((report: StatusLineReport) => string) | undefined
+  /**
+   * The finishes of an earlier run (`KeptFinish`), restored at their session's first listing when
+   * the transcript shows no turn since (`session-store.ts` `SessionStore.keep`). None by default.
+   */
+  keptFinishes?: readonly KeptFinish[] | undefined
+  /**
+   * The session ids that were running (not idle) at the end of an earlier run. Such a session that
+   * the first listing finds idle, with a last turn record that ends a turn, gets a new finish stamped
+   * with that record's time (`SessionStore.keep`). None by default.
+   */
+  runningAtQuit?: readonly string[] | undefined
+  /**
+   * Called once, when neither a kept finish nor a session running at quit waits for its listing any
+   * more: during `startDaemon` when it got none, else right after the state broadcast that settled
+   * the last one. A throw is logged.
+   */
+  onFinishesSettled?: (() => void) | undefined
 }
 
 /** The reply line without `DaemonOptions.statusLineText`: the model's name, else nothing. */
@@ -138,6 +155,9 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const token = options.token ?? createToken()
 
   const sessions = new SessionStore()
+  // Before the server takes a hook and before the first scan: a hook that comes before a session's
+  // listing must find its candidates in place to drop them.
+  sessions.keep(options.keptFinishes ?? [], options.runningAtQuit ?? [], options.onFinishesSettled ?? (() => undefined))
   const decisions = new DecisionBroker()
   decisions.autoDecideWith(options.autoDecider)
 

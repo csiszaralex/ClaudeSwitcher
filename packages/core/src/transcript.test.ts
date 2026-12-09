@@ -553,6 +553,70 @@ describe('readActivityFromLines: the last own prompt', () => {
   })
 })
 
+describe('readActivityFromLines: the last turn record', () => {
+  // Invented records in the measured shapes; the times are made up.
+  const at = (minute: number): string => `2026-12-01T09:${String(minute).padStart(2, '0')}:00.000Z`
+  const ms = (minute: number): number => Date.parse(at(minute))
+  const base = { sessionId: '3b6f1d82-5a4c-4e97-9d0b-7c2e8a1f4b65' }
+  const user = (minute: number, content: unknown = 'Futtasd a teszteket.'): string =>
+    JSON.stringify({ ...base, timestamp: at(minute), type: 'user', message: { role: 'user', content } })
+  const assistant = (minute: number, message: Record<string, unknown>): string =>
+    JSON.stringify({ ...base, timestamp: at(minute), type: 'assistant', message })
+  const ended = (minute: number): string => assistant(minute, { model: 'claude-x', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Kész.' }] })
+  const tooled = (minute: number): string =>
+    assistant(minute, { model: 'claude-x', stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'Bash', input: { command: 'pnpm test' } }] })
+  const other = (type: string, minute: number): string => JSON.stringify({ ...base, timestamp: at(minute), type })
+
+  it('is the time of the latest user or assistant record, and says whether that record ends a turn', () => {
+    expect(readActivityFromLines([user(1), tooled(2), user(3), ended(4)])).toMatchObject({ lastTurnAt: ms(4), lastTurnEnded: true })
+  })
+
+  it('ends a turn by the synthetic model as well, as a usage limit record does', () => {
+    const synthetic = assistant(5, { model: '<synthetic>', stop_reason: 'stop_sequence', content: [{ type: 'text', text: 'Limit.' }] })
+    expect(readActivityFromLines([user(1), synthetic])).toMatchObject({ lastTurnAt: ms(5), lastTurnEnded: true })
+  })
+
+  it('is not ended after a tool_use answer, a prompt, a tool result or an interruption', () => {
+    const toolResult = user(3, [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'kimenet' }])
+    const interrupted = user(4, [{ type: 'text', text: '[Request interrupted by user]' }])
+    for (const [lines, minute] of [
+      [[ended(1), tooled(2)], 2],
+      [[ended(1), user(2)], 2],
+      [[ended(1), tooled(2), toolResult], 3],
+      [[ended(1), interrupted], 4],
+    ] as const) {
+      const activity = readActivityFromLines(lines)
+      expect(activity.lastTurnAt).toBe(ms(minute))
+      expect(activity.lastTurnEnded).toBeUndefined()
+    }
+  })
+
+  it('is not moved by a later system, attachment, title or last-prompt record', () => {
+    const lines = [
+      user(1),
+      ended(2),
+      other('system', 3),
+      other('attachment', 4),
+      JSON.stringify({ ...base, timestamp: at(5), type: 'ai-title', aiTitle: 'Tesztek' }),
+      JSON.stringify({ ...base, timestamp: at(6), type: 'custom-title', customTitle: 'Saját cím' }),
+      JSON.stringify({ ...base, timestamp: at(7), type: 'last-prompt', lastPrompt: 'Futtasd a teszteket.' }),
+    ]
+    expect(readActivityFromLines(lines)).toMatchObject({ lastTurnAt: ms(2), lastTurnEnded: true })
+  })
+
+  it('skips a record without a parseable timestamp', () => {
+    const noStamp = JSON.stringify({ ...base, type: 'user', message: { role: 'user', content: 'x' } })
+    const badStamp = JSON.stringify({ ...base, timestamp: 'nem idő', type: 'assistant', message: { model: 'claude-x', stop_reason: 'tool_use', content: [] } })
+    expect(readActivityFromLines([user(1), ended(2), noStamp, badStamp])).toMatchObject({ lastTurnAt: ms(2), lastTurnEnded: true })
+  })
+
+  it('is absent when the lines hold no user or assistant record with a time', () => {
+    const activity = readActivityFromLines([other('system', 1), other('last-prompt', 2)])
+    expect('lastTurnAt' in activity).toBe(false)
+    expect('lastTurnEnded' in activity).toBe(false)
+  })
+})
+
 describe('readTranscriptActivity', () => {
   const TAIL = 256 * 1024
   // A tool result of about 2 KB that holds none of the cross-session markers.

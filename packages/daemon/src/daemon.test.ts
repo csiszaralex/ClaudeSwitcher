@@ -12,6 +12,7 @@ import {
   type DaemonState,
   type DaemonUpdate,
   type DiagnosticEvent,
+  type KeptFinish,
   type SessionFacts,
   type StatusLineReport,
 } from './daemon.js'
@@ -764,5 +765,72 @@ describe('startDaemon: the statusLine report', () => {
     expect(res.status).toBe(401)
     expect(running.state().usage).toBeUndefined()
     expect(running.lastHookAt()).toBeUndefined()
+  })
+})
+
+describe('startDaemon: kept finishes', () => {
+  // Invented times; the transcript is constructed in the measured record shape (core `transcript.ts`).
+  const turnEndAt = Date.parse('2026-11-30T09:15:00.000Z')
+  const keptAt = turnEndAt + 250
+  const kept: KeptFinish[] = [{ sessionId: 'sid-100', stoppedAt: keptAt }]
+
+  /** The fixture's session with a transcript whose last record ends a turn at `turnEndAt`. */
+  async function endedFixture(): Promise<string> {
+    const dir = await fixture()
+    const project = path.join(dir, 'projects', 'encoded-alpha')
+    await mkdir(project, { recursive: true })
+    const record = (type: string, at: number, message: Record<string, unknown>): string =>
+      JSON.stringify({ sessionId: 'sid-100', type, timestamp: new Date(at).toISOString(), message })
+    await writeFile(
+      path.join(project, 'sid-100.jsonl'),
+      [
+        record('user', turnEndAt - 30_000, { role: 'user', content: 'Mondj egy szót.' }),
+        record('assistant', turnEndAt, { model: 'claude-x', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Alma.' }] }),
+      ].join('\n') + '\n',
+    )
+    return dir
+  }
+
+  it('restores a kept finish in the state of the first scan, and reports settled after it', async () => {
+    const settled = vi.fn()
+    running = await startDaemon({
+      claudeDir: await endedFixture(),
+      probe: aliveProbe,
+      pollMs: 0,
+      keptFinishes: kept,
+      onFinishesSettled: settled,
+    })
+    const { updates } = collect(running)
+    expect(settled).not.toHaveBeenCalled()
+
+    await running.refresh()
+    expect(statesOf(updates)[0]?.sessions[0]?.stoppedAt).toBe(keptAt)
+    expect(settled).toHaveBeenCalledOnce()
+  })
+
+  it('gives a session running at quit that ended its turn a finish at the turn end', async () => {
+    running = await startDaemon({ claudeDir: await endedFixture(), probe: aliveProbe, pollMs: 0, runningAtQuit: ['sid-100'] })
+    await running.refresh()
+    expect(running.state().sessions[0]?.stoppedAt).toBe(turnEndAt)
+  })
+
+  it('lets a hook before the first scan drop the kept finish', async () => {
+    running = await startDaemon({
+      claudeDir: await endedFixture(),
+      probe: aliveProbe,
+      pollMs: 0,
+      keptFinishes: kept,
+    })
+    await postHook(running, '/hooks/pre-tool-use', { ...hookPayload('preToolUse_bash'), session_id: 'sid-100' })
+    await running.refresh()
+    expect(running.state().sessions[0]?.stoppedAt).toBeUndefined()
+  })
+
+  it('reports settled at once without candidates', async () => {
+    const settled = vi.fn()
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0, onFinishesSettled: settled })
+    expect(settled).toHaveBeenCalledOnce()
+    await running.refresh()
+    expect(settled).toHaveBeenCalledOnce()
   })
 })
