@@ -1,4 +1,4 @@
-import { POLL_INTERVAL_MS, type LiveSession, type SessionActivity, type SubagentView } from '@claudeswitcher/core'
+import { POLL_INTERVAL_MS, type BackgroundTaskView, type LiveSession, type SessionActivity, type SessionView, type SubagentView } from '@claudeswitcher/core'
 import type { SubagentReading } from './scanner.js'
 import { describe, expect, it, vi } from 'vitest'
 import { KEPT_FINISH_TOLERANCE_MS, KEPT_FINISH_WAIT_MS, SessionStore } from './session-store.js'
@@ -622,6 +622,58 @@ describe('SessionStore: subagents', () => {
     store.applySnapshot([live('s1')], noActivity, 2_000)
     expect(store.views()[0]?.subagents).toBeUndefined()
     expect(store.views()[0]?.status).toBe('idle')
+  })
+})
+
+describe('SessionStore: background tasks', () => {
+  // Invented tasks in the shape the scanner gives them (core `BackgroundTaskView`).
+  const server: BackgroundTaskView = {
+    taskId: 'k3v9q2xw7', kind: 'bash', command: 'node server.js --port 4321', startedAt: 2_000,
+    outputFile: 'C:\\Users\\alex\\AppData\\Local\\Temp\\claude\\p--proj-alpha\\s1\\tasks\\k3v9q2xw7.output',
+  }
+  const watcher: BackgroundTaskView = { taskId: 'p8m2d6rz4', kind: 'powershell', command: 'pnpm watch', startedAt: 1_000 }
+  const review: BackgroundTaskView = { taskId: 'a1b2c3d4e5f607182', kind: 'agent', command: 'Review the parser', startedAt: 2_000 }
+
+  it('carries the running tasks into the view, oldest first, and nothing when there are none', () => {
+    const store = new SessionStore()
+    // Out of order on purpose: by start, then by id at the same start.
+    store.applySnapshot([live('s1'), live('s2')], noActivity, 5_000, new Map(), new Map([['s1', [server, review, watcher]]]))
+    const byId = new Map(store.views().map((v) => [v.sessionId, v]))
+    expect(byId.get('s1')?.backgroundTasks).toEqual([watcher, review, server])
+    expect('backgroundTasks' in (byId.get('s2') ?? {})).toBe(false)
+  })
+
+  it('leaves out an empty list', () => {
+    const store = new SessionStore()
+    store.applySnapshot([live('s1')], noActivity, 5_000, new Map(), new Map([['s1', []]]))
+    expect('backgroundTasks' in (store.views()[0] ?? {})).toBe(false)
+  })
+
+  it('changes neither the status nor the "just finished" mark', () => {
+    const withTasks = new SessionStore()
+    const without = new SessionStore()
+    for (const store of [withTasks, without]) {
+      store.applySnapshot([live('s1')], noActivity, 1_000)
+      store.applyLifecycle({ sessionId: 's1', cwd: 'c', kind: 'stop' }, 2_000)
+    }
+    withTasks.applySnapshot([live('s1')], noActivity, 3_000, new Map(), new Map([['s1', [server]]]))
+    without.applySnapshot([live('s1')], noActivity, 3_000)
+    const [view] = withTasks.views()
+    expect(view).toMatchObject({ status: 'idle', stoppedAt: 2_000 })
+    const rest: Partial<SessionView> = { ...view }
+    delete rest.backgroundTasks
+    expect(rest).toEqual(without.views()[0])
+
+    // A working session stays working, and the tasks leave its finish as they found it.
+    withTasks.applySnapshot([live('s1')], new Map([['s1', { runningTool: 'Bash' }]]), 4_000, new Map(), new Map([['s1', [server]]]))
+    expect(withTasks.views()[0]).toMatchObject({ status: 'working', stoppedAt: undefined })
+  })
+
+  it('forgets the tasks of a session once the snapshot no longer has them', () => {
+    const store = new SessionStore()
+    store.applySnapshot([live('s1')], noActivity, 1_000, new Map(), new Map([['s1', [server]]]))
+    store.applySnapshot([live('s1')], noActivity, 2_000)
+    expect(store.views()[0]?.backgroundTasks).toBeUndefined()
   })
 })
 

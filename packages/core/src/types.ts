@@ -245,4 +245,10 @@ export interface SessionView {
    * transcript was written within `SUBAGENT_STALE_MS`. Display only.
    */
   subagents?: SubagentView[] | undefined
+  /**
+   * The background tasks of the session's current process that still run, by `startedAt`, then
+   * `taskId`; present only when one runs. They change neither `status` nor `stoppedAt`: a session
+   * whose dev server runs is idle, and its finish stays. Display only.
+   */
+  backgroundTasks?: BackgroundTaskView[] | undefined
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTaskTracker, mayConcernTasks, TASK_COMMAND_MAX, TASK_TOOL_USES_KEPT } from './background-tasks.js'
+import { byTaskStart, createTaskTracker, mayConcernTasks, TASK_COMMAND_MAX, TASK_TOOL_USES_KEPT } from './background-tasks.js'
 import { parseRecordLine } from './guards.js'
 
 // Invented values throughout, in the measured shapes (spec 2026-12-09-background-tasks §2.1).
@@ -317,5 +317,15 @@ describe('mayConcernTasks', () => {
     expect(mayConcernTasks(lines[0] ?? '')).toBe(false)
     expect(mayConcernTasks(lines[1] ?? '')).toBe(false)
     expect(mayConcernTasks(lines[8] ?? '')).toBe(false)
+  })
+})
+
+describe('byTaskStart', () => {
+  const task = (taskId: string, startedAt: number) => ({ taskId, kind: 'bash' as const, command: COMMAND, startedAt })
+
+  it('orders by startedAt, then by taskId', () => {
+    const tasks = [task(TASK, 5), task(OTHER_TASK, 3), task(AGENT, 5)]
+    expect([...tasks].sort(byTaskStart).map((t) => t.taskId)).toEqual([OTHER_TASK, AGENT, TASK])
+    expect(byTaskStart(task(TASK, 1), task(TASK, 1))).toBe(0)
   })
 })

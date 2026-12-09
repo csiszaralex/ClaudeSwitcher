@@ -195,6 +195,15 @@ function wasMoved(background: boolean, result: Record<string, unknown>): boolean
   )
 }
 
+/**
+ * The one order of a session's tasks (`SessionView.backgroundTasks`): oldest first, by `startedAt`,
+ * then by `taskId`, so tasks started in the same millisecond keep one order.
+ */
+export function byTaskStart(a: BackgroundTaskView, b: BackgroundTaskView): number {
+  if (a.startedAt !== b.startedAt) return a.startedAt - b.startedAt
+  return a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0
+}
+
 /** The command cut at `TASK_COMMAND_MAX`, with `commandCut` when it was. */
 function commandFields(command: string): Pick<BackgroundTask, 'command' | 'commandCut'> {
   return command.length > TASK_COMMAND_MAX ? { command: command.slice(0, TASK_COMMAND_MAX), commandCut: true } : { command }

@@ -3,6 +3,7 @@ import path from 'node:path'
 import {
   DAEMON_HOST,
   STATUS_LINE_PATH,
+  TASK_COMMAND_MAX,
   hookPath,
   ideDir,
   projectsDir,
@@ -10,6 +11,7 @@ import {
   subagentMetaFile,
   subagentsDirOf,
   type AskQuestion,
+  type BackgroundTaskView,
   type HookRoute,
   type PermissionRule,
   type PlanUsage,
@@ -61,6 +63,7 @@ const SESSION_FIELDS = {
   notificationText: true,
   stoppedAt: true,
   subagents: true,
+  backgroundTasks: true,
 } satisfies FieldList<SessionView>
 
 const ACTIVITY_FIELDS = {
@@ -92,6 +95,16 @@ const SUBAGENT_FIELDS = {
   toolDetail: true,
   updatedAt: true,
 } satisfies FieldList<SubagentView>
+
+const BACKGROUND_TASK_FIELDS = {
+  taskId: true,
+  kind: true,
+  command: true,
+  commandCut: true,
+  startedAt: true,
+  moved: true,
+  outputFile: true,
+} satisfies FieldList<BackgroundTaskView>
 
 const DECISION_FIELDS = {
   id: true,
@@ -146,13 +159,18 @@ const PIPE_FINISHED = String.raw`\\.\pipe\LOCAL\cc-msg-0a1b2c3d4e5f60718293a4b5c
 const PIPE_WAITING = String.raw`\\.\pipe\LOCAL\cc-msg-f9e8d7c6b5a4938271605f4e3d2c1b0a`
 const WORKSPACE = 'p:\\proj\\alpha'
 const SUBAGENT = 'a1b2c3d4e5f60718'
+const TASK = 'k3v9q2xw7'
+const TASK_OUTPUT = String.raw`C:\Users\alex\AppData\Local\Temp\claude\p--proj-alpha\7a1d0c4e-2b3f-4a5d-9e6f-1a2b3c4d5e01\tasks\k3v9q2xw7.output`
 const PROJECT = 'p--proj-alpha'
 /** The command of the request without any optional field. */
 const BARE_COMMAND = 'pnpm build'
 
 const line = (record: Record<string, unknown>): string => JSON.stringify(record)
 
-/** The claude directory: three registry records, a VS Code window, two transcripts and a subagent. */
+/**
+ * The claude directory: three registry records, a VS Code window, two transcripts, a subagent, and a
+ * background task of the finished session.
+ */
 async function claudeDir(): Promise<string> {
   const dir = await tempDir('cs-contract-')
   await mkdir(sessionsDir(dir), { recursive: true })
@@ -172,12 +190,42 @@ async function claudeDir(): Promise<string> {
   const project = path.join(projectsDir(dir), PROJECT)
   await mkdir(project, { recursive: true })
   const limitInfo = { status: 'rejected', resetsAt: 1_795_000_000, rateLimitType: 'five_hour' }
-  // The finished session: its tab title, an answer with its model and effort, the usage limit, then
-  // a message from the other session waiting in its queue.
+  // The finished session: its tab title, a background command still running (a foreground call moved
+  // to the background after its timeout, its command longer than a task keeps, so every field of
+  // the task is sent), an answer with its model and effort, the
+  // usage limit, then a message from the other session waiting in its queue.
   await writeFile(
     path.join(project, `${FINISHED}.jsonl`),
     [
       line({ type: 'custom-title', customTitle: 'Kiadás előkészítése', sessionId: FINISHED }),
+      line({
+        type: 'assistant',
+        timestamp: '2026-11-21T08:59:00.000Z',
+        message: {
+          content: [
+            {
+              type: 'tool_use',
+              id: 'toolu_01BackgroundStart',
+              name: 'Bash',
+              input: { command: `node server.js ${'-v '.repeat(TASK_COMMAND_MAX / 2)}`, timeout: 120000 },
+            },
+          ],
+        },
+      }),
+      line({
+        type: 'user',
+        timestamp: '2026-11-21T08:59:01.000Z',
+        message: {
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'toolu_01BackgroundStart',
+              content: `Command running in background with ID: ${TASK}. Output is being written to: ${TASK_OUTPUT}.`,
+            },
+          ],
+        },
+        toolUseResult: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: TASK, timedOutAfterMs: 120000 },
+      }),
       line({
         type: 'assistant',
         timestamp: '2026-11-21T09:00:00.000Z',
@@ -313,6 +361,7 @@ describe('the daemon state message and the renderer sanitizer', () => {
     expect(keysOf(activities.flatMap((activity) => activity.usageLimit ?? []))).toEqual(sorted(USAGE_LIMIT_FIELDS))
     expect(keysOf(activities.flatMap((activity) => activity.promptedBy ?? []))).toEqual(sorted(SENDER_FIELDS))
     expect(keysOf(sessions.flatMap((session) => session.subagents ?? []))).toEqual(sorted(SUBAGENT_FIELDS))
+    expect(keysOf(sessions.flatMap((session) => session.backgroundTasks ?? []))).toEqual(sorted(BACKGROUND_TASK_FIELDS))
     expect(keysOf(decisions)).toEqual(sorted(DECISION_FIELDS))
     const questions = decisions.flatMap((decision) => decision.questions)
     expect(keysOf(questions)).toEqual(sorted(QUESTION_FIELDS))
