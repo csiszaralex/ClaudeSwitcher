@@ -373,19 +373,62 @@ Ez a két lépés a daemon külön folyamatát (Electron utility process) és a 
     Közben legyen nyitva a lista. **Elvárt:** az állapotsorban kb. egy-két másodpercig „kapcsolat megszakadt, újracsatlakozás…”, aztán a lista újra él, újranyitás nélkül. A naplóban `[claudeswitcher] the daemon host ended unexpectedly with code …; the daemon is down`, `restarting the daemon host (restart 1 within 60 s)`, `the daemon host is running again (pid …)`. Az **Állapot**: „Daemon: fut (pid <új szám>), újraindítások eddig: 1”.
 122. **Teendő:** egy percen belül még háromszor: **Állapot**, az új pid, `Stop-Process -Id <pid>`. Utána tray, **Kilépés**, és indítsd újra az appot. **Elvárt:** a negyedik leállítás után az állapotsorban „a daemon leállt, indítsd újra az appot”, az **Állapot**ban „Daemon: leállt 3 újraindítás után, indítsd újra az appot”, a naplóban `the daemon host was restarted 3 times within 60 s; it stays down until the app restarts`. Az újraindítás után minden a szokásos.
 
+## T. Háttérfeladatok
+
+A teszt session ebben a részben a teszt-A. Ehhez a részhez a háttérfeladatokat tartalmazó build kell, nem az 1. lépésben telepített. A háttérparancs kétmásodpercenként kiír egy sort. A parancsokat a külön PowerShell-ablakban futtasd (lásd az 5. lépést).
+
+123. **Teendő:** a teszt-A-ban küldd el, és állj félre:
+    ```text
+    Indítsd el a háttérben (run_in_background), és ne várj rá, pontosan ezt a parancsot: node -e "setInterval(() => console.log('tick ' + Date.now()), 2000)". Utána zárd le a körödet egy rövid mondattal.
+    ```
+    **Elvárt:** a kör végén a teszt-A zöld ✓, a neve után szürke „háttér 1” címke; a tooltipje „1 háttérfeladat fut még. Részletek: →”. A tray zöld, mint eddig, és a tooltipje („ClaudeSwitcher: 1 végzett”) nem említi a háttérfeladatot.
+124. **Teendő:** jelöld ki a teszt-A-t, és nyomd meg a → billentyűt. Nézd 10 másodpercig, aztán ←. **Elvárt:** a lista helyén „teszt-A háttérfeladatai”; egy sor: „Bash”, a parancs, „fut: …” növekvő idővel. Alatta a teljes parancs, és a kimenet utolsó sorai („tick …”), másodpercenként frissülve, legalul a legújabb. Az állapotsorban „Vissza: ← vagy Esc · Feladat: ↑ ↓ · Ugrás: Enter · Leállítás: Delete”. A ← után a lista, a teszt-A kijelölve, és a ✓ zöld maradt (a nézet nem számítja látottnak a végzést).
+125. **Teendő:** a teszt-A-n Szóköz (betekintés), aztán →, aztán ←, aztán Esc. **Elvárt:** a betekintés alján egy sáv: „Háttérben fut: 1 · Részletek: →”. A → a háttérfeladatokat mutatja, a ← visszavisz a betekintésbe, az Esc a listába. A lista nyitva marad. (A betekintés a ✓-t látottnak számítja, ezért a ✓ most kék.)
+126. **Teendő:** a teszt-A-ban küldd el, és állj félre:
+    ```text
+    Indítsd el a háttérben, és ne várj rá, pontosan ezt: node -e "setTimeout(() => console.log('kész'), 60000)". Utána zárd le a körödet egy rövid mondattal.
+    ```
+    Amikor a teszt-A végzett, nyisd meg a listát, →, és lépj a ↓ és ↑ billentyűvel a két feladat között. Várd ki a percet a nézetben. **Elvárt:** „háttér 2”; a nézetben két sor, a régebbi (a „tick”) felül. A perc végén a második sor „véget ért” jelet kap, a kimenete „kész”. (Ha a második feladatot a vége előtt egyszer sem jelölted ki, a kimenete helyén „A feladat véget ért, mielőtt a kimenetét megnyitottad volna.” áll.) A teszt-A ekkor magától új kört kezd (◐), mert a Claude Code értesíti; a köre végén újra zöld ✓, „háttér 1”.
+127. **Teendő (mérés):** a nézetben válaszd a „tick” feladatot, Delete, olvasd el a sávot, Enter. Utána várj egy percet, és nézd a teszt-A-t. A parancsok PowerShell-ablakában:
+    ```powershell
+    Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object CommandLine -like '*tick*' | Select-Object ProcessId
+    ```
+    **Elvárt:** a sáv „Leállítod ezt a feladatot? A Claude Code értesítést kaphat róla, és a session folytathatja. Enter: leállítás, Esc: mégse”, az Enter után „Leállítva.”. A parancs nem ír ki semmit. A naplóban egy `[tasks] stopped task … of session …: root pid … created …, … processes, command node` sor (a parancsnak csak az első szava). Írd meg: kapott-e a teszt-A értesítést (új kör, ◐), mit írt, újraindította-e a parancsot magától, és mikor tűnt el a „háttér” címke. Egy korábbi mérés szerint a Claude Code „failed” értesítést ír (exit code 127), a session egy kört dolgozik, és nem indítja újra a parancsot.
+128. **Teendő (mérés):** indítsd újra a „tick” parancsot a 123. lépés promptjával. A teszt-CLI-ben is indítsd el ugyanígy, és ott állítsd le a Claude Code saját felületén (ha van rá parancs, például `/tasks`; ha nincs, hagyd ki). Aztán a teszt-A-ban küldd el: „Állítsd le a háttérfeladatot a TaskStop eszközzel.” **Elvárt:** a teszt-A címkéje a TaskStop után eltűnik. Írd meg, hogy a teszt-CLI címkéje eltűnt-e a Claude Code felületén történt leállítás után (a terv szerint nem tűnik el, amíg a session fut, mert a Claude Code ilyenkor nem ír semmit a naplóba).
+129. **Teendő (mérés):** a teszt-B-ben indítsd el a „tick” parancsot a 123. lépés promptjával, aztán zárd be a teszt-B tabját. Futtasd a 127. lépés PowerShell parancsát. Nyisd meg újra a teszt-B-t (a Claude Code korábbi sessionjei közül). **Elvárt:** a parancs nem ír ki semmit (a Claude Code a session végén leállította a feladatot). Az újranyitott teszt-B során nincs „háttér” címke. Ha a parancs kiír egy folyamatot, írd meg, és állítsd le: `Stop-Process -Id <a szám>`.
+130. **Teendő (mérés):** a teszt-A-ban küldd el, és állj félre:
+    ```text
+    Indítsd el a háttérben (run_in_background), és ne várj rá, pontosan ezt a heredoc-os parancsot (három sor, az utolsó az EOF), és zárd le a körödet egy rövid mondattal:
+    node - tick-hd <<'EOF'
+    setInterval(() => console.log('hd ' + Date.now()), 2000)
+    EOF
+    ```
+    Amikor a teszt-A végzett, nyisd meg a listát, →, jelöld ki ezt a feladatot, Delete, Enter. **Elvárt:** a „Bash” sor és a kimenete („hd …”) látszik, a sávban „Nem találom a folyamatát, ezért nem állítom le.”, és a feladat fut tovább (egy mérés szerint a Claude Code a heredoc-os parancsot `< /dev/null` nélkül csomagolja, ezért az app nem találja meg). A naplóban `[tasks] did not stop task … of session …: not-found`. Ha az app leállította („Leállítva.”), írd meg: ez eltér a mérttől, de nem veszélyes.
+131. **Teendő (mérés):** a teszt-A-ban küldd el, és állj félre:
+    ```text
+    Futtasd előtérben (run_in_background nélkül), a Bash eszköz timeout paraméterét 10000-re állítva, pontosan ezt a parancsot: node -e "setInterval(() => console.log('tick-mv ' + Date.now()), 2000)". Ha a Claude Code a háttérbe teszi, ne várj rá, és zárd le a körödet egy rövid mondattal.
+    ```
+    Amikor a teszt-A végzett, nyisd meg a listát, →, jelöld ki ezt a feladatot, és nyomj Delete-et. **Elvárt:** a „Bash” sor és a kimenete („tick-mv …”) látszik; a „fut: …” idő a háttérbe tételtől számol, nem a parancs indításától. Az állapotsorban nincs „Leállítás: Delete”, és a Delete nem csinál semmit: a Claude Code által a háttérbe tett parancs folyamata jóval a feladat kezdete előtt indult, ezért az app nem tudja azonosítani, és fel sem kínálja a leállítást. Írd meg, hány másodperc után tette a Claude Code a háttérbe, és mit írt róla. Ha nem tette a háttérbe, hanem leállította, írd meg, és a lépés többi részét hagyd ki.
+132. **Teendő:** a teszt-A-n nyomj Delete-et (a ✓ lekerül), ha még fut háttérfeladata; ha nem, indíts egyet a 123. lépés promptjával, és utána Delete. **Elvárt:** a sor szürke ○, a „háttér” címke marad. A → továbbra is megnyitja a nézetet. A végén kérd a teszt-A-t, hogy állítsa le a háttérfeladatait a TaskStop eszközzel.
+
 ## Takarítás
 
-123. **Teendő:** a szabályok fülön töröld a tesztszabályokat (helyi `Bash(git commit *)`, `Bash(git tag *)` deny, `Bash(git tag -a *)` allow, az app `Bash(git tag *)`), vagy állítsd vissza az 5. lépésben mentett fájlokat. Az app `Bash(git commit *)`-t hagyd meg, ha kell. **Elvárt:** az `app-rules.json` és a `settings.local.json` olyan, amilyennek hagyni akarod.
-124. **Teendő:** töröld a `sub` mappát, az `l5.txt`-t, a teszt fájljait és a `.bak` másolatokat, amelyekre nincs szükséged, és ha a 6. lépésben te hoztad létre, a `.git` mappát is:
+133. **Teendő:** a szabályok fülön töröld a tesztszabályokat (helyi `Bash(git commit *)`, `Bash(git tag *)` deny, `Bash(git tag -a *)` allow, az app `Bash(git tag *)`), vagy állítsd vissza az 5. lépésben mentett fájlokat. Az app `Bash(git commit *)`-t hagyd meg, ha kell. **Elvárt:** az `app-rules.json` és a `settings.local.json` olyan, amilyennek hagyni akarod.
+134. **Teendő:** töröld a `sub` mappát, az `l5.txt`-t, a teszt fájljait és a `.bak` másolatokat, amelyekre nincs szükséged, és ha a 6. lépésben te hoztad létre, a `.git` mappát is:
     ```powershell
     cd P:\08_Apps\cs-spike
     Remove-Item lt-*.txt, l5.txt -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force sub, .git -ErrorAction SilentlyContinue
     ```
     **Elvárt:** a cs-spike olyan, mint előtte.
-125. **Teendő:** töröld az `fr.yml`-t a nyelvi mappából (`%APPDATA%\@claudeswitcher\desktop\languages`; az `example.yml` maradhat, az app úgyis újraírja). **Elvárt:** a beállítások ablakának **Nyelv** listájában nincs **Próba**.
-126. **Teendő:** állítsd vissza a 4. lépésben feljegyzett értékeket: a tray kapcsolóit, a **Nyelv**et, és a **Keret kijelzése terminálos sessionökből** pipát (ha előtte nem volt bent, vedd ki: „A keret kijelzése kikapcsolva.”). **Elvárt:** minden olyan, mint a teszt előtt.
-127. **Teendő:** zárd be a teszt sessionjeit (a teszt-A és a teszt-B tabját, és ha még fut, a teszt-CLI-t). **Elvárt:** a soraik eltűnnek a listából, a címkéikkel együtt: amint a `SessionEnd` megjön (a daemon ekkor törli a sessiont), vagy legfeljebb egy beolvasáson belül (kb. 3 másodperc, `POLL_INTERVAL_MS`). (A 30 másodperces határ az app memóriabeli számlálóját ejti el, azt semmi nem mutatja.)
+135. **Teendő:** nézd meg, nem maradt-e háttérparancs. A parancsok PowerShell-ablakában:
+    ```powershell
+    Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object CommandLine -like '*tick*' | Select-Object ProcessId
+    ```
+    **Elvárt:** a parancs nem ír ki semmit. Ha kiír egy folyamatot, állítsd le: `Stop-Process -Id <a szám>`.
+136. **Teendő:** töröld az `fr.yml`-t a nyelvi mappából (`%APPDATA%\@claudeswitcher\desktop\languages`; az `example.yml` maradhat, az app úgyis újraírja). **Elvárt:** a beállítások ablakának **Nyelv** listájában nincs **Próba**.
+137. **Teendő:** állítsd vissza a 4. lépésben feljegyzett értékeket: a tray kapcsolóit, a **Nyelv**et, és a **Keret kijelzése terminálos sessionökből** pipát (ha előtte nem volt bent, vedd ki: „A keret kijelzése kikapcsolva.”). **Elvárt:** minden olyan, mint a teszt előtt.
+138. **Teendő:** zárd be a teszt sessionjeit (a teszt-A és a teszt-B tabját, és ha még fut, a teszt-CLI-t). **Elvárt:** a soraik eltűnnek a listából, a címkéikkel együtt: amint a `SessionEnd` megjön (a daemon ekkor törli a sessiont), vagy legfeljebb egy beolvasáson belül (kb. 3 másodperc, `POLL_INTERVAL_MS`). (A 30 másodperces határ az app memóriabeli számlálóját ejti el, azt semmi nem mutatja.)
 
 ## Visszajelzés
 
@@ -395,4 +438,4 @@ Ha egy lépés eltér, írd meg:
 - mit láttál, szó szerint, ahol szöveg (kép is jó);
 - a napló idevágó sorát vagy sorait, az időponttal.
 
-A napló a tray **Napló megnyitása** pontjával nyílik; a fájl `%APPDATA%\@claudeswitcher\desktop\logs\claudeswitcher.log`, 1 MiB fölött a régebbi része a `claudeswitcher.old.log`-ba kerül. Ahol egy lépés mérést kér (L1 és L6 között, a 20., 22., 46., 55. és 76. lépés), az eredményt akkor is írd meg, ha minden rendben volt.
+A napló a tray **Napló megnyitása** pontjával nyílik; a fájl `%APPDATA%\@claudeswitcher\desktop\logs\claudeswitcher.log`, 1 MiB fölött a régebbi része a `claudeswitcher.old.log`-ba kerül. Ahol egy lépés mérést kér (L1 és L6 között, a 20., 22., 46., 55. és 76. lépés, valamint a 127., 128., 129., 130. és 131. lépés), az eredményt akkor is írd meg, ha minden rendben volt.
