@@ -256,3 +256,95 @@ describe('the details view', () => {
     expect(rows().length).toBe(1)
   })
 })
+
+describe('the stop', () => {
+  /** The stop bar of the view, while it shows. */
+  function bar(): string | undefined {
+    return document.querySelector('.tasks-stop')?.textContent ?? undefined
+  }
+
+  const CONFIRM = 'Leállítod ezt a feladatot? A Claude Code értesítést kaphat róla, és a session folytathatja. Enter: leállítás, Esc: mégse'
+
+  it('names Delete in the status bar for a stoppable task only', async () => {
+    const agent: BackgroundTaskView = { taskId: 'a1b2c3d4e5f607182', kind: 'agent', command: 'Átnézi a kódot', startedAt: START - 1_000 }
+    const { user, settle } = await renderOverlay({ ...setup(), sessions: [finished(1, 'alpha', [SERVER, agent])] })
+    await user.keyboard('{ArrowRight}')
+    await settle()
+    expect(statusBar()).toContain('Ugrás: Enter · Leállítás: Delete')
+    await user.keyboard('{ArrowDown}')
+    expect(statusBar()).toContain('Ugrás: Enter')
+    expect(statusBar()).not.toContain('Leállítás')
+  })
+
+  it('asks on Delete, stops on Enter with both ids, and says it stopped', async () => {
+    const { api, user, settle } = await renderOverlay(setup())
+    await user.keyboard('{ArrowRight}')
+    await settle()
+    await user.keyboard('{Delete}')
+    expect(bar()).toBe(CONFIRM)
+    expect(api.stopTask).not.toHaveBeenCalled()
+    // Nothing but Enter and Esc acts while it asks: the selection stays on the task asked about.
+    await user.keyboard('{ArrowDown}')
+    expect(selectedTask()).toBe(SERVER.command)
+    await user.keyboard('{Enter}')
+    await settle()
+    expect(api.stopTask.mock.calls).toEqual([[sessionId(1), SERVER.taskId]])
+    expect(bar()).toBe('Leállítva.')
+    // The Enter that confirmed jumps nowhere on its release.
+    expect(api.focusSession).not.toHaveBeenCalled()
+    expect(view()).not.toBeNull()
+  })
+
+  it('closes the question on Esc without leaving the view or stopping anything', async () => {
+    const { api, user, settle } = await renderOverlay(setup())
+    await user.keyboard('{ArrowRight}')
+    await settle()
+    await user.keyboard('{Delete}')
+    await user.keyboard('{Escape}')
+    expect(bar()).toBeUndefined()
+    expect(view()).not.toBeNull()
+    await user.keyboard('{Enter}')
+    expect(api.stopTask).not.toHaveBeenCalled()
+    expect(api.hide).not.toHaveBeenCalled()
+  })
+
+  it('shows the refusal', async () => {
+    const { user, settle } = await renderOverlay({ ...setup(), taskStop: { ok: false, reason: 'ambiguous' } })
+    await user.keyboard('{ArrowRight}')
+    await settle()
+    await user.keyboard('{Delete}{Enter}')
+    await settle()
+    expect(bar()).toBe('Több folyamat is illik rá, ezért nem állítom le.')
+  })
+
+  it('does nothing on Delete for a task it cannot stop: a subagent, a cut command, an ended task', async () => {
+    const agent: BackgroundTaskView = { taskId: 'a1b2c3d4e5f607182', kind: 'agent', command: 'Átnézi a kódot', startedAt: START - 1_000 }
+    const cut: BackgroundTaskView = { ...WATCH, commandCut: true }
+    const { api, user, settle, sendState } = await renderOverlay({ ...setup(), sessions: [finished(1, 'alpha', [SERVER, cut, agent])] })
+    await user.keyboard('{ArrowRight}{ArrowDown}')
+    await settle()
+    await user.keyboard('{Delete}')
+    expect(bar()).toBeUndefined()
+    await user.keyboard('{ArrowDown}{Delete}')
+    expect(bar()).toBeUndefined()
+    // The first task ends while the view is open.
+    sendState({ sessions: [finished(1, 'alpha', [cut, agent])], decisions: [] })
+    await settle()
+    await user.keyboard('{ArrowUp}{ArrowUp}{Delete}')
+    expect(document.querySelector('.tasks-item.selected .tasks-item-time')?.textContent).toBe('véget ért')
+    expect(bar()).toBeUndefined()
+    expect(api.stopTask).not.toHaveBeenCalled()
+  })
+
+  it('is gone when the view closes', async () => {
+    const { user, settle } = await renderOverlay(setup())
+    await user.keyboard('{ArrowRight}')
+    await settle()
+    await user.keyboard('{Delete}')
+    await user.keyboard('{Escape}{Escape}')
+    expect(view()).toBeNull()
+    await user.keyboard('{ArrowRight}')
+    await settle()
+    expect(bar()).toBeUndefined()
+  })
+})

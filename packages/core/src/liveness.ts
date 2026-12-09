@@ -66,6 +66,11 @@ export function fileTimeToEpochMs(fileTime: string): number | undefined {
   return Number(BigInt(fileTime) / 10_000n - FILETIME_EPOCH_OFFSET_MS)
 }
 
+/** Epoch milliseconds (a whole number, such as `Date.now()`) as a FILETIME: the inverse of `fileTimeToEpochMs`. */
+export function epochMsToFileTime(ms: number): bigint {
+  return (BigInt(ms) + FILETIME_EPOCH_OFFSET_MS) * 10_000n
+}
+
 /**
  * True when the lock file was last written before its pid's current process started (beyond the
  * `LOCK_MTIME_SLACK_MS` slack). Then a process that has exited since left the lock behind, and a

@@ -461,6 +461,8 @@ messages:
   help.tasks.scroll: "a kimenet görgetése"
   help.tasks.jumpKeys: "Enter"
   help.tasks.jump: "ugrás a sessionhöz"
+  help.tasks.stopKeys: "Delete"
+  help.tasks.stop: "a kijelölt Bash-feladat leállítása, megerősítés után"
   help.panel.letters: "a gomb, amelyiken a betű áll"
   help.panel.tabKeys: "Tab"
   help.panel.tab: "a gombok között"
@@ -515,6 +517,20 @@ messages:
   tasks.output.cut:
     other: "Az utolsó {count} sor."
   tasks.agentNoOutput: "A subagentnek nincs olvasható kimenete."
+  # The stop (renderer/background-tasks.ts, main/task-stop.ts): the status bar's key, the confirm bar, the replies.
+  tasks.keysStop: "{keys} · Leállítás: Delete"
+  tasks.stopConfirm: "Leállítod ezt a feladatot? A Claude Code értesítést kaphat róla, és a session folytathatja. Enter: leállítás, Esc: mégse"
+  tasks.stopping: "Leállítás…"
+  tasks.stopped: "Leállítva."
+  tasks.stop.unknown-session: "A feladat már nem fut."
+  tasks.stop.unknown-task: "A feladat már nem fut."
+  tasks.stop.not-stoppable: "Ezt a feladatot az app nem tudja leállítani."
+  tasks.stop.command-cut: "A parancs túl hosszú a pontos azonosításhoz, ezért nem állítom le."
+  tasks.stop.query-failed: "Nem sikerült lekérdezni a folyamatokat."
+  tasks.stop.not-found: "Nem találom a folyamatát, ezért nem állítom le."
+  tasks.stop.ambiguous: "Több folyamat is illik rá, ezért nem állítom le."
+  tasks.stop.changed: "A folyamat közben megváltozott, nem állítottam le."
+  tasks.stop.stop-failed: "Nem sikerült leállítani a folyamatot."
 
   # The decision panel: its kind, its buttons and its texts.
   decision.kind.tool: "Engedélyt kér"

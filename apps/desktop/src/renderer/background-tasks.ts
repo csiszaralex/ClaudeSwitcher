@@ -1,7 +1,14 @@
 import type { BackgroundTaskKind, BackgroundTaskView, SubagentView } from '@claudeswitcher/core'
 import { byTaskStart, isRecord } from '@claudeswitcher/core/browser'
 import { t } from '../shared/i18n.js'
-import { TASK_OUTPUT_REFUSALS, type TaskOutputRefusal, type TaskOutputReply } from '../shared/overlay-channels.js'
+import {
+  TASK_OUTPUT_REFUSALS,
+  TASK_STOP_REFUSALS,
+  type TaskOutputRefusal,
+  type TaskOutputReply,
+  type TaskStopRefusal,
+  type TaskStopReply,
+} from '../shared/overlay-channels.js'
 import { formatDuration, subagentTooltip } from './format.js'
 import { PEEK_TEXT } from './peek.js'
 import type { MarkerTone } from './session-marker.js'
@@ -29,6 +36,8 @@ export const TASKS_TEXT = {
   get keys(): string {
     return t('tasks.keys')
   },
+  /** The status bar's hint, naming Delete when the selected task can be stopped (`isStoppable`). */
+  keysFor: (stoppable: boolean): string => (stoppable ? t('tasks.keysStop', { keys: t('tasks.keys') }) : t('tasks.keys')),
   /** The bar at the bottom of the peek while the session has running tasks. */
   peekBar: (count: number): string => t('tasks.peekBar', { count }),
   /** After a command cut at core `TASK_COMMAND_MAX`. */
@@ -104,7 +113,18 @@ export interface TasksView {
   from: 'list' | 'peek'
   taskId: string
   shown: readonly BackgroundTaskView[]
+  /** The stop of a task (Delete), while it asks, runs or tells its result; it ends with the view. */
+  stop?: TaskStop | undefined
 }
+
+/**
+ * A stop in the view (design §7.5): `confirm` while it asks, `sending` while the main process
+ * works, `done` with its reply. It names the task it is about, so a bar never shows on another.
+ */
+export type TaskStop =
+  | { taskId: string; phase: 'confirm' }
+  | { taskId: string; phase: 'sending' }
+  | { taskId: string; phase: 'done'; reply: TaskStopReply }
 
 /** One task of the view, and whether it ended while the view was open. */
 export interface ViewTask {
@@ -200,5 +220,64 @@ export function outputNotice(reply: TaskOutputReply | undefined): string | undef
     case 'unknown-task':
     case 'unknown-session':
       return t('tasks.output.missing')
+  }
+}
+
+/**
+ * Whether the app offers to stop the task (design §7.4): a running Bash task whose command is
+ * whole and that Claude Code started in the background. A PowerShell task's wrapper was not
+ * measured, a subagent runs inside `claude` itself, a cut command cannot be matched exactly, and a
+ * `moved` task's process was created long before its `startedAt`, so it cannot be matched either;
+ * main refuses them too (`task-stop.ts`).
+ */
+export function isStoppable(entry: ViewTask | undefined): boolean {
+  return entry !== undefined && !entry.ended && entry.task.kind === 'bash' && entry.task.commandCut !== true && entry.task.moved !== true
+}
+
+/** The key that asks to stop the selected task: a plain Delete, not held down. */
+export function isTaskStopKey(event: KeyLike): boolean {
+  return event.key === 'Delete' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey
+}
+
+const STOP_REFUSALS: ReadonlySet<unknown> = new Set<TaskStopRefusal>(TASK_STOP_REFUSALS)
+
+function isStopRefusal(value: unknown): value is TaskStopRefusal {
+  return STOP_REFUSALS.has(value)
+}
+
+/**
+ * The main process's `TaskStopReply`, checked field by field, because anything can come over the
+ * IPC; anything malformed counts as a failed stop (`stop-failed`), never as stopped.
+ */
+export function readTaskStopReply(raw: unknown): TaskStopReply {
+  if (isRecord(raw)) {
+    const { reason, processes } = raw
+    if (raw['ok'] === false && isStopRefusal(reason)) return { ok: false, reason }
+    if (raw['ok'] === true && typeof processes === 'number' && Number.isSafeInteger(processes) && processes >= 0) return { ok: true, processes }
+  }
+  return { ok: false, reason: 'stop-failed' }
+}
+
+/** The text of a stop's reply: `Leállítva.`, or why nothing was stopped. */
+export function stopReplyText(reply: TaskStopReply): string {
+  return reply.ok ? t('tasks.stopped') : t(`tasks.stop.${reply.reason}`)
+}
+
+/** The stop bar at the bottom of the view: its text, and its look (`confirm` asks, in the accent colour). */
+export interface StopBar {
+  text: string
+  tone: 'confirm' | 'busy' | 'ok' | 'error'
+}
+
+/** The bar of the view's stop, when it is about the selected task; else `undefined`. */
+export function stopBar(stop: TaskStop | undefined, selectedTaskId: string | undefined): StopBar | undefined {
+  if (stop === undefined || stop.taskId !== selectedTaskId) return undefined
+  switch (stop.phase) {
+    case 'confirm':
+      return { text: t('tasks.stopConfirm'), tone: 'confirm' }
+    case 'sending':
+      return { text: t('tasks.stopping'), tone: 'busy' }
+    case 'done':
+      return { text: stopReplyText(stop.reply), tone: stop.reply.ok ? 'ok' : 'error' }
   }
 }

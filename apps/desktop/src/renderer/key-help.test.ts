@@ -89,6 +89,7 @@ describe('the help', () => {
         { keys: '↑ ↓', text: 'a feladatok között' },
         { keys: 'PageUp PageDown Home End', text: 'a kimenet görgetése' },
         { keys: 'Enter', text: 'ugrás a sessionhöz' },
+        { keys: 'Delete', text: 'a kijelölt Bash-feladat leállítása, megerősítés után' },
       ],
     })
   })

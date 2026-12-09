@@ -3,11 +3,16 @@ import { describe, expect, it } from 'vitest'
 import { useBuiltInLanguage } from '../main/language-testing.js'
 import {
   agentNote,
+  isStoppable,
   isTasksBackKey,
   isTasksKey,
+  isTaskStopKey,
   keptOutput,
   outputNotice,
   readTaskOutputReply,
+  readTaskStopReply,
+  stopBar,
+  stopReplyText,
   TASKS_TEXT,
   taskKindLabel,
   taskTag,
@@ -168,5 +173,69 @@ describe('the output shown', () => {
     expect(outputNotice({ ok: false, reason: 'ended-unread' })).toBe('A feladat véget ért, mielőtt a kimenetét megnyitottad volna.')
     expect(outputNotice({ ok: false, reason: 'empty' })).toBe('A kimenet még üres.')
     expect(outputNotice({ ok: false, reason: 'unreadable' })).toBe('Nem sikerült beolvasni a kimenetet.')
+  })
+})
+
+describe('the stop', () => {
+  it('is offered only for a running, whole Bash task that Claude Code started in the background', () => {
+    expect(isStoppable({ task: TASK, ended: false })).toBe(true)
+    expect(isStoppable({ task: { ...TASK, moved: true }, ended: false })).toBe(false)
+    expect(isStoppable({ task: TASK, ended: true })).toBe(false)
+    expect(isStoppable({ task: { ...TASK, commandCut: true }, ended: false })).toBe(false)
+    expect(isStoppable({ task: { ...TASK, kind: 'powershell' }, ended: false })).toBe(false)
+    expect(isStoppable({ task: AGENT, ended: false })).toBe(false)
+    expect(isStoppable(undefined)).toBe(false)
+  })
+
+  it('asks on a plain Delete, not held, without a modifier', () => {
+    expect(isTaskStopKey(key({ key: 'Delete' }))).toBe(true)
+    expect(isTaskStopKey(key({ key: 'Delete', repeat: true }))).toBe(false)
+    expect(isTaskStopKey(key({ key: 'Delete', shiftKey: true }))).toBe(false)
+    expect(isTaskStopKey(key({ key: 'Delete', ctrlKey: true }))).toBe(false)
+    expect(isTaskStopKey(key({ key: 'Backspace' }))).toBe(false)
+  })
+
+  it('names Delete in the status bar only when the selected task can be stopped', () => {
+    expect(TASKS_TEXT.keysFor(true)).toBe('Vissza: ← vagy Esc · Feladat: ↑ ↓ · Ugrás: Enter · Leállítás: Delete')
+    expect(TASKS_TEXT.keysFor(false)).toBe('Vissza: ← vagy Esc · Feladat: ↑ ↓ · Ugrás: Enter')
+  })
+
+  it('reads every reply, and anything malformed as a failed stop', () => {
+    expect(readTaskStopReply({ ok: true, processes: 3 })).toEqual({ ok: true, processes: 3 })
+    expect(readTaskStopReply({ ok: false, reason: 'ambiguous' })).toEqual({ ok: false, reason: 'ambiguous' })
+    for (const bad of [undefined, null, 'ok', { ok: true }, { ok: true, processes: -1 }, { ok: true, processes: 1.5 }, { ok: false, reason: 'other' }]) {
+      expect(readTaskStopReply(bad)).toEqual({ ok: false, reason: 'stop-failed' })
+    }
+  })
+
+  it('has the texts the spec gives', () => {
+    expect(stopReplyText({ ok: true, processes: 2 })).toBe('Leállítva.')
+    expect(stopReplyText({ ok: false, reason: 'not-found' })).toBe('Nem találom a folyamatát, ezért nem állítom le.')
+    expect(stopReplyText({ ok: false, reason: 'ambiguous' })).toBe('Több folyamat is illik rá, ezért nem állítom le.')
+    expect(stopReplyText({ ok: false, reason: 'command-cut' })).toBe('A parancs túl hosszú a pontos azonosításhoz, ezért nem állítom le.')
+    expect(stopReplyText({ ok: false, reason: 'not-stoppable' })).toBe('Ezt a feladatot az app nem tudja leállítani.')
+    expect(stopReplyText({ ok: false, reason: 'changed' })).toBe('A folyamat közben megváltozott, nem állítottam le.')
+    expect(stopReplyText({ ok: false, reason: 'query-failed' })).toBe('Nem sikerült lekérdezni a folyamatokat.')
+    expect(stopReplyText({ ok: false, reason: 'unknown-session' })).toBe('A feladat már nem fut.')
+    expect(stopReplyText({ ok: false, reason: 'unknown-task' })).toBe('A feladat már nem fut.')
+    expect(stopReplyText({ ok: false, reason: 'stop-failed' })).toBe('Nem sikerült leállítani a folyamatot.')
+  })
+
+  it("draws the bar of the selected task's stop only", () => {
+    expect(stopBar({ taskId: TASK.taskId, phase: 'confirm' }, TASK.taskId)).toEqual({
+      text: 'Leállítod ezt a feladatot? A Claude Code értesítést kaphat róla, és a session folytathatja. Enter: leállítás, Esc: mégse',
+      tone: 'confirm',
+    })
+    expect(stopBar({ taskId: TASK.taskId, phase: 'sending' }, TASK.taskId)).toEqual({ text: 'Leállítás…', tone: 'busy' })
+    expect(stopBar({ taskId: TASK.taskId, phase: 'done', reply: { ok: true, processes: 1 } }, TASK.taskId)).toEqual({ text: 'Leállítva.', tone: 'ok' })
+    expect(stopBar({ taskId: TASK.taskId, phase: 'done', reply: { ok: false, reason: 'changed' } }, TASK.taskId)?.tone).toBe('error')
+    expect(stopBar({ taskId: TASK.taskId, phase: 'confirm' }, 'w4tch3r01')).toBeUndefined()
+    expect(stopBar(undefined, TASK.taskId)).toBeUndefined()
+  })
+
+  it('has its texts in English too', () => {
+    useBuiltInLanguage('en')
+    expect(TASKS_TEXT.keysFor(true)).toBe('Back: ← or Esc · Task: ↑ ↓ · Jump: Enter · Stop: Delete')
+    expect(stopReplyText({ ok: true, processes: 1 })).toBe('Stopped.')
   })
 })

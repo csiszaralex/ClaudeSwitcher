@@ -205,6 +205,8 @@ export interface MessageParams {
   'help.tasks.moveKeys': undefined
   'help.tasks.scroll': undefined
   'help.tasks.scrollKeys': undefined
+  'help.tasks.stop': undefined
+  'help.tasks.stopKeys': undefined
   'help.title': undefined
   'host.session.inside': undefined
   'host.session.to': undefined
@@ -471,6 +473,7 @@ export interface MessageParams {
   'tasks.commandCut': undefined
   'tasks.ended': undefined
   'tasks.keys': undefined
+  'tasks.keysStop': { keys: string | number }
   'tasks.kind.agent': undefined
   'tasks.kind.bash': undefined
   'tasks.kind.powershell': undefined
@@ -482,6 +485,18 @@ export interface MessageParams {
   'tasks.output.unreadable': undefined
   'tasks.peekBar': { count: number }
   'tasks.runningFor': { time: string | number }
+  'tasks.stop.ambiguous': undefined
+  'tasks.stop.changed': undefined
+  'tasks.stop.command-cut': undefined
+  'tasks.stop.not-found': undefined
+  'tasks.stop.not-stoppable': undefined
+  'tasks.stop.query-failed': undefined
+  'tasks.stop.stop-failed': undefined
+  'tasks.stop.unknown-session': undefined
+  'tasks.stop.unknown-task': undefined
+  'tasks.stopConfirm': undefined
+  'tasks.stopped': undefined
+  'tasks.stopping': undefined
   'tasks.tag': { count: number }
   'tasks.tagTitle': { count: number }
   'tasks.title': { name: string | number }

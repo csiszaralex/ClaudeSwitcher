@@ -12,9 +12,13 @@ import {
   type AutoAcceptHold,
 } from './auto-accept-hold.js'
 import {
+  isStoppable,
   isTasksBackKey,
   isTasksKey,
+  isTaskStopKey,
+  readTaskStopReply,
   runningTasks,
+  stopBar,
   TASKS_TEXT,
   taskTag,
   viewTasks,
@@ -58,6 +62,7 @@ import {
 } from './list-cleanup.js'
 import { isPeekKey, PEEK_TEXT, peekRequest, peekScrollTop } from './peek.js'
 import { activeDecision, buildRows, panelRequest, pendingBadge, rowFolder, waitsOutsideApp } from './rows.js'
+import type { TaskStopReply } from '../shared/overlay-channels.js'
 import { pendingRowText } from '../shared/row-text.js'
 import { requestSource, type RequestSource, type SessionHost } from '../shared/request-source.js'
 import { moveSelection, nextAfterDecision, resolveSelectedIndex, selectOnShow, trackArrivals, type Pull } from './selection.js'
@@ -543,10 +548,27 @@ export function App({
    * The keys while the details view is open (background-tasks.ts): ← or Esc goes back to where it
    * was opened (that Esc is not armed to hide the overlay, `escapeHides`), ↑ ↓ move between the
    * tasks, PageUp/PageDown and Home/End scroll the selected task, Enter jumps to the session as on
-   * its row. Every other key does nothing; the list, the peek and the decision panel are not drawn
+   * its row, Delete asks to stop the selected task when it can be stopped (`isStoppable`); while it
+   * asks, Enter stops it (`sendStop`) and Esc closes the question. Every other key does nothing; the list, the peek and the decision panel are not drawn
    * meanwhile, so their keys and its letters rest.
    */
   function onTasksKey(event: KeyboardEvent, view: TasksView): void {
+    // While the stop asks (Delete), only its two keys act, so it stops the task it asked about.
+    if (view.stop?.phase === 'confirm') {
+      event.preventDefault()
+      if (event.key === 'Escape') setTasksView((current) => current && { ...current, stop: undefined })
+      else if (event.key === 'Enter' && !event.repeat) sendStop(view.sessionId, view.stop.taskId)
+      return
+    }
+    if (isTaskStopKey(event)) {
+      event.preventDefault()
+      const taskId = tasksSelected?.task.taskId
+      if (taskId === undefined || !isStoppable(tasksSelected) || view.stop?.phase === 'sending') return
+      // An Enter still down from before must not jump on its release after the question.
+      jumpOnRelease.disarm()
+      setTasksView((current) => current && { ...current, stop: { taskId, phase: 'confirm' } })
+      return
+    }
     if (isTasksBackKey(event)) {
       event.preventDefault()
       closeTasks(view)
@@ -561,7 +583,12 @@ export function App({
       event.preventDefault()
       const taskIds = tasksList.map((entry) => entry.task.taskId)
       const next = moveSelection(taskIds, tasksSelected?.task.taskId, event.key === 'ArrowDown' ? 1 : -1)
-      if (next !== undefined) setTasksView((current) => current && { ...current, taskId: next })
+      // A stop's result belongs to its task: another task selected drops it (not a stop that runs).
+      if (next !== undefined) {
+        setTasksView(
+          (current) => current && { ...current, taskId: next, stop: current.stop?.phase === 'sending' ? current.stop : undefined },
+        )
+      }
       return
     }
     const box = tasksDetail.current
@@ -570,6 +597,25 @@ export function App({
       event.preventDefault()
       box.scrollTop = top
     }
+  }
+
+  /**
+   * Sends the confirmed stop of a task (design §7.5) and shows its reply in the view's bar, if the
+   * view still shows that stop when it comes. A failed call counts as a failed stop, never as stopped.
+   */
+  function sendStop(sessionId: string, taskId: string): void {
+    setTasksView((current) => current && { ...current, stop: { taskId, phase: 'sending' } })
+    void window.claudeswitcher
+      .stopTask(sessionId, taskId)
+      .then(readTaskStopReply, (error: unknown): TaskStopReply => {
+        console.error('[overlay] could not stop the task', error)
+        return { ok: false, reason: 'stop-failed' }
+      })
+      .then((reply) => {
+        setTasksView((current) =>
+          current?.sessionId === sessionId && current.stop?.taskId === taskId ? { ...current, stop: { taskId, phase: 'done', reply } } : current,
+        )
+      })
   }
 
   /**
@@ -1022,6 +1068,7 @@ export function App({
             now={now}
             subagents={tasksRow.session?.subagents}
             scrollRef={tasksDetail}
+            stop={stopBar(tasksView.stop, tasksSelected?.task.taskId)}
           />
         </ErrorBoundary>
       ) : peekRow !== undefined ? (
@@ -1180,7 +1227,7 @@ export function App({
         <span className="status-checks">
           {/*
             The key help's own keys while it shows (`help.keys`), the details view's while it shows
-            (`TASKS_TEXT.keys`), or the peek's while it shows (`PEEK_TEXT.keys`); the list has no hint here, the setup window tells about ? (`setup.keyHelp`).
+            (`TASKS_TEXT.keysFor`), or the peek's while it shows (`PEEK_TEXT.keys`); the list has no hint here, the setup window tells about ? (`setup.keyHelp`).
             Then the account's usage limit while one runs (`usageLimitStatusText`), the app's version,
             then the time of the heartbeat. The heartbeat is the only sign that
             the list is ALIVE and just has no change. The daemon does not resend an identical
@@ -1190,8 +1237,8 @@ export function App({
           {helpOpen ? (
             <span className="muted">{t('help.keys')}</span>
           ) : tasksOpen ? (
-            // The details view's keys (`TASKS_TEXT.keys`).
-            <span className="muted">{TASKS_TEXT.keys}</span>
+            // The details view's keys (`TASKS_TEXT.keysFor`), Delete only when the selected task can be stopped.
+            <span className="muted">{TASKS_TEXT.keysFor(isStoppable(tasksSelected))}</span>
           ) : (
             peekRow !== undefined && <span className="muted">{PEEK_TEXT.keys}</span>
           )}

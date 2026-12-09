@@ -7,6 +7,7 @@ import {
   keptOutput,
   outputNotice,
   readTaskOutputReply,
+  type StopBar,
   TASKS_TEXT,
   taskKindLabel,
   taskTime,
@@ -34,6 +35,8 @@ interface Props {
   subagents: readonly SubagentView[] | undefined
   /** The selected task's scroll box: App's key handler scrolls it (`peek.ts` `peekScrollTop`). */
   scrollRef: RefObject<HTMLDivElement | null>
+  /** The stop bar of the selected task (`background-tasks.ts` `stopBar`), else `undefined`. */
+  stop: StopBar | undefined
 }
 
 /**
@@ -43,9 +46,10 @@ interface Props {
  * only. For a command task it asks the main process every `PEEK_REFRESH_MS` and redraws only when
  * the file changed (the reply's `version`); it stays at the bottom only if the user was there. The
  * last lines of every task it showed are kept, so a task that ended keeps them (`keptOutput`).
- * The output is plain text: React escapes every string.
+ * The output is plain text: React escapes every string. A stop's question or result shows in a bar
+ * at the bottom (`stop`); App owns it and its keys.
  */
-export function TasksPanel({ sessionId, name, marker, folder, tasks, selected, now, subagents, scrollRef }: Props): JSX.Element {
+export function TasksPanel({ sessionId, name, marker, folder, tasks, selected, now, subagents, scrollRef, stop }: Props): JSX.Element {
   const [outputs, setOutputs] = useState<ReadonlyMap<string, TaskOutputReply>>(new Map())
   // Whether the next drawing scrolls to the bottom: when the user was there. Another task selected
   // scrolls to its bottom anyway (`drawnTask`).
@@ -155,6 +159,11 @@ export function TasksPanel({ sessionId, name, marker, folder, tasks, selected, n
               </>
             )}
           </div>
+          {stop !== undefined && (
+            <footer className={`tasks-stop ${stop.tone}`} role="status">
+              {stop.text}
+            </footer>
+          )}
         </>
       )}
     </section>

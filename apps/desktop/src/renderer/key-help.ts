@@ -100,6 +100,7 @@ export function keyHelpGroups(): KeyHelpGroup[] {
         line(t('help.tasks.moveKeys'), t('help.tasks.move')),
         line(t('help.tasks.scrollKeys'), t('help.tasks.scroll')),
         line(t('help.tasks.jumpKeys'), t('help.tasks.jump')),
+        line(t('help.tasks.stopKeys'), t('help.tasks.stop')),
       ],
     },
     {

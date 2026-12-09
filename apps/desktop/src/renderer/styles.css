@@ -246,8 +246,9 @@ body {
 .peek-prompt .peek-code, .peek-message .peek-code { background: var(--raised); }
 .peek-tool { margin: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); font: 12px/1.4 Consolas, "Cascadia Mono", monospace; }
 .peek-note { margin: 2px 0 0; color: var(--text-faint); font-size: 12px; }
-/* The bar at the peek's bottom while the session runs background tasks (`TASKS_TEXT.peekBar`). */
-.peek-tasks { flex: none; padding: 6px 14px; border-top: 1px solid var(--raised); background: var(--panel); color: var(--text-dim); }
+/* The bar at the peek's bottom while the session runs background tasks (`TASKS_TEXT.peekBar`), and the
+   details view's stop bar (`background-tasks.ts` `stopBar`), whose question is in the accent colour. */
+.peek-tasks, .tasks-stop { flex: none; padding: 6px 14px; border-top: 1px solid var(--raised); background: var(--panel); color: var(--text-dim); }
 
 /* The details view of the background tasks (→, TasksPanel.tsx) in place of the list or the peek: the
    peek's header, one line per task, then the selected task's command and output, which scroll;
@@ -271,6 +272,7 @@ body {
   font: 12px/1.4 Consolas, "Cascadia Mono", monospace;
 }
 .tasks-output { background: var(--bg); }
+.tasks-stop.confirm { color: var(--accent); }
 
 /* The key help (?, KeyHelp.tsx) in place of the list: the groups in two columns, each line the keys
    and what they do; it scrolls with the peek's keys only if it does not fit. */

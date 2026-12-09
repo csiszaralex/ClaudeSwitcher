@@ -145,6 +145,14 @@ export const OVERLAY_CHANNELS = {
    * file from the task in the daemon's mirror, so the renderer sends no path.
    */
   taskOutput: 'session:task-output',
+  /**
+   * Stops a running background Bash task's processes, after the user confirmed it in the details
+   * view (main `task-stop.ts` `stopBackgroundTask`), as a `TaskStopReply`; the renderer reads it
+   * with a check (`renderer/background-tasks.ts` `readTaskStopReply`). The arguments are the
+   * session id and the task id, each read strictly (main `overlay-open.ts` `readSessionId`); main
+   * finds the process from the task in the daemon's mirror, so the renderer names no process.
+   */
+  stopTask: 'session:stop-task',
   hide: 'overlay:hide',
   settings: 'settings:get',
   /** This app's version (main `app.getVersion()`); the renderer reads it with a check (`readAppVersion`). */
@@ -202,3 +210,30 @@ export type TaskOutputRefusal = (typeof TASK_OUTPUT_REFUSALS)[number]
  * holds more than the lines shown.
  */
 export type TaskOutputReply = { ok: true; version: string; lines: string[]; cut: boolean } | { ok: false; reason: TaskOutputRefusal }
+
+/**
+ * Why `stopTask` stopped nothing (main `task-stop.ts`). `unknown-session`: no live session with a
+ * process has the id; `unknown-task`: the session lists no such task; `not-stoppable`: not a Bash
+ * task (a PowerShell task or a subagent), a task Claude Code moved to the background itself
+ * (`BackgroundTaskView.moved`), or its process tree holds this app's own process;
+ * `command-cut`: its command was cut, so it cannot be matched exactly; `query-failed`: the process
+ * query or the process list failed; `not-found`: no process matched; `ambiguous`: more than one
+ * did; `changed`: the matched process is gone or another process took its pid; `stop-failed`: the
+ * matched process could not be stopped (or the reply could not be read).
+ */
+export const TASK_STOP_REFUSALS = [
+  'unknown-session',
+  'unknown-task',
+  'not-stoppable',
+  'command-cut',
+  'query-failed',
+  'not-found',
+  'ambiguous',
+  'changed',
+  'stop-failed',
+] as const
+
+export type TaskStopRefusal = (typeof TASK_STOP_REFUSALS)[number]
+
+/** The reply to `stopTask`. `processes`: how many processes of the task's tree are stopped or already gone. */
+export type TaskStopReply = { ok: true; processes: number } | { ok: false; reason: TaskStopRefusal }
