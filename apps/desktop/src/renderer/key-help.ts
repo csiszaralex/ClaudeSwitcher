@@ -12,7 +12,7 @@ import { TODO_KEY } from './todo-mark.js'
  * closes it, the scroll keys of the peek scroll it, every other key does nothing), `KeyHelp.tsx`
  * draws it, and it closes on every `shown` and when the window loses the focus.
  *
- * The lines restate what the key handlers do: App's `onKey` and `onPeekKey`, the decision panel's
+ * The lines restate what the key handlers do: App's `onKey`, `onPeekKey` and `onTasksKey`, the decision panel's
  * letters (`ACTION_BUTTONS`, guarded by `key-guard.ts` `shortcutAllowed`), the to-do key
  * (`todo-mark.ts` `TODO_KEY`), and the question form's keys (`question-keys.ts`
  * `questionKeyCommand`). A key that changes there changes its line here.
@@ -67,6 +67,7 @@ export function keyHelpGroups(): KeyHelpGroup[] {
         line(t('help.list.timedKeys'), t('help.list.timed')),
         line(TODO_KEY.toUpperCase(), t('help.list.todo')),
         line(t('help.list.groupKeys'), t('help.list.group')),
+        line(t('help.list.tasksKeys'), t('help.list.tasks')),
         line(t('help.list.autoKeys'), t('help.list.auto', { seconds: AUTO_ACCEPT_HOLD_MS / 1000 })),
         line(searchKeysLabel(), t('help.list.search')),
         line(t('help.list.settingsKeys'), t('help.list.settings')),
@@ -89,6 +90,17 @@ export function keyHelpGroups(): KeyHelpGroup[] {
         line(t('help.peek.backKeys'), t('help.peek.back')),
         line(t('help.peek.jumpKeys'), t('help.peek.jump')),
         line(t('help.peek.scrollKeys'), t('help.peek.scroll')),
+        line(t('help.peek.tasksKeys'), t('help.peek.tasks')),
+      ],
+    },
+    {
+      title: t('help.group.tasks'),
+      lines: [
+        line(t('help.tasks.backKeys'), t('help.tasks.back')),
+        line(t('help.tasks.moveKeys'), t('help.tasks.move')),
+        line(t('help.tasks.scrollKeys'), t('help.tasks.scroll')),
+        line(t('help.tasks.jumpKeys'), t('help.tasks.jump')),
+        line(t('help.tasks.stopKeys'), t('help.tasks.stop')),
       ],
     },
     {

@@ -4,6 +4,7 @@ import {
   POWERSHELL_SNAPSHOT_TIMEOUT_MS,
   createSnapshotProbe,
   createWin32ProcessProbe,
+  epochMsToFileTime,
   fileTimeToEpochMs,
   parsePowerShellSnapshot,
   resolveLiveSessions,
@@ -199,6 +200,14 @@ describe('fileTimeToEpochMs', () => {
     for (const bad of ['', 'ps-100', '-1', '12.5', ' 133000000000000000', '0x1F']) {
       expect(fileTimeToEpochMs(bad)).toBeUndefined()
     }
+  })
+})
+
+describe('epochMsToFileTime', () => {
+  it('converts epoch milliseconds to a FILETIME, the inverse of fileTimeToEpochMs', () => {
+    expect(epochMsToFileTime(0)).toBe(116_444_736_000_000_000n)
+    expect(epochMsToFileTime(1_655_526_400_000)).toBe(133_000_000_000_000_000n)
+    expect(fileTimeToEpochMs(epochMsToFileTime(1_796_000_123_456).toString())).toBe(1_796_000_123_456)
   })
 })
 

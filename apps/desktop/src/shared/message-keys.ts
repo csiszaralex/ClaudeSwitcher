@@ -138,6 +138,7 @@ export interface MessageParams {
   'help.group.peek': undefined
   'help.group.question': undefined
   'help.group.search': undefined
+  'help.group.tasks': undefined
   'help.keys': undefined
   'help.list.auto': { seconds: string | number }
   'help.list.autoKeys': undefined
@@ -161,6 +162,8 @@ export interface MessageParams {
   'help.list.settingsKeys': undefined
   'help.list.tab': undefined
   'help.list.tabKeys': undefined
+  'help.list.tasks': undefined
+  'help.list.tasksKeys': undefined
   'help.list.timed': undefined
   'help.list.timedKeys': undefined
   'help.list.todo': undefined
@@ -174,6 +177,8 @@ export interface MessageParams {
   'help.peek.jumpKeys': undefined
   'help.peek.scroll': undefined
   'help.peek.scrollKeys': undefined
+  'help.peek.tasks': undefined
+  'help.peek.tasksKeys': undefined
   'help.question.leave': undefined
   'help.question.leaveKeys': undefined
   'help.question.options': undefined
@@ -192,6 +197,16 @@ export interface MessageParams {
   'help.search.jumpKeys': undefined
   'help.search.move': undefined
   'help.search.moveKeys': undefined
+  'help.tasks.back': undefined
+  'help.tasks.backKeys': undefined
+  'help.tasks.jump': undefined
+  'help.tasks.jumpKeys': undefined
+  'help.tasks.move': undefined
+  'help.tasks.moveKeys': undefined
+  'help.tasks.scroll': undefined
+  'help.tasks.scrollKeys': undefined
+  'help.tasks.stop': undefined
+  'help.tasks.stopKeys': undefined
   'help.title': undefined
   'host.session.inside': undefined
   'host.session.to': undefined
@@ -454,6 +469,37 @@ export interface MessageParams {
   'statusLine.needsIntegration': undefined
   'statusLine.removed': undefined
   'statusLine.sevenDay': { percent: string | number }
+  'tasks.agentNoOutput': undefined
+  'tasks.commandCut': undefined
+  'tasks.ended': undefined
+  'tasks.keys': undefined
+  'tasks.keysStop': { keys: string | number }
+  'tasks.kind.agent': undefined
+  'tasks.kind.bash': undefined
+  'tasks.kind.powershell': undefined
+  'tasks.none': undefined
+  'tasks.output.cut': { count: number }
+  'tasks.output.empty': undefined
+  'tasks.output.ended-unread': undefined
+  'tasks.output.missing': undefined
+  'tasks.output.unreadable': undefined
+  'tasks.peekBar': { count: number }
+  'tasks.runningFor': { time: string | number }
+  'tasks.stop.ambiguous': undefined
+  'tasks.stop.changed': undefined
+  'tasks.stop.command-cut': undefined
+  'tasks.stop.not-found': undefined
+  'tasks.stop.not-stoppable': undefined
+  'tasks.stop.query-failed': undefined
+  'tasks.stop.stop-failed': undefined
+  'tasks.stop.unknown-session': undefined
+  'tasks.stop.unknown-task': undefined
+  'tasks.stopConfirm': undefined
+  'tasks.stopped': undefined
+  'tasks.stopping': undefined
+  'tasks.tag': { count: number }
+  'tasks.tagTitle': { count: number }
+  'tasks.title': { name: string | number }
   'time.date': { day: string | number; month: string | number; year: string | number }
   'time.dayAndTime': { day: string | number; time: string | number }
   'time.seconds': { seconds: string | number }

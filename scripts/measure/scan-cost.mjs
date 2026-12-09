@@ -1,14 +1,16 @@
 // Usage: pnpm --filter @claudeswitcher/daemon... build && node scripts/measure/scan-cost.mjs [rounds=5] [both|plain|cached]
 // Read only. Times the per-session work of one daemon scan (`packages/daemon/src/scanner.ts`
 // `scanSessions`) on the real `~/.claude`: for every session record whose process runs,
-// `findTranscriptPath`, `readTranscriptActivity`, and the subagent listing (`readSubagents`: a
-// `readdir` of the transcript's `subagents` folder and a `stat` of every file in it), with the core's
-// built code. Then the same rounds through the daemon's built transcript cache
+// `findTranscriptPath`, `readTranscriptActivity`, `readBackgroundTasks` (the running background tasks
+// since the record's `startedAt`), and the subagent listing (`readSubagents`: a `readdir` of the
+// transcript's `subagents` folder and a `stat` of every file in it), with the core's built code. Then
+// the same rounds through the daemon's built transcript cache
 // (`packages/daemon/src/transcript-cache.ts` `createTranscriptCache`, as `startDaemon` passes it to
-// `scanSessions`) and the same subagent listing: the first round fills the cache, the later ones show
-// what a scan costs while the transcripts stay unchanged (a transcript written meanwhile is read
-// again, as in the daemon). Prints the transcript sizes, the wall times and the CPU time of a round
-// (`process.cpuUsage`), never the transcripts' content. The daemon runs a scan every
+// `scanSessions`) and the same subagent listing: the first round fills the cache (and reads the tasks
+// back to each process start), the later ones show what a scan costs while the transcripts stay
+// unchanged (a transcript written meanwhile is read again, and its appended lines for the tasks, as
+// in the daemon). Prints the transcript sizes, the number of running tasks, the wall times and the
+// CPU time of a round (`process.cpuUsage`), never the transcripts' content. The daemon runs a scan every
 // `POLL_INTERVAL_MS`, so the CPU time per round, divided by that interval, is the scan's share of a core.
 import fs from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
@@ -19,6 +21,7 @@ import {
   POLL_INTERVAL_MS,
   findTranscriptPath,
   parseSessionRecord,
+  readBackgroundTasks,
   readTranscriptActivity,
   sessionsDir,
   subagentsDirOf,
@@ -77,7 +80,7 @@ function summary(/** @type {string} */ label, /** @type {number[]} */ wall, /** 
 }
 
 if (mode !== 'cached') {
-  /** @type {Map<string, { size: number; files: number; find: number[]; read: number[]; list: number[] }>} */
+  /** @type {Map<string, { size: number; files: number; tasks: number; find: number[]; read: number[]; taskRead: number[]; list: number[] }>} */
   const bySession = new Map()
   const totals = []
   const cpuTotals = []
@@ -91,20 +94,25 @@ if (mode !== 'cached') {
       const t1 = performance.now()
       if (transcript !== undefined) await readTranscriptActivity(transcript)
       const t2 = performance.now()
-      const files = transcript === undefined ? 0 : await listSubagents(transcript)
+      const tasks = transcript === undefined ? undefined : await readBackgroundTasks(transcript, record.startedAt)
       const t3 = performance.now()
+      const files = transcript === undefined ? 0 : await listSubagents(transcript)
+      const t4 = performance.now()
       const entry = bySession.get(record.sessionId) ?? {
         size: transcript === undefined ? 0 : fs.statSync(transcript).size,
         files,
+        tasks: tasks?.tasks.length ?? 0,
         find: [],
         read: [],
+        taskRead: [],
         list: [],
       }
       entry.find.push(t1 - t0)
       entry.read.push(t2 - t1)
-      entry.list.push(t3 - t2)
+      entry.taskRead.push(t3 - t2)
+      entry.list.push(t4 - t3)
       bySession.set(record.sessionId, entry)
-      total += t3 - t0
+      total += t4 - t0
     }
     totals.push(total)
     const cpu = process.cpuUsage(cpuBefore)
@@ -112,10 +120,10 @@ if (mode !== 'cached') {
   }
 
   const rows = [...bySession].sort(([, a], [, b]) => median(b.read) - median(a.read))
-  console.log('session   size MB  find ms  read ms  subagents  list ms (medians)')
+  console.log('session   size MB  find ms  read ms  tasks  tasks ms  subagents  list ms (medians)')
   for (const [id, entry] of rows) {
     console.log(
-      `${id.slice(0, 8)}  ${(entry.size / 2 ** 20).toFixed(1).padStart(7)}  ${median(entry.find).toFixed(1).padStart(7)}  ${median(entry.read).toFixed(1).padStart(7)}  ${String(entry.files).padStart(9)}  ${median(entry.list).toFixed(1).padStart(7)}`,
+      `${id.slice(0, 8)}  ${(entry.size / 2 ** 20).toFixed(1).padStart(7)}  ${median(entry.find).toFixed(1).padStart(7)}  ${median(entry.read).toFixed(1).padStart(7)}  ${String(entry.tasks).padStart(5)}  ${median(entry.taskRead).toFixed(1).padStart(8)}  ${String(entry.files).padStart(9)}  ${median(entry.list).toFixed(1).padStart(7)}`,
     )
   }
   console.log(summary(`without the cache, per round (mean of rounds 2..${String(rounds)})`, totals.slice(1), cpuTotals.slice(1)))
@@ -130,7 +138,7 @@ if (mode !== 'plain') {
     const t0 = performance.now()
     for (const record of records) {
       if (record === null) continue
-      const reading = await cache.read(claudeDir, record.sessionId)
+      const reading = await cache.read(claudeDir, record.sessionId, record.startedAt)
       if (reading !== undefined) await listSubagents(reading.transcript)
     }
     cachedWall.push(performance.now() - t0)

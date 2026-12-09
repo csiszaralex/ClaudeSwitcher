@@ -77,6 +77,16 @@ export interface ClaudeSwitcherApi {
    * reads it with a check (`readConversationReply`).
    */
   conversation: (sessionId: string) => Promise<unknown>
+  /**
+   * The last lines of a background task's output (the details view); the main process gives a
+   * `TaskOutputReply`, the renderer reads it with a check (`readTaskOutputReply`).
+   */
+  taskOutput: (sessionId: string, taskId: string) => Promise<unknown>
+  /**
+   * Stops a background task's processes, after the user confirmed it in the details view; the main
+   * process gives a `TaskStopReply`, the renderer reads it with a check (`readTaskStopReply`).
+   */
+  stopTask: (sessionId: string, taskId: string) => Promise<unknown>
   hide: () => Promise<void>
   /** The main process gives the reply as a `DecideResult`; the renderer reads it with a check. */
   decide: (id: string, decision: UserDecision) => Promise<unknown>

@@ -1,3 +1,4 @@
+import type { BackgroundTaskView } from '@claudeswitcher/core'
 import type { PendingDecisionView } from '@claudeswitcher/daemon'
 import { t } from '../shared/i18n.js'
 import { Fragment, useEffect, useRef, useState, type JSX } from 'react'
@@ -10,12 +11,26 @@ import {
   isAutoAcceptKey,
   type AutoAcceptHold,
 } from './auto-accept-hold.js'
+import {
+  isStoppable,
+  isTasksBackKey,
+  isTasksKey,
+  isTaskStopKey,
+  readTaskStopReply,
+  runningTasks,
+  stopBar,
+  TASKS_TEXT,
+  taskTag,
+  viewTasks,
+  type TasksView,
+} from './background-tasks.js'
 import { DecisionPanel } from './DecisionPanel.js'
 import { ErrorBoundary } from './ErrorBoundary.js'
 import { JumpButton } from './JumpButton.js'
 import { KeyHelp } from './KeyHelp.js'
 import { isKeyHelpKey } from './key-help.js'
 import { PeekPanel } from './PeekPanel.js'
+import { TasksPanel } from './TasksPanel.js'
 import type { QuestionFocus } from './QuestionForm.js'
 import { isActivationTarget, isTypingTarget, readOverlaySettings } from './decision-actions.js'
 import {
@@ -47,6 +62,7 @@ import {
 } from './list-cleanup.js'
 import { isPeekKey, PEEK_TEXT, peekRequest, peekScrollTop } from './peek.js'
 import { activeDecision, buildRows, panelRequest, pendingBadge, rowFolder, waitsOutsideApp } from './rows.js'
+import type { TaskStopReply } from '../shared/overlay-channels.js'
 import { pendingRowText } from '../shared/row-text.js'
 import { requestSource, type RequestSource, type SessionHost } from '../shared/request-source.js'
 import { moveSelection, nextAfterDecision, resolveSelectedIndex, selectOnShow, trackArrivals, type Pull } from './selection.js'
@@ -163,6 +179,10 @@ export function App({
   // `undefined`. Its history's scroll box, which the keys scroll.
   const [peekId, setPeekId] = useState<string | undefined>()
   const peekHistory = useRef<HTMLDivElement | null>(null)
+  // The details view of a session's background tasks (→, background-tasks.ts) in place of the list
+  // or the peek, else `undefined`; the selected task's scroll box, which the keys scroll.
+  const [tasksView, setTasksView] = useState<TasksView | undefined>()
+  const tasksDetail = useRef<HTMLDivElement | null>(null)
   // The key help (?, key-help.ts) in place of the list, and its scroll box, which the keys scroll.
   const [helpOpen, setHelpOpen] = useState(false)
   const helpBody = useRef<HTMLDivElement | null>(null)
@@ -198,6 +218,14 @@ export function App({
   // The peeked row, among all rows: the search does not hide it. Only a row with a session has a
   // conversation; a row that only holds requests opens nothing.
   const peekRow = peekId === undefined ? undefined : allRows.find((row) => row.sessionId === peekId && row.session !== undefined)
+  // The row of the open details view, among all rows, as the peek's; its running tasks and every
+  // task the view shows (`viewTasks`: those that ended meanwhile stay, marked), and the selected one.
+  const tasksRow =
+    tasksView === undefined ? undefined : allRows.find((row) => row.sessionId === tasksView.sessionId && row.session !== undefined)
+  const tasksRunning = runningTasks(tasksRow?.session)
+  const tasksList = tasksView === undefined ? [] : viewTasks(tasksView.shown, tasksRunning)
+  const tasksSelected = tasksList.find((entry) => entry.task.taskId === tasksView?.taskId) ?? tasksList[0]
+  const tasksOpen = tasksView !== undefined && tasksRow !== undefined
 
   // The panel shows the oldest request the app can still decide (rows.ts `panelRequest`); the
   // status marker needs all of them. Computed once: it decides both the panel and the status bar.
@@ -311,11 +339,12 @@ export function App({
         rerenderOnShow(armedAt)
         // The keys act on the list again on every show, not on a question form left focused.
         questionFocus.current?.leave()
-        // The search, the peek, the key help, the excluded group and the time bar start closed on
-        // every show, and no hold runs.
+        // The search, the peek, the details view, the key help, the excluded group and the time bar
+        // start closed on every show, and no hold runs.
         setHold(undefined)
         setQuery(undefined)
         setPeekId(undefined)
+        setTasksView(undefined)
         setHelpOpen(false)
         setGroupOpen(false)
         setUntilBarId(undefined)
@@ -379,11 +408,11 @@ export function App({
   // the selection out of the visible area, and Enter would activate a session the user cannot
   // even see. That is the worst kind of bug in this app, because it "works" just the same, it
   // just does not do what you expected.
-  // The list comes back after the peek, so the closing scrolls too.
+  // The list comes back after the peek and the details view, so their closing scrolls too.
   const selectedRow = useRef<HTMLLIElement | null>(null)
   useEffect(() => {
     selectedRow.current?.scrollIntoView({ block: 'nearest' })
-  }, [selected, peekId])
+  }, [selected, peekId, tasksOpen])
 
   // The time bar belongs to the selected row: it closes when the selection leaves that row (a click
   // on another row, the row gone).
@@ -398,11 +427,25 @@ export function App({
     if (peekGone) setPeekId(undefined)
   }, [peekGone])
 
+  // A session that went away while its details view was open: back to the list (its peek, if it
+  // was opened from there, closes above).
+  const tasksGone = tasksView !== undefined && tasksRow === undefined
+  useEffect(() => {
+    if (tasksGone) setTasksView(undefined)
+  }, [tasksGone])
+
+  // A task that starts while the view is open joins what it shows, so it stays once it ends too.
+  const tasksJoined = tasksView !== undefined && tasksRunning.some((task) => !tasksView.shown.some((shown) => shown.taskId === task.taskId))
+  useEffect(() => {
+    if (!tasksJoined) return
+    setTasksView((current) => current && { ...current, shown: viewTasks(current.shown, tasksRunning).map((entry) => entry.task) })
+  }, [tasksJoined])
+
   // A running hold ends early, changing nothing, when the A or the Shift is released, the window
-  // loses the focus, the selection leaves its row, or the peek or the key help opens. Otherwise it completes after
+  // loses the focus, the selection leaves its row, or the peek, the details view or the key help opens. Otherwise it completes after
   // `AUTO_ACCEPT_HOLD_MS` from its first keydown (the key's auto-repeat does not restart it), and the
   // main process turns the mode on (`AutoAccept.set`). Turning it off needs no hold (`onKey`).
-  const holdOff = hold !== undefined && (hold.sessionId !== selectedItem || peekId !== undefined || helpOpen)
+  const holdOff = hold !== undefined && (hold.sessionId !== selectedItem || peekId !== undefined || tasksView !== undefined || helpOpen)
   useEffect(() => {
     if (holdOff) setHold(undefined)
   }, [holdOff])
@@ -451,13 +494,19 @@ export function App({
 
   /**
    * The keys while the peek is open: Space or Esc goes back to the list, Enter jumps to the session
-   * as on its row, the arrows, PageUp/PageDown and Home/End scroll the history. Every other key does
-   * nothing; the decision panel is not drawn meanwhile, so its key letters do nothing either.
+   * as on its row, → opens the session's background tasks while any runs (`isTasksKey`), the
+   * arrows, PageUp/PageDown and Home/End scroll the history. Every other key does nothing; the
+   * decision panel is not drawn meanwhile, so its key letters do nothing either.
    */
-  function onPeekKey(event: KeyboardEvent, id: string): void {
+  function onPeekKey(event: KeyboardEvent, id: string, tasks: readonly BackgroundTaskView[]): void {
     if (isPeekKey(event) || event.key === 'Escape') {
       event.preventDefault()
       closePeek(id)
+      return
+    }
+    if (isTasksKey(event)) {
+      event.preventDefault()
+      openTasks(id, 'peek', tasks)
       return
     }
     if (event.key === 'Enter') {
@@ -471,6 +520,102 @@ export function App({
       event.preventDefault()
       box.scrollTop = top
     }
+  }
+
+  /**
+   * Opens the details view of the session's background tasks, the oldest selected, when any runs;
+   * else nothing. As with the key help, an Esc or an Enter pressed before, still down, must not hide
+   * the overlay or jump on its release meanwhile, and the focus leaves a focused button. The finish
+   * is not counted as seen: the view does not show the turn's answer (the peek does).
+   */
+  function openTasks(sessionId: string, from: TasksView['from'], tasks: readonly BackgroundTaskView[]): void {
+    const shown = viewTasks([], tasks).map((entry) => entry.task)
+    const first = shown[0]
+    if (first === undefined) return
+    escapeHides.disarm()
+    jumpOnRelease.disarm()
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    setTasksView({ sessionId, from, taskId: first.taskId, shown })
+  }
+
+  /** Back from the details view to where it was opened: the peek, or the list with the session selected. */
+  function closeTasks(view: TasksView): void {
+    if (view.from === 'list') setSelectedId(view.sessionId)
+    setTasksView(undefined)
+  }
+
+  /**
+   * The keys while the details view is open (background-tasks.ts): ← or Esc goes back to where it
+   * was opened (that Esc is not armed to hide the overlay, `escapeHides`), ↑ ↓ move between the
+   * tasks, PageUp/PageDown and Home/End scroll the selected task, Enter jumps to the session as on
+   * its row, Delete asks to stop the selected task when it can be stopped (`isStoppable`); while it
+   * asks, Enter stops it (`sendStop`) and Esc closes the question. Every other key does nothing; the list, the peek and the decision panel are not drawn
+   * meanwhile, so their keys and its letters rest.
+   */
+  function onTasksKey(event: KeyboardEvent, view: TasksView): void {
+    // While the stop asks (Delete), only its two keys act, so it stops the task it asked about.
+    if (view.stop?.phase === 'confirm') {
+      event.preventDefault()
+      if (event.key === 'Escape') setTasksView((current) => current && { ...current, stop: undefined })
+      else if (event.key === 'Enter' && !event.repeat) sendStop(view.sessionId, view.stop.taskId)
+      return
+    }
+    if (isTaskStopKey(event)) {
+      event.preventDefault()
+      const taskId = tasksSelected?.task.taskId
+      if (taskId === undefined || !isStoppable(tasksSelected) || view.stop?.phase === 'sending') return
+      // An Enter still down from before must not jump on its release after the question.
+      jumpOnRelease.disarm()
+      setTasksView((current) => current && { ...current, stop: { taskId, phase: 'confirm' } })
+      return
+    }
+    if (isTasksBackKey(event)) {
+      event.preventDefault()
+      closeTasks(view)
+      return
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      if (!event.repeat) jumpOnRelease.arm(event.key, view.sessionId)
+      return
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      const taskIds = tasksList.map((entry) => entry.task.taskId)
+      const next = moveSelection(taskIds, tasksSelected?.task.taskId, event.key === 'ArrowDown' ? 1 : -1)
+      // A stop's result belongs to its task: another task selected drops it (not a stop that runs).
+      if (next !== undefined) {
+        setTasksView(
+          (current) => current && { ...current, taskId: next, stop: current.stop?.phase === 'sending' ? current.stop : undefined },
+        )
+      }
+      return
+    }
+    const box = tasksDetail.current
+    const top = box === null ? undefined : peekScrollTop(event.key, box)
+    if (box !== null && top !== undefined) {
+      event.preventDefault()
+      box.scrollTop = top
+    }
+  }
+
+  /**
+   * Sends the confirmed stop of a task (design §7.5) and shows its reply in the view's bar, if the
+   * view still shows that stop when it comes. A failed call counts as a failed stop, never as stopped.
+   */
+  function sendStop(sessionId: string, taskId: string): void {
+    setTasksView((current) => current && { ...current, stop: { taskId, phase: 'sending' } })
+    void window.claudeswitcher
+      .stopTask(sessionId, taskId)
+      .then(readTaskStopReply, (error: unknown): TaskStopReply => {
+        console.error('[overlay] could not stop the task', error)
+        return { ok: false, reason: 'stop-failed' }
+      })
+      .then((reply) => {
+        setTasksView((current) =>
+          current?.sessionId === sessionId && current.stop?.taskId === taskId ? { ...current, stop: { taskId, phase: 'done', reply } } : current,
+        )
+      })
   }
 
   /**
@@ -571,8 +716,12 @@ export function App({
         onHelpKey(event)
         return
       }
+      if (tasksView !== undefined && tasksOpen) {
+        onTasksKey(event, tasksView)
+        return
+      }
       if (peekRow !== undefined) {
-        onPeekKey(event, peekRow.sessionId)
+        onPeekKey(event, peekRow.sessionId, runningTasks(peekRow.session))
         return
       }
       const inSearch = searchField.current !== null && event.target === searchField.current
@@ -721,6 +870,14 @@ export function App({
         event.preventDefault()
         selectByUser(moveSelection(ids, selectedId, event.key === 'ArrowDown' ? 1 : -1))
       }
+      // → on a row whose session runs background tasks opens their details view (background-tasks.ts),
+      // whatever its marker. A row without them, and the group's header, which has no session, leave
+      // → to the group below. Not in the search field or a question form, as below.
+      if (isTasksKey(event) && selectedRowView !== undefined && runningTasks(selectedRowView.session).length > 0) {
+        event.preventDefault()
+        openTasks(selectedRowView.sessionId, 'list', runningTasks(selectedRowView.session))
+        return
+      }
       // ←/→ on the excluded group, as in a tree view (`groupArrow`). Not in the search field, whose
       // arrows move the cursor (`SEARCH_FIELD_KEYS` returned above), and not in a question form,
       // which keeps its own keys.
@@ -783,6 +940,8 @@ export function App({
     // What an app rule allowed since the last own prompt: a neutral tag only, never the mode's look.
     const ruleAllows = autoAccept.rules.get(row.sessionId)
     const rowHold = hold?.sessionId === row.sessionId ? hold : undefined
+    // The grey `háttér N` tag of a session whose turn is over but runs background tasks (background-tasks.ts).
+    const tasksTag = taskTag(row)
     const session = row.session
     return (
       <Fragment key={row.sessionId}>
@@ -831,6 +990,11 @@ export function App({
             {ruleAllows !== undefined && ruleAllows.allowed > 0 && (
               <span className="rule-tag" title={ruleTagTitle(ruleAllows.lastRule)}>
                 {ruleTagText(ruleAllows.allowed)}
+              </span>
+            )}
+            {tasksTag !== undefined && (
+              <span className="task-tag" title={tasksTag.title}>
+                {tasksTag.text}
               </span>
             )}
             {exclusionTags(row, place, exclusion, now).map((tag) => (
@@ -887,6 +1051,26 @@ export function App({
       {helpOpen ? (
         // In place of the list, the search, the panel and the peek: their keys rest meanwhile (App's `onKey`).
         <KeyHelp scrollRef={helpBody} />
+      ) : tasksView !== undefined && tasksRow !== undefined ? (
+        // In place of the list, the search, the panel and the peek: their keys rest meanwhile (App's `onKey`).
+        <ErrorBoundary
+          key={tasksRow.sessionId}
+          label="background tasks"
+          fallback={() => <p className="empty">{t('tasks.output.unreadable')}</p>}
+        >
+          <TasksPanel
+            sessionId={tasksRow.sessionId}
+            name={tasksRow.name}
+            marker={tasksRow.marker}
+            folder={rowFolder(tasksRow)}
+            tasks={tasksList}
+            selected={tasksSelected}
+            now={now}
+            subagents={tasksRow.session?.subagents}
+            scrollRef={tasksDetail}
+            stop={stopBar(tasksView.stop, tasksSelected?.task.taskId)}
+          />
+        </ErrorBoundary>
       ) : peekRow !== undefined ? (
         // In place of the list, the search and the panel: their keys rest meanwhile (App's `onKey`).
         <ErrorBoundary
@@ -902,6 +1086,7 @@ export function App({
             sessions={sessions}
             scrollRef={peekHistory}
             request={peekRequest(peekRow.decisions)}
+            tasks={runningTasks(peekRow.session).length}
           />
         </ErrorBoundary>
       ) : (
@@ -1014,12 +1199,12 @@ export function App({
           folder, shortened in the middle, the full path in the tooltip. Not while a decision panel
           shows (`panel`): its source line names the source and the request's working folder, and
           the panel's error stand-in (`JumpNotice` with `origin`) the source and this folder. Nor
-          while the peek shows: its header names the folder, and the selection may have moved to
-          another session meanwhile. When the width runs short the parts give way one after the
+          while the peek or the details view shows: its header names the folder, and the selection may
+          have moved to another session meanwhile. When the width runs short the parts give way one after the
           other, each cut with an ellipsis: the folder, then the plan usage, then the source; the
           right part never shrinks (`.status-bar` in styles.css).
         */}
-        {selectedRowView !== undefined && panel === undefined && peekRow === undefined && (
+        {selectedRowView !== undefined && panel === undefined && peekRow === undefined && !tasksOpen && (
           <span className="status-session">
             <SourceLabel source={selectedSource} agent={selectedAgent} />
             {selectedFolder !== undefined && (
@@ -1041,8 +1226,8 @@ export function App({
         )}
         <span className="status-checks">
           {/*
-            The key help's own keys while it shows (`help.keys`), or the peek's while it shows
-            (`PEEK_TEXT.keys`); the list has no hint here, the setup window tells about ? (`setup.keyHelp`).
+            The key help's own keys while it shows (`help.keys`), the details view's while it shows
+            (`TASKS_TEXT.keysFor`), or the peek's while it shows (`PEEK_TEXT.keys`); the list has no hint here, the setup window tells about ? (`setup.keyHelp`).
             Then the account's usage limit while one runs (`usageLimitStatusText`), the app's version,
             then the time of the heartbeat. The heartbeat is the only sign that
             the list is ALIVE and just has no change. The daemon does not resend an identical
@@ -1051,6 +1236,9 @@ export function App({
           */}
           {helpOpen ? (
             <span className="muted">{t('help.keys')}</span>
+          ) : tasksOpen ? (
+            // The details view's keys (`TASKS_TEXT.keysFor`), Delete only when the selected task can be stopped.
+            <span className="muted">{TASKS_TEXT.keysFor(isStoppable(tasksSelected))}</span>
           ) : (
             peekRow !== undefined && <span className="muted">{PEEK_TEXT.keys}</span>
           )}

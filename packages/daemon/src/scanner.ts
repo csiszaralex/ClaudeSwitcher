@@ -1,6 +1,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
+  type BackgroundTask,
   type LiveSession,
   type ProcessProbe,
   type SessionActivity,
@@ -234,19 +235,29 @@ async function readSubagents(
   )
 }
 
-/** The state read for one session: the main transcript's activity and its active subagents. */
+/**
+ * The state read for one session: the main transcript's activity, its active subagents, and the
+ * background tasks of its current process that still run.
+ */
 interface SessionReading {
   activity: SessionActivity
   subagents: SubagentReading[]
+  tasks: BackgroundTask[]
 }
 
+/** What a session whose transcript gave nothing gets: fresh objects, so no two sessions share one. */
+const nothingRead = (): SessionReading => ({ activity: {}, subagents: [], tasks: [] })
+
 /**
- * A full state snapshot: live sessions, paired windows, activity, active subagents.
+ * A full state snapshot: live sessions, paired windows, activity, active subagents, running
+ * background tasks.
  *
  * @param heldAgents the `agentId` of the subagents that have a pending decision now (the daemon takes
  * them from the broker). They are included even when they wrote long ago; see `readSubagents`.
- * @param transcripts where each session's transcript and activity come from: the daemon passes its
- * `createTranscriptCache`, which skips the search and the read while the transcript is unchanged.
+ * @param transcripts where each session's transcript, activity and running background tasks come
+ * from: the daemon passes its `createTranscriptCache`, which skips the search and the read while the
+ * transcript is unchanged, and reads only the appended lines for the tasks when it changed. The
+ * tasks count from the registry record's `startedAt`, the start of the session's current process.
  * The subagent listing is read on every scan either way: a subagent writes its own file, so the main
  * transcript's size and time say nothing about it.
  */
@@ -263,6 +274,8 @@ export async function scanSessions(
   activities: Map<string, SessionActivity>
   /** Holds only the sessions with at least one active subagent. */
   subagents: Map<string, SubagentReading[]>
+  /** Holds only the sessions with at least one running background task, in the order of their start records. */
+  tasks: Map<string, BackgroundTask[]>
 }> {
   // The probe's synchronous answers come from its latest snapshot, so it is refreshed first, in
   // parallel with the file reads. The refresh does not block and never rejects.
@@ -274,16 +287,16 @@ export async function scanSessions(
       try {
         // The tail, and for the senders of a turn that outgrew it, the lines back to its start
         // (core `readTranscriptActivity`), or the remembered reading of an unchanged transcript.
-        const reading = await transcripts.read(claudeDir, record.sessionId)
-        if (reading === undefined) return [record.sessionId, { activity: {}, subagents: [] }]
+        const reading = await transcripts.read(claudeDir, record.sessionId, record.startedAt)
+        if (reading === undefined) return [record.sessionId, nothingRead()]
         const subagents = await readSubagents(reading.transcript, now, heldAgents)
-        return [record.sessionId, { activity: reading.activity, subagents }]
+        return [record.sessionId, { activity: reading.activity, subagents, tasks: reading.tasks }]
       } catch (error) {
         // Defence in depth. `Promise.all` would drop the whole scan on a single rejection, so EVERY
         // session would vanish from the list because of one unreadable transcript. The callees are
         // best-effort already; this guards against a later change bringing in something that throws.
         console.error(`[scan] activity read failed for ${record.sessionId}`, error)
-        return [record.sessionId, { activity: {}, subagents: [] }]
+        return [record.sessionId, nothingRead()]
       }
     }),
   )
@@ -297,5 +310,6 @@ export async function scanSessions(
     subagents: new Map(
       entries.filter(([, reading]) => reading.subagents.length > 0).map(([id, reading]) => [id, reading.subagents]),
     ),
+    tasks: new Map(entries.filter(([, reading]) => reading.tasks.length > 0).map(([id, reading]) => [id, reading.tasks])),
   }
 }

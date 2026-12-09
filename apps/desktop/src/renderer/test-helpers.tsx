@@ -19,7 +19,7 @@ import type { SetupApi } from '../preload/setup-api.js'
 import type { AutoAcceptEntry } from '../shared/auto-accept.js'
 import type { DueEntry, ExcludedReply, TodoState, WeeklyReset } from '../shared/excluded-sessions.js'
 import { activeLanguage } from '../shared/i18n.js'
-import type { ConversationReply } from '../shared/overlay-channels.js'
+import type { ConversationReply, TaskOutputReply, TaskStopReply } from '../shared/overlay-channels.js'
 import { acknowledgeFinish, clearFinish, seenFinishesReply, type SeenFinish } from '../shared/session-finished.js'
 import { App } from './App.js'
 import { SHORTCUT_ARM_MS, TYPING_COOLDOWN_MS } from './key-guard.js'
@@ -51,6 +51,10 @@ export interface OverlaySetup {
   weeklyReset?: WeeklyReset
   /** The peek's reply (`OVERLAY_CHANNELS.conversation`); an empty history by default. */
   conversation?: ConversationReply
+  /** The details view's replies (`OVERLAY_CHANNELS.taskOutput`) by task id; `empty` for a task not named. */
+  taskOutput?: Readonly<Record<string, TaskOutputReply>>
+  /** The stop's reply (`OVERLAY_CHANNELS.stopTask`); one process stopped by default. */
+  taskStop?: TaskStopReply
   /**
    * The sessions already in the auto-accept mode, with their counts, and the ones an app rule
    * allowed for, with that count and the last rule (`main/allow-count.ts` `entries`).
@@ -228,6 +232,10 @@ function fakeApi(
       return Promise.resolve(true)
     }),
     conversation: vi.fn(() => Promise.resolve(setup.conversation ?? { ok: true, version: 'v1', entries: [] })),
+    taskOutput: vi.fn((_sessionId: string, taskId: string) =>
+      Promise.resolve(setup.taskOutput?.[taskId] ?? { ok: false, reason: 'empty' }),
+    ),
+    stopTask: vi.fn<ClaudeSwitcherApi['stopTask']>(() => Promise.resolve(setup.taskStop ?? { ok: true, processes: 1 })),
     hide: vi.fn(() => Promise.resolve()),
     openSettings: vi.fn(() => Promise.resolve()),
     openRules: vi.fn<ClaudeSwitcherApi['openRules']>(() => Promise.resolve()),

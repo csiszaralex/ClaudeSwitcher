@@ -483,6 +483,211 @@ its next record. Between two of its tools the row's text is the subagent's name 
 (renderer `format.ts` `summarize`): a `tool_result` clears the tool (`transcript.ts`
 `readActivityFromLines`), so no stale tool shows.
 
+#### Background tasks (measured 2026-12-09, Claude Code 2.1.215 to 2.4.0)
+
+A session can end its turn and still run a background Bash or PowerShell command or an async
+subagent. The app shows them as a tag on the row, a details view with the latest output, and a stop
+for Bash tasks. The design is `docs/superpowers/specs/2026-12-09-background-tasks-design.md`; this
+is the measured part and what was built. Read only, on the owner's machine: 171 main transcripts and
+1 286 subagent files under `~/.claude/projects` (records from 2026-07-21 to 2026-12-09), the registry
+files, the output files under `%TEMP%\claude`, and one process snapshot. The scripts are not in the
+repo; they print counts, key names and redacted shapes, never content.
+
+**The records.**
+
+- *A start.* A `Bash` or `PowerShell` `tool_use` (`input.command`, optionally `run_in_background`),
+  whose `tool_result` comes in a `user` record with a top-level `toolUseResult.backgroundTaskId` (a
+  9-character id) and for some versions `backgroundOutputPath`. Of 828 such results 663 belonged to a
+  `tool_use` with `run_in_background: true`; the other 165 were foreground calls Claude Code moved to
+  the background (161 after their timeout, 2 by the user, 2 to deliver a message). So the start is
+  the result's `backgroundTaskId`, never the `tool_use` flag. Counted again in the fix round
+  (2026-12-09 13:26 Budapest, 174 transcripts): 836 starts, 669 with `run_in_background: true` and no
+  move field, the other 167 without it and with `timedOutAfterMs` (163), `backgroundedByUser: true`
+  (2) or `backgroundedToDeliverMessage: true` (2). Such a task is flagged `moved`: its result record,
+  and so its `startedAt`, is written at the move (at least 120 s after its `tool_use` for the timed
+  out ones), so its `fut:` time counts from the move and its process cannot be matched (see
+  "Stopping a Bash task"). An async subagent: a `toolUseResult`
+  with `isAsync: true`, `agentId`, `description` (1 043 records, 996 agents). The record field names and
+  markers are core `background-tasks.ts`.
+- *An end.* `<task-notification><task-id>…</task-id>…<status>…</status>…</task-notification>`, in
+  up to three records per task: a `queue-operation` `enqueue`, then a `user` record (an idle
+  session: the notice starts a turn) or a `queued_command` attachment (a working one), both with
+  `origin.kind: "task-notification"`. An `enqueue` ends a task only when its text starts with the
+  tag (after any leading whitespace): all 2 440 `enqueue` records holding the tag did (fix round,
+  174 transcripts), and a prompt the user queued could quote a notice. The same origin also marks a
+  Stop hook's wake (§3.9) and Monitor events, so a notice ends a task only with a known `<task-id>` and a `<status>`. Statuses
+  seen: `completed` 1 848, `failed` 97, `stopped` 45, `killed` 3. `TaskStop` (222 calls) ends a task
+  with `toolUseResult.task_id` and a `Successfully stopped task` message and **no notice at all**
+  (200 of 200 Bash and 10 of 10 PowerShell tasks stopped so had none afterwards).
+- *How the tasks ended* (per distinct id, each transcript folded whole through the real
+  `createTaskTracker(0)`, every end record read; fix round, 2026-12-09 13:34 Budapest, 174
+  transcripts): Bash 711 started, 508 by notice, 200 by `TaskStop`, 3 with no end record; PowerShell
+  112, 101, 10, 1; async subagent 1 015, 1 013, 1, 1. Run time of the ones a notice ended: Bash p50
+  262 s, p90 1 689 s; PowerShell p50 651 s, p90 9 008 s; subagents p50 455 s, p90 4 240 s. (The
+  first count, 40, 5 and 23 with no end record, came from a script that did not read the
+  `queue-operation` records, which alone end some tasks.)
+- *Why the app cannot tell a server from awaited work.* A notice wakes an idle session whatever the
+  task was (815 notices came as a `user` record, each starting a turn), and the start records of a dev
+  server and of a build the agent waits for have the same shape. So the tag does not try; the
+  details view is for the owner to decide.
+
+**The session's process bounds the count.** A task of an earlier process of the same session (a
+reopened VS Code window resumes the session in a new process) may have no end record. The first
+count, at the snapshot of 11 registry sessions with a live `claude.exe`, named 48 such tasks; it did
+not read the `queue-operation` records, and a whole fold through the tracker leaves far fewer (fix
+round, 2026-12-09 13:34 Budapest: over the 13 registry records then, 1 task with no end record that
+started before its session's current process, 1 after it). None of the 48 had a process left, and
+the output files of all but one were gone. Claude Code's own note on a resume says such a task "may have been stopped (via the UI, Monitor timeout, or agent teardown),
+or it may have been running when the previous Claude Code process exited". The registry's
+`startedAt` came 0.4 s to 4.5 s after the process's creation time (11 of 11), so **a task counts only
+when its start record is stamped at or after `startedAt`**. Whether Claude Code kills its tasks when
+the process ends is not measured directly; the absence of any survivor is the evidence, and the live
+test measures it.
+
+**The tail is not enough.** The activity reads the last 256 KB (`TAIL_BYTES`). Between a start and its
+notice the transcript grew by Bash p50 41 KB, p90 380 KB, p99 3.6 MB (74 of 496 over 256 KB), and a
+dev server runs for hours. Since the current process started, the 11 live transcripts had grown by
+0 to 9.3 MB (6.7 hours); a pre-filtered scan of the largest whole transcript (264 MB) took 354 ms.
+So core `transcript.ts` `readBackgroundTasks(filePath, since)` reads back from the last complete
+line in `LOOKBACK_CHUNK_BYTES` (1 MB) pieces through the existing `linesBefore`, keeping only the
+lines `mayConcernTasks` passes, and stops at the first piece whose first line with a timestamp is
+older than `since`, or at its private `TASK_LOOKBACK_BYTES` (64 MB). A process older than that window
+loses its oldest tasks from the count: fewer, never a wrong one. The stop rule assumes the
+timestamps never go back, and they do (final review, 2026-12-09, 174 transcripts): 6 872 records in
+59 files are more than 60 s older than an earlier record of the same file (5 575 by more than 24 h,
+5 619 repeat an earlier `uuid`: re-appended copies, runs of 1.3 KB at the median, 16 MB at most). Such
+a run older than `since`, inside the current process's part and across a piece boundary, would hide
+every task started before it until the daemon restarts (fewer, never a wrong one). In the data it did
+no harm: for all 13 registry records the reader equalled a whole-file fold, and of 1 075 runs one
+(1.4 KB) was written while a task that later ended normally was alive and held a record more than
+1 h older than that task's start. It folds the kept lines through `createTaskTracker(since)` (core `background-tasks.ts`), which remembers the latest
+`TASK_TOOL_USES_KEPT` (256) `Bash` and `PowerShell` `tool_use` blocks for the command (a result
+whose `tool_use` it does not know starts no task), and never starts again an id that started or
+ended once (a subagent that a `SendMessage` continues after its notice shows as a working subagent
+through the existing listing). Both readers return `undefined` when they could not read, not "no
+tasks", so the daemon's cursor never goes on from a made-up offset. A command is cut at
+`TASK_COMMAND_MAX` (4 000; the longest of 828 measured was 3 519, p99 1 679) and flagged.
+
+**Where the tasks live.** Not in `SessionActivity`, which depends on the transcript's lines only
+(`transcript-cache.ts` relies on that): the tasks depend on the registry's `startedAt` and need a
+cursor across scans, so they travel beside the activity, as the subagents do: `scanner.ts`
+`scanSessions` returns a `tasks` map, `session-store.ts` puts `SessionView.backgroundTasks` on the
+view (ordered by `startedAt`, then `taskId`, present only when one runs). They change neither
+`status` nor `stoppedAt`: a session with a running dev server is idle, and its ✓ stays. The
+daemon's cursor is in "The transcript cache" under "Idle CPU".
+
+**The tag** (renderer `background-tasks.ts` `taskTag`) shows on the rows whose own turn is over
+(marker tone `done`, `seen`, `idle`, `limit`). Not on `waiting`, `choice`, `released`, `working` or
+`waits-on`: their marker already says the session is not done, and a ● row's tags compete with its
+request. An async subagent that writes keeps its session working and hides the ✓ already
+(`session-store.ts` `views`), so it counts in the tag only once its transcript has been quiet for
+`SUBAGENT_STALE_MS` (5 min) without a notice, which is exactly the case that looks done. The tray,
+the notifier, the kept finishes and the order do not read the tasks. Monitor tasks (30 starts against
+1 811 background starts; they write no output file) and background tasks started inside a subagent's
+own transcript (9 in 1 286 files) are not shown.
+
+**The output file.** `%TEMP%\claude\<project folder>\<session id>\tasks\<task id>.output` in all 1 811
+measured starts. The project folder was the encoded project path in the measured set but a
+16-hex-digit name in the owner's test of 2026-12-09, so nothing relies on its form; the file name is
+`<task id>.output` in all 1 811 and the session folder is the transcript's session id in all but 8
+PowerShell tasks. The file is not deleted when the task ends (104 of the ended Bash tasks of live
+sessions still had theirs), but most files of old tasks were gone. Of the 164 Bash and PowerShell
+files still there: size p50 174 B, p90 883 B, p99 4.6 KB, max 1.8 MB; no byte order mark, no NUL byte,
+valid UTF-8 in all; 32 held ANSI escape sequences, 25 CRLF. A subagent's `.output` is no log (112 of
+131 empty, 14 held JSONL of its side chain), so the view shows no lines for it. The path in the
+result text ends at `.output` followed by `.`, whitespace or the end (a path with a space is read
+whole); `backgroundOutputPath` equalled the text's path in 34 of 34 (fix round, 2026-12-09, 174
+transcripts). The tracker takes `backgroundOutputPath` when present, else the last path in the text:
+a moved call's text can hold the command's own output before Claude Code's sentence.
+
+The renderer never reads a file. `main/task-output.ts` `createTaskOutputReader` takes the session and
+its task from the daemon's mirror, guards the path (absolute, name exactly `<task id>.output`, parent
+folder `tasks`; a path it refuses gives `no-output`, with no log line, because the view asks every
+second), reads the last `TASK_OUTPUT_TAIL_BYTES` (64 KB), and shows the last `TASK_OUTPUT_LINES` (20)
+lines of at most `TASK_OUTPUT_LINE_MAX` (500) characters, without ANSI sequences. It remembers the
+last reply while the file's size and last write stay the same, so the poll reads only a changed file.
+One addition to the design: an ended task leaves the daemon's list at once, but its last lines may
+be written in the same second, so while the session is listed the reader keeps the path of a task it
+read once, checks it at every poll and reads it again whenever it changed, and the renderer keeps the
+last lines it showed (`keptOutput`). That path came from the mirror and passed the guard, so the
+renderer still cannot name a file. A task that left the list before the view showed its output has
+no kept path: the reply is `ended-unread` ("A feladat véget ért, mielőtt a kimenetét megnyitottad
+volna."), not a missing file.
+
+**Stopping a Bash task.** The measurement, read only, one process snapshot of 2026-12-09 00:25 UTC
+(01:25 Budapest):
+
+- Every Bash call, foreground or background, runs as a `bash.exe` child of the session's
+  `claude.exe` (the registry `pid`): `bash.exe -c "source <snapshot> … && { eval '<command>' < /dev/null; } && { … pwd -P >| <temp>/claude-<4 hex>-cwd; }"`, and below it a second `bash.exe` with
+  the same `-c` text and then the program. 14 `bash.exe` under the 11 live sessions, 13 with this
+  wrapper, 1 whose command line read as empty; none was orphaned.
+- The command line is a Windows command line, so the `-c` text is decoded by the `CommandLineToArgvW`
+  rules, and inside `eval '…'` a single quote is written `'"'"'`. Decoded so, the text equalled the
+  `tool_use` `input.command` exactly. Each of the 4 Bash tasks started after their process had exactly
+  one direct child `bash.exe` of the session's `claude.exe` with its exact command, created 10 ms to
+  33 ms before the task's start record, and no other process carried the command. All 4 were
+  started with `run_in_background`; a call Claude Code moves to the background later was created
+  when it started, long before its start record (at least 120 s for the timed out ones), so no
+  creation window can match it. The app flags such a task `moved` and does not offer to stop it
+  (`not-stoppable`): a limit, like the heredoc below. No identity of the task (id, output path) is
+  in any command line.
+- A Bash command with a heredoc is wrapped differently: measured on one call, the eval part ended
+  `'; }` without `< /dev/null`. The app refuses that shape (`wrapperCommandOf`), so such a task gives
+  `not-found`: safe, but a limit. The measurement is of one call.
+- `Win32_Process.CreationDate` holds whole microseconds: against `GetProcessTimes` on 12 processes it
+  was 0 to 9 FILETIME units (100 ns) lower, so the check uses `CIM_CREATION_SLACK` (10) and exact
+  equality would refuse every stop.
+- What an outside stop does to the session, measured once by the owner (2026-12-09, the test
+  project): `Stop-Process` ended the `node.exe` of a background `setInterval`. Claude Code wrote a
+  notice with `<status>failed</status>` (`failed with exit code 127`) and appended `[exited with code
+  127]` to the output file. The idle session woke for one turn, read the output, could not explain the
+  exit, and did not start the command again. One sample; step 127 of `docs/live-test.md` (the stop
+  of the "tick" task) measures it through the app. A `TaskStop` from inside gives no notice, and Claude Code's own memory reaper gives `killed` with a note
+  telling the agent not to restart it.
+
+The verdict: the process can be identified reliably enough, with guards that can only refuse (a
+changed wrapper, a second identical command or an unreadable command line makes the app say "not
+found" instead of stopping a wrong process). The sample is small: 4 running tasks, all in VS Code
+sessions; terminal sessions and PowerShell tasks were not running at the snapshot. Hence only Bash
+tasks are stoppable. Built in `main/task-stop.ts` `stopBackgroundTask`, after the owner's
+confirmation in the view and never otherwise:
+
+1. The session with a `pid` in the mirror, the task in its `backgroundTasks`, kind `bash`, not
+   `moved`, command not cut and not blank.
+2. One `Get-CimInstance Win32_Process -Filter "ParentProcessId=<pid>"` through an asynchronous
+   `execFile` of `powershell.exe -EncodedCommand` (a timeout, never a synchronous child process),
+   projected to `ProcessId`, `ParentProcessId`, `Name`, `CommandLine` and the creation time as a
+   FILETIME string (a JSON number would lose digits); the JSON is read field by field, and anything
+   malformed refuses (`query-failed`).
+3. The candidates: `Name` exactly `bash.exe`, the decoded eval text equal to the task's command, and a
+   creation within `TASK_ROOT_WINDOW_MS` (2 s) of its `startedAt`. Exactly one (`not-found`,
+   `ambiguous`).
+4. `process-probe.ts` `stopProcessTree`: one native Toolhelp32 snapshot and the clock right after
+   it, the root and its descendants by parent pid, a child kept only when created after its parent
+   (a reused pid fails this) and not after the snapshot (a listed child that exited and whose pid a
+   new process took before its creation time was read fails this), the whole tree stopped
+   top-down in the walk's breadth-first order (every process before any of its children, so no
+   process already stopped can start a new one), each through one handle
+   (`OpenProcess` with `PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION`, `GetProcessTimes`
+   against the recorded creation time, then `TerminateProcess` with exit code 1). A root whose creation no longer matches
+   stops nothing (`changed`); a tree that holds this app's own pid stops nothing (`not-stoppable`:
+   a repository build started from a task would kill the app mid-stop); a root that could not be
+   stopped is `stop-failed`. Limits it does not report: when the root cannot be stopped, the
+   descendants are stopped anyway, though the reply is `stop-failed`; a descendant whose parent
+   exited before the snapshot is not reachable by parent pid and survives, and a child that a
+   member starts after the snapshot but before its own stop is no member and survives, while the
+   reply says stopped.
+
+The refusal codes are `TASK_STOP_REFUSALS` in `shared/overlay-channels.ts`; `stop-failed` is the
+renderer's answer to a malformed reply too, so a malformed reply never reads as "stopped". The log
+line is `[tasks] stopped task <id> of session <id>: root pid <pid> created <ISO time>, <n> processes,
+command <first word>`: the command's first word only, since a command may hold a secret (the
+owner's decision): leading `NAME=value` assignments are skipped with their quoted values whole, and a
+first word that is not plainly a program name or path (`[A-Za-z0-9._\\/:-]` only, no `://`) is
+logged as `(hidden)`. Not measured: the koffi `TerminateProcess` binding and `terminateIfCreated`
+against a real process (no agent starts or stops one); step 127 of `docs/live-test.md` is the first
+run.
+
 ### 3.4 Hooks: measured in the VS Code extension
 
 The original text worked from the documentation. What follows is the **measured** behaviour
@@ -1618,6 +1823,19 @@ clock, no other session. Decisions:
   main transcript nor the folder's last write (measured 2026-11-21 on `C:` and `P:`: an append left
   the folder's `mtimeMs` unchanged, a new file changed it). Without a signal, every file is `stat`ed
   on every scan, as before, so a running subagent shows within one scan.
+- **The task cursor** (background tasks, 2026-12-09). The tasks of a session's current process are
+  read from the same transcript, but they need more than the entry holds, so each session has a
+  cursor in a map of its own: the transcript's path, `since` (the registry's `startedAt`), the byte
+  `offset` after the last complete line read, the `TaskTracker` that folded the lines before it, and
+  the file version of its own read (an empty activity is not remembered in the entry, but a cursor
+  must be). With the same path and the same `since`, an unchanged file reads nothing; a changed one
+  reads only the lines appended after the offset (`readAppendedTaskLines`, pre-filtered by
+  `mayConcernTasks`) into the tracker. Another path, another `since` (the session's process
+  restarted), a file shorter than the offset (replaced) or a failed read start anew with
+  `readBackgroundTasks`, a read back to `since` (the first scan after the daemon starts costs one
+  per session). `retain` drops the cursors with the entries. This is exact for an append-only file:
+  the tracker sees every line once, in order, whether they came in one read or in many. An unchanged
+  scan still costs one `stat`: the version from the activity check is reused for the cursor.
 - A known difference: if a second file of the same session appeared in another project folder
   while the remembered one still exists, the cache keeps the remembered one, where the search would
   take the first folder in `readdir` order.
@@ -1629,6 +1847,14 @@ wall, so about 1.9 s down to 0.8 s CPU per minute. Nearly all that is left is th
 the same cached rounds without it took 1 ms. The CPU is above the wall time because
 `process.cpuUsage` counts every thread, the `stat` calls of the thread pool and the garbage
 collector's included.
+
+**Not re-measured since the task cursor.** The numbers above are from 2026-11-21, before the
+background tasks. They were not measured again: what the code does is that an unchanged transcript
+still costs one `stat`, a changed one costs its appended lines pre-filtered by `mayConcernTasks`
+(the measurement of 2026-12-09 gave about 1.3 ms per MB, and 354 ms for the largest whole transcript,
+264 MB, once per session per daemon start), and the first scan reads one backward window per session.
+`scripts/measure/scan-cost.mjs` has a task column (the number of running tasks and the median read in
+ms), so the cost can be measured again on the real `~/.claude` by its owner.
 
 **The `[perf]` line** (`main/perf-log.ts`, a first piece of issue #11's counters). Every
 `PERF_LOG_INTERVAL_MS` (10 min) the main process logs one line of `key=value` fields
@@ -1837,5 +2063,8 @@ Electron 45, see §4 and `apps/desktop/package.json`.)
   sending prompts, which is not a goal).
 - An auto-approve / turbo mode. If it is ever needed, its place is the `DecisionBroker`.
 - Starting or stopping sessions, sending prompts. Claude Code does not take a prompt from outside
-  as the user's (§3.9).
+  as the user's (§3.9). Stopping a background Bash task from the details view is not stopping a
+  session: it ends one process tree of a running session after the owner's confirmation, the session
+  goes on and may take one more turn (§3.3, "Background tasks"). PowerShell tasks and subagents are
+  not stopped, and nothing stops a task without that confirmation.
 - Cross-platform support.

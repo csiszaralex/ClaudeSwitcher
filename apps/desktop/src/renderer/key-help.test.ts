@@ -77,11 +77,28 @@ describe('the help', () => {
     expect(keyHelpGroups()[0]?.lines).toContainEqual({ keys: 'R', text: "the rules of the row's project" })
   })
 
+  it("names → on the list and in the peek, and the background tasks view's keys in a group after the peek", () => {
+    const groups = keyHelpGroups()
+    expect(groups[0]?.lines).toContainEqual({ keys: '→', text: 'a session háttérfeladatai, ha futnak' })
+    expect(groups[2]?.title).toBe('Betekintés')
+    expect(groups[2]?.lines).toContainEqual({ keys: '→', text: 'a session háttérfeladatai, ha futnak' })
+    expect(groups[3]).toEqual({
+      title: 'Háttérfeladatok',
+      lines: [
+        { keys: '←, Esc', text: 'vissza oda, ahonnan megnyitottad' },
+        { keys: '↑ ↓', text: 'a feladatok között' },
+        { keys: 'PageUp PageDown Home End', text: 'a kimenet görgetése' },
+        { keys: 'Enter', text: 'ugrás a sessionhöz' },
+        { keys: 'Delete', text: 'a kijelölt Bash-feladat leállítása, megerősítés után' },
+      ],
+    })
+  })
+
   it('has every group and line in English too', () => {
     const hungarian = keyHelpGroups()
     useBuiltInLanguage('en')
     const english = keyHelpGroups()
-    expect(english.map((group) => group.title)).toEqual(['The list', 'Search', 'Peek', 'Decision panel', 'Question'])
+    expect(english.map((group) => group.title)).toEqual(['The list', 'Search', 'Peek', 'Background tasks', 'Decision panel', 'Question'])
     expect(english.map((group) => group.lines.length)).toEqual(hungarian.map((group) => group.lines.length))
     expect(english[0]?.lines).toContainEqual({ keys: '/ or Ctrl+K', text: 'search' })
   })

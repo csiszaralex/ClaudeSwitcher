@@ -1,4 +1,4 @@
-import type { PlanUsage, PlanUsageWindow, SessionView, SubagentView } from '@claudeswitcher/core'
+import type { BackgroundTaskView, PlanUsage, PlanUsageWindow, SessionView, SubagentView } from '@claudeswitcher/core'
 import type { DaemonState, PendingDecisionView } from '@claudeswitcher/daemon'
 import { isDecisionKind, isRecord } from '@claudeswitcher/core/browser'
 
@@ -64,6 +64,25 @@ function isSubagent(value: unknown): value is SubagentView {
     optionalString(value['description']) &&
     optionalString(value['runningTool']) &&
     optionalString(value['toolDetail'])
+  )
+}
+
+/**
+ * A running background task from the daemon (`SessionView.backgroundTasks`). Strict, as a subagent:
+ * the tag counts the list, and the details view shows the kind, the command and the run time, so a
+ * field of the wrong type drops the session instead of throwing at render time.
+ */
+function isBackgroundTask(value: unknown): value is BackgroundTaskView {
+  if (!isRecord(value)) return false
+  const kind = value['kind']
+  return (
+    typeof value['taskId'] === 'string' &&
+    (kind === 'bash' || kind === 'powershell' || kind === 'agent') &&
+    typeof value['command'] === 'string' &&
+    (value['commandCut'] === undefined || value['commandCut'] === true) &&
+    isFiniteNumber(value['startedAt']) &&
+    (value['moved'] === undefined || value['moved'] === true) &&
+    optionalString(value['outputFile'])
   )
 }
 
@@ -155,7 +174,11 @@ export function sanitizeState(payload: unknown): DaemonState | undefined {
         hasValidAgent(view['activity']) &&
         // Optional: present only with an active subagent. If present, every element has the shape
         // the row summary reads.
-        (view['subagents'] === undefined || (Array.isArray(view['subagents']) && view['subagents'].every(isSubagent))),
+        (view['subagents'] === undefined || (Array.isArray(view['subagents']) && view['subagents'].every(isSubagent))) &&
+        // Optional: present only while a background task runs. If present, every element has the
+        // shape the tag and the details view read.
+        (view['backgroundTasks'] === undefined ||
+          (Array.isArray(view['backgroundTasks']) && view['backgroundTasks'].every(isBackgroundTask))),
     ),
     // The daemon always sends it; its absence does not drop the sessions either, it means "no pending decision".
     decisions: Array.isArray(decisions) ? decisions.filter(isDecision) : [],

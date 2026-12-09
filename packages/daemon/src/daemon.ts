@@ -331,7 +331,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
           decisions.views().flatMap((view) => (view.agentId === undefined ? [] : [view.agentId])),
         )
         const snapshot = await scanSessions(claudeDir, probe, now, heldAgents, transcripts)
-        sessions.applySnapshot(snapshot.sessions, snapshot.activities, now, snapshot.subagents)
+        sessions.applySnapshot(snapshot.sessions, snapshot.activities, now, snapshot.subagents, snapshot.tasks)
         registryWatch.observe(
           snapshot.droppedRecords,
           snapshot.sessions.map(({ record }) => record.version),

@@ -3,6 +3,7 @@ import { t } from '../shared/i18n.js'
 import { useEffect, useLayoutEffect, useRef, useState, type JSX, type RefObject } from 'react'
 import type { ConversationReply } from '../shared/overlay-channels.js'
 import { senderName, type LinkedSession } from '../shared/prompt-links.js'
+import { TASKS_TEXT } from './background-tasks.js'
 import { shortenPath } from './format.js'
 import {
   PEEK_REFRESH_MS,
@@ -86,6 +87,8 @@ interface Props {
   scrollRef: RefObject<HTMLDivElement | null>
   /** The session's pending request (`peek.ts` `peekRequest`), shown in a bar at the bottom; `undefined` when none waits. */
   request: PeekRequest | undefined
+  /** How many background tasks the session runs (`SessionView.backgroundTasks`); a bar names them while any runs. */
+  tasks: number
 }
 
 /**
@@ -93,7 +96,7 @@ interface Props {
  * process every `PEEK_REFRESH_MS` and redraws only when the transcript changed (the reply's
  * `version`); it stays at the bottom only if the user was at the bottom.
  */
-export function PeekPanel({ sessionId, name, marker, folder, sessions, scrollRef, request }: Props): JSX.Element {
+export function PeekPanel({ sessionId, name, marker, folder, sessions, scrollRef, request, tasks }: Props): JSX.Element {
   const [reply, setReply] = useState<ConversationReply | undefined>()
   // Whether the next drawing scrolls to the bottom: on the first one, and when the user was there.
   const stick = useRef(true)
@@ -170,6 +173,12 @@ export function PeekPanel({ sessionId, name, marker, folder, sessions, scrollRef
           </span>
           {request.badge !== undefined && <span className="pending-count">{request.badge}</span>}
           <span className="peek-request-hint">{request.hint}</span>
+        </footer>
+      )}
+      {tasks > 0 && (
+        // Only a pointer: → opens the details view (App's `onPeekKey`).
+        <footer className="peek-tasks" role="status">
+          {TASKS_TEXT.peekBar(tasks)}
         </footer>
       )}
     </section>

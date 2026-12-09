@@ -103,6 +103,37 @@ describe('sanitizeState sessions', () => {
       { sessionId: 'k' },
     ])
   })
+
+  it('keeps a session carrying well-formed background tasks, and drops one whose task list is malformed', () => {
+    // Optional in `SessionView` (present only while one runs). If present, every element must have
+    // the shape the tag and the details view read.
+    const bash = { taskId: 'k3v9q2xw7', kind: 'bash', command: 'node server.js --port 4321', startedAt: 5, outputFile: String.raw`C:\t\tasks\k3v9q2xw7.output` }
+    const cut = { taskId: 'p0w3rsh3l', kind: 'powershell', command: 'Get-Date', commandCut: true, startedAt: 6 }
+    const agent = { taskId: 'a1b2c3d4e5f607182', kind: 'agent', command: 'Átnézi a kódot', startedAt: 7 }
+    const moved = { taskId: 'm0v3d8b2q', kind: 'bash', command: 'pnpm build', startedAt: 8, moved: true }
+    const payload = {
+      sessions: [
+        { sessionId: 'a', backgroundTasks: [bash, cut, agent, moved] },
+        { sessionId: 'b', backgroundTasks: 'sok' },
+        { sessionId: 'c', backgroundTasks: [null] },
+        { sessionId: 'd', backgroundTasks: [{ ...bash, taskId: 7 }] },
+        { sessionId: 'e', backgroundTasks: [{ ...bash, kind: 'monitor' }] },
+        { sessionId: 'f', backgroundTasks: [{ ...bash, command: undefined }] },
+        { sessionId: 'g', backgroundTasks: [{ ...bash, startedAt: 'most' }] },
+        { sessionId: 'h', backgroundTasks: [{ ...bash, startedAt: Number.NaN }] },
+        { sessionId: 'i', backgroundTasks: [{ ...bash, commandCut: false }] },
+        { sessionId: 'j', backgroundTasks: [{ ...bash, outputFile: 3 }] },
+        { sessionId: 'k', backgroundTasks: [] },
+        { sessionId: 'l' },
+        { sessionId: 'm', backgroundTasks: [{ ...moved, moved: false }] },
+      ],
+    }
+    expect(sessionsOf(payload)).toEqual([
+      { sessionId: 'a', backgroundTasks: [bash, cut, agent, moved] },
+      { sessionId: 'k', backgroundTasks: [] },
+      { sessionId: 'l' },
+    ])
+  })
 })
 
 describe('sanitizeState', () => {

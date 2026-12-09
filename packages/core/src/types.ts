@@ -156,6 +156,47 @@ export interface SubagentView {
   updatedAt: number
 }
 
+/**
+ * What runs a background task (`background-tasks.ts`): a `Bash` or a `PowerShell` command (started
+ * with `run_in_background`, or moved to the background by Claude Code), or an async subagent.
+ */
+export type BackgroundTaskKind = 'bash' | 'powershell' | 'agent'
+
+/**
+ * A background task of the session's current Claude Code process that has not ended, as the
+ * transcript tells it (`background-tasks.ts` `createTaskTracker`). Display only.
+ */
+export interface BackgroundTaskView {
+  /** The task's id: the `backgroundTaskId` of a command, the `agentId` of a subagent. The notices name it. */
+  taskId: string
+  kind: BackgroundTaskKind
+  /**
+   * A command's `tool_use` `input.command`, a subagent's `description`, at most
+   * `TASK_COMMAND_MAX` characters (`commandCut` when it was longer).
+   */
+  command: string
+  /** `true` when `command` was cut at `TASK_COMMAND_MAX`; absent when it is whole. */
+  commandCut?: true | undefined
+  /**
+   * When the task started (epoch ms): the `timestamp` of its start record, the `tool_result`. For a
+   * `moved` task that is the move, not the command's start.
+   */
+  startedAt: number
+  /**
+   * `true` when Claude Code moved a running foreground call to the background (after its timeout,
+   * by the user, or to deliver a message) instead of starting it there; absent otherwise. Its
+   * process was created long before `startedAt`, so the app cannot match it and does not offer to
+   * stop it.
+   */
+  moved?: true | undefined
+  /**
+   * The file Claude Code writes a command's output to, as the start's result names it
+   * (`toolUseResult.backgroundOutputPath`, else the last path in its text). Absent for a subagent (its `.output` is no log) and
+   * when the result named none.
+   */
+  outputFile?: string | undefined
+}
+
 export interface LiveSession {
   record: SessionRecord
   window?: IdeLock | undefined
@@ -204,4 +245,10 @@ export interface SessionView {
    * transcript was written within `SUBAGENT_STALE_MS`. Display only.
    */
   subagents?: SubagentView[] | undefined
+  /**
+   * The background tasks of the session's current process that still run, by `startedAt`, then
+   * `taskId`; present only when one runs. They change neither `status` nor `stoppedAt`: a session
+   * whose dev server runs is idle, and its finish stays. Display only.
+   */
+  backgroundTasks?: BackgroundTaskView[] | undefined
 }

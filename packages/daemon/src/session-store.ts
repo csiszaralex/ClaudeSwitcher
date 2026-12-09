@@ -1,7 +1,9 @@
 import {
+  byTaskStart,
   lastPathSegment,
   POLL_INTERVAL_MS,
   subagentWorking,
+  type BackgroundTaskView,
   type LiveSession,
   type SessionActivity,
   type SessionStatus,
@@ -115,6 +117,11 @@ export class SessionStore {
   #activities = new Map<string, SessionActivity>()
   /** The active subagents per session from the latest snapshot: shown, and counted for the status (`subagentWorking`). */
   #subagents: ReadonlyMap<string, readonly SubagentReading[]> = new Map()
+  /**
+   * The running background tasks per session from the latest snapshot. Shown only: they count for
+   * neither the status nor the "just finished" mark (`#statusOf`, `applySnapshot`).
+   */
+  #tasks: ReadonlyMap<string, readonly BackgroundTaskView[]> = new Map()
   readonly #waiting = new Map<string, WaitState>()
   /** Per session, the start of the oldest pending (or released but still open) decision. */
   #pending: ReadonlyMap<string, number> = new Map()
@@ -296,17 +303,22 @@ export class SessionStore {
   /**
    * @param subagents The active subagents per session, the most recently written first (from the
    * scanner). A missing entry means the session has no active subagent.
+   * @param tasks The running background tasks per session (from the scanner), in any order. A
+   * missing entry or an empty list means the session has none. They change neither the status nor
+   * the "just finished" mark: a session whose dev server runs is idle, and its finish stays.
    */
   applySnapshot(
     sessions: LiveSession[],
     activities: Map<string, SessionActivity>,
     now: number = Date.now(),
     subagents: ReadonlyMap<string, readonly SubagentReading[]> = new Map(),
+    tasks: ReadonlyMap<string, readonly BackgroundTaskView[]> = new Map(),
   ): void {
     const ids = new Set(sessions.map((s) => s.record.sessionId))
     this.#sessions = new Map(sessions.map((s) => [s.record.sessionId, s]))
     this.#activities = activities
     this.#subagents = subagents
+    this.#tasks = tasks
 
     // The kept finishes and the sessions running at quit first, so the clearing rules below apply to
     // what they restore, and the one emit of this snapshot already carries it.
@@ -499,6 +511,7 @@ export class SessionStore {
       const pending = this.#pending.get(sessionId)
       const registryWait = this.#registryWaitSince(sessionId)
       const subagents = this.#subagents.get(sessionId) ?? []
+      const tasks = this.#tasks.get(sessionId) ?? []
 
       views.push({
         sessionId,
@@ -520,6 +533,7 @@ export class SessionStore {
         // activity, and when it disappears the old Stop shows again.
         stoppedAt: subagents.length > 0 ? undefined : this.#stoppedAt.get(sessionId),
         ...(subagents.length > 0 ? { subagents: subagents.map(subagentView) } : {}),
+        ...(tasks.length > 0 ? { backgroundTasks: [...tasks].sort(byTaskStart) } : {}),
       })
     }
 

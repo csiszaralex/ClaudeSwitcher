@@ -371,3 +371,43 @@ describe('scanSessions: subagents', () => {
     expect(list.map((s) => s.agentId)).toEqual(['a1'])
   })
 })
+
+// An invented async subagent start in the measured shape (spec 2026-12-09-background-tasks §2.1).
+function asyncAgentStart(agentId: string, timestamp: string): string {
+  return JSON.stringify({
+    type: 'user',
+    timestamp,
+    message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_01AgentStart', content: [{ type: 'text', text: 'Async agent launched.' }] }] },
+    toolUseResult: { isAsync: true, status: 'async_launched', agentId, description: 'Review the parser' },
+  })
+}
+
+describe('scanSessions: background tasks', () => {
+  const transcript = (dir: string): string => path.join(dir, 'projects', 'encoded-alpha', 'sid-100.jsonl')
+
+  it("reports a session's running background tasks, and no entry for a session without one", async () => {
+    const dir = await fixture()
+    expect((await scanSessions(dir, aliveProbe)).tasks.size).toBe(0)
+
+    await writeFile(transcript(dir), asyncAgentStart('a1b2c3d4e5f607182', '2026-12-09T10:00:02.000Z') + '\n')
+    const { tasks } = await scanSessions(dir, aliveProbe)
+    expect([...tasks.keys()]).toEqual(['sid-100'])
+    expect(tasks.get('sid-100')).toEqual([
+      { taskId: 'a1b2c3d4e5f607182', kind: 'agent', command: 'Review the parser', startedAt: Date.parse('2026-12-09T10:00:02.000Z') },
+    ])
+  })
+
+  it("counts only the tasks started since the registry's start of the session process", async () => {
+    const dir = await fixture()
+    await writeFile(transcript(dir), asyncAgentStart('a1b2c3d4e5f607182', '2026-12-09T10:00:02.000Z') + '\n')
+    // The same session, its process started after the task: the task belonged to an earlier process.
+    await writeFile(
+      path.join(sessionsDir(dir), '100.json'),
+      JSON.stringify({
+        pid: 100, sessionId: 'sid-100', cwd: 'p:\proj\alpha',
+        startedAt: Date.parse('2026-12-09T10:00:03.000Z'), procStart: 'ps-100', name: 'alpha-01',
+      }),
+    )
+    expect((await scanSessions(dir, aliveProbe)).tasks.size).toBe(0)
+  })
+})
