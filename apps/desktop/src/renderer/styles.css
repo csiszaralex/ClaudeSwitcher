@@ -114,10 +114,12 @@ body {
   font-weight: 400;
   cursor: default;
 }
-/* The tags of a row's exclusion, such as `kizárt` (list-cleanup.ts `exclusionTags`), and the neutral
-   tag of what an app rule allowed (app-rule-tag.ts `ruleTagText`): no mode, so not the green `auto` tag. */
+/* The tags of a row's exclusion, such as `kizárt` (list-cleanup.ts `exclusionTags`), the neutral
+   tag of what an app rule allowed (app-rule-tag.ts `ruleTagText`): no mode, so not the green `auto` tag,
+   and the `háttér N` tag of a session's running background tasks (background-tasks.ts `taskTag`). */
 .excluded-tag,
-.rule-tag {
+.rule-tag,
+.task-tag {
   flex: none;
   margin-left: 4px;
   padding: 0 4px;
@@ -244,6 +246,31 @@ body {
 .peek-prompt .peek-code, .peek-message .peek-code { background: var(--raised); }
 .peek-tool { margin: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); font: 12px/1.4 Consolas, "Cascadia Mono", monospace; }
 .peek-note { margin: 2px 0 0; color: var(--text-faint); font-size: 12px; }
+/* The bar at the peek's bottom while the session runs background tasks (`TASKS_TEXT.peekBar`). */
+.peek-tasks { flex: none; padding: 6px 14px; border-top: 1px solid var(--raised); background: var(--panel); color: var(--text-dim); }
+
+/* The details view of the background tasks (→, TasksPanel.tsx) in place of the list or the peek: the
+   peek's header, one line per task, then the selected task's command and output, which scroll;
+   App's keys scroll them. */
+.tasks { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tasks-list { flex: none; max-height: 40%; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; border-bottom: 1px solid var(--raised); }
+.tasks-item { display: flex; gap: 8px; align-items: baseline; padding: 3px 14px; }
+.tasks-item.selected { background: var(--raised); }
+.tasks-item-kind { flex: none; color: var(--text-dim); }
+.tasks-item-command { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/1.4 Consolas, "Cascadia Mono", monospace; }
+.tasks-item-time { flex: none; margin-left: auto; color: var(--text-faint); }
+.tasks-item.ended .tasks-item-command, .tasks-item.ended .tasks-item-kind { color: var(--text-faint); }
+.tasks-detail { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 14px 10px; }
+.tasks-command, .tasks-output {
+  margin: 4px 0 8px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--panel);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: 12px/1.4 Consolas, "Cascadia Mono", monospace;
+}
+.tasks-output { background: var(--bg); }
 
 /* The key help (?, KeyHelp.tsx) in place of the list: the groups in two columns, each line the keys
    and what they do; it scrolls with the peek's keys only if it does not fit. */

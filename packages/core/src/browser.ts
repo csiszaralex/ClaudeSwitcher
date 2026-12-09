@@ -14,3 +14,5 @@ export * from './subagent.js'
 export * from './tool-detail.js'
 export * from './tool-names.js'
 export * from './usage-limit.js'
+// Only the order of the tasks: the renderer reads no transcript.
+export { byTaskStart } from './background-tasks.js'

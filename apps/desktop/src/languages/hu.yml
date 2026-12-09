@@ -409,6 +409,7 @@ messages:
   help.group.list: "A lista"
   help.group.search: "Keresés"
   help.group.peek: "Betekintés"
+  help.group.tasks: "Háttérfeladatok"
   help.group.panel: "Döntési panel"
   help.group.question: "Kérdés"
   help.list.moveKeys: "↑ ↓"
@@ -426,6 +427,8 @@ messages:
   help.list.todo: "teendő jelölés: egyszeri, tartós, nincs"
   help.list.groupKeys: "← →"
   help.list.group: "a kizárt csoport nyitása, zárása"
+  help.list.tasksKeys: "→"
+  help.list.tasks: "a session háttérfeladatai, ha futnak"
   help.list.autoKeys: "Shift+A"
   help.list.auto: "automatikus engedélyezés: {seconds} mp nyomva tartva be, egy nyomással ki"
   help.list.search: "keresés"
@@ -448,6 +451,16 @@ messages:
   help.peek.jump: "ugrás a sessionhöz"
   help.peek.scrollKeys: "↑ ↓ PageUp PageDown Home End"
   help.peek.scroll: "görgetés"
+  help.peek.tasksKeys: "→"
+  help.peek.tasks: "a session háttérfeladatai, ha futnak"
+  help.tasks.backKeys: "←, Esc"
+  help.tasks.back: "vissza oda, ahonnan megnyitottad"
+  help.tasks.moveKeys: "↑ ↓"
+  help.tasks.move: "a feladatok között"
+  help.tasks.scrollKeys: "PageUp PageDown Home End"
+  help.tasks.scroll: "a kimenet görgetése"
+  help.tasks.jumpKeys: "Enter"
+  help.tasks.jump: "ugrás a sessionhöz"
   help.panel.letters: "a gomb, amelyiken a betű áll"
   help.panel.tabKeys: "Tab"
   help.panel.tab: "a gombok között"
@@ -478,6 +491,30 @@ messages:
   peek.decideInVSCode: "Döntés: VS Code-ban"
   peek.images:
     other: "({count} kép)"
+
+  # The background tasks: the row's tag, the details view and the peek's bar (renderer/background-tasks.ts).
+  tasks.tag:
+    other: "háttér {count}"
+  tasks.tagTitle:
+    other: "{count} háttérfeladat fut még. Részletek: →"
+  tasks.title: "{name} háttérfeladatai"
+  tasks.kind.bash: "Bash"
+  tasks.kind.powershell: "PowerShell"
+  tasks.kind.agent: "Subagent"
+  tasks.runningFor: "fut: {time}"
+  tasks.ended: "véget ért"
+  tasks.none: "Már nem fut háttérfeladat."
+  tasks.commandCut: "… a parancs itt le van vágva."
+  tasks.keys: "Vissza: ← vagy Esc · Feladat: ↑ ↓ · Ugrás: Enter"
+  tasks.peekBar:
+    other: "Háttérben fut: {count} · Részletek: →"
+  tasks.output.missing: "A kimenet fájlja nincs meg."
+  tasks.output.empty: "A kimenet még üres."
+  tasks.output.unreadable: "Nem sikerült beolvasni a kimenetet."
+  tasks.output.ended-unread: "A feladat véget ért, mielőtt a kimenetét megnyitottad volna."
+  tasks.output.cut:
+    other: "Az utolsó {count} sor."
+  tasks.agentNoOutput: "A subagentnek nincs olvasható kimenete."
 
   # The decision panel: its kind, its buttons and its texts.
   decision.kind.tool: "Engedélyt kér"

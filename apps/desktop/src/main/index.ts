@@ -57,7 +57,7 @@ import { errorMessage } from '../shared/error-message.js'
 import { refusalText } from '../shared/decision-refusal.js'
 import { t, type Language } from '../shared/i18n.js'
 import { acknowledgeFinish, clearFinish, seenFinishesReply, type SeenFinish } from '../shared/session-finished.js'
-import { OVERLAY_CHANNELS, type ConversationReply } from '../shared/overlay-channels.js'
+import { OVERLAY_CHANNELS, type ConversationReply, type TaskOutputReply } from '../shared/overlay-channels.js'
 import { isSetupTab, SETUP_CHANNELS, type InstallReply } from '../shared/setup-channels.js'
 import { settingsToAsk } from '../shared/settings.js'
 import { hotkeyLogText } from './hotkey.js'
@@ -89,6 +89,7 @@ import { createQuitSequence } from './quit-sequence.js'
 import { createRulesService } from './rules-service.js'
 import { SEEN_JUMP_HOLD_MS, SEEN_POLL_MS, createSeenWatch, showsSessionTab, watchesSeen } from './seen-elsewhere.js'
 import { createSettingsService } from './settings-service.js'
+import { createTaskOutputReader } from './task-output.js'
 import { parseSaveRequest, registerRulesIpc, saveSetup, setupState, type SaveResult } from './setup-ipc.js'
 import { createSetupWindowController } from './setup-window.js'
 import { createStateRelay, type StateSource } from './state-relay.js'
@@ -832,6 +833,17 @@ async function startApp(): Promise<void> {
       return readConversation(sessionId)
     },
     (): ConversationReply => ({ ok: false, reason: 'unknown-session' }),
+  )
+
+  // The background tasks' details view: the last lines of a task's output file, the file taken from
+  // the task in the daemon's mirror, so the renderer cannot name any file (`task-output.ts`).
+  const readTaskOutput = createTaskOutputReader({ state: () => running.state() })
+  handleFrom(
+    RENDERER,
+    OVERLAY_CHANNELS.taskOutput,
+    // IPC input: the renderer may send anything; the reader checks both ids.
+    (sessionId: unknown, taskId: unknown): Promise<TaskOutputReply> => readTaskOutput(sessionId, taskId),
+    (): TaskOutputReply => ({ ok: false, reason: 'unknown-session' }),
   )
 
   // Esc, and the hide after the last decision: the user is done with the list, so the focus goes
