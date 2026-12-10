@@ -1,6 +1,6 @@
 # A tulajdonos élő tesztje
 
-Ez a fájl a tulajdonos élő tesztjének egyetlen otthona. A mostani változata mindent lefed, ami a v0.16.0 (az utolsó teljes élő teszt, 2026-11-20) óta jött: a #59 és a #97 közötti PR-okat, a v0.38.0-ig. Egy menet, sorrendben, a `P:\08_Apps\cs-spike` tesztprojektben. A szabályok része (R szakasz) a szabályok tervének (`docs/superpowers/specs/2026-12-03-rules-design.md`) korábbi 7. fejezete, ide költöztetve.
+Ez a fájl a tulajdonos élő tesztjének egyetlen otthona. A mostani változata mindent lefed, ami a v0.16.0 (az utolsó teljes élő teszt, 2026-11-20) óta jött: a #59 és a #101 közötti PR-okat, a v0.40.0-ig. Egy menet, sorrendben, a `P:\08_Apps\cs-spike` tesztprojektben. A szabályok része (R szakasz) a szabályok tervének (`docs/superpowers/specs/2026-12-03-rules-design.md`) korábbi 7. fejezete, ide költöztetve.
 
 Minden lépésnél: **Teendő**, aztán **Elvárt**. Ha valami eltér, írd meg a lépés számát, mit láttál, és a napló idevágó sorát (lásd a Visszajelzést a végén). A „lista” a gyorsbillentyűvel (alapból Shift+Alt+Space) nyíló ablak, a kód és a régebbi szövegek overlaynek is hívják.
 
@@ -19,8 +19,8 @@ A szabályok részének mérési pontjai (a terv és a `docs/design.md` ezekre L
 
 ## Előkészítés
 
-1. **Teendő:** telepítsd a v0.38.0-t. A telepített app maga is felajánlja („Frissítés elérhető”, **Frissítés most**), vagy a tray menüben **Frissítés keresése most**; ha egyik sem, a GitHub release-ből a `ClaudeSwitcher-Setup-0.38.0.exe`. **Elvárt:** a lista állapotsorának jobb szélén `0.38.0 · ellenőrizve: …`. A Start menü parancsikonján a logó egy arany, lekerekített négyzet sötét ⇄ jellel, a tray ikon éles (nem homályos) pötty.
-2. **Teendő:** nyisd meg a naplót (tray, **Napló megnyitása**) egy olyan szerkesztőben, amely újratölti a változást, és ne a cs-spike VS Code-ablakában. **Elvárt:** a futás egyik első sora `[claudeswitcher] start: version 0.38.0, packaged, electron …`.
+1. **Teendő:** telepítsd a v0.40.0-t. A telepített app maga is felajánlja („Frissítés elérhető”, **Frissítés most**), vagy a tray menüben **Frissítés keresése most**; ha egyik sem, a GitHub release-ből a `ClaudeSwitcher-Setup-0.40.0.exe`. **Elvárt:** a lista állapotsorának jobb szélén `0.40.0 · ellenőrizve: …`. A Start menü parancsikonján a logó egy arany, lekerekített négyzet sötét ⇄ jellel, a tray ikon éles (nem homályos) pötty.
+2. **Teendő:** nyisd meg a naplót (tray, **Napló megnyitása**) egy olyan szerkesztőben, amely újratölti a változást, és ne a cs-spike VS Code-ablakában. **Elvárt:** a futás egyik első sora `[claudeswitcher] start: version 0.40.0, packaged, electron …`.
 3. **Teendő:** tray, jobb klikk, **Állapot**. **Elvárt:** csak olvasható sorok, ebben a sorrendben:
     - „Daemon: fut (pid N), újraindítások eddig: 0”;
     - „Folyamatfigyelés: natív” (ha „Folyamatfigyelés: PowerShell (tartalék)”, írd meg);
@@ -375,7 +375,7 @@ Ez a két lépés a daemon külön folyamatát (Electron utility process) és a 
 
 ## T. Háttérfeladatok
 
-A teszt session ebben a részben a teszt-A. Ehhez a részhez a háttérfeladatokat tartalmazó build kell, nem az 1. lépésben telepített. A háttérparancs kétmásodpercenként kiír egy sort. A parancsokat a külön PowerShell-ablakban futtasd (lásd az 5. lépést).
+A teszt session ebben a részben a teszt-A. A háttérparancs kétmásodpercenként kiír egy sort. A parancsokat a külön PowerShell-ablakban futtasd (lásd az 5. lépést).
 
 123. **Teendő:** a teszt-A-ban küldd el, és állj félre:
     ```text
