@@ -754,6 +754,15 @@ test and the permission spike).
   `tool_use_id`), or `PostToolUseFailure` if the started tool ended with an error. If the turn
   ends in the meantime, the session's `Stop` / `SessionEnd`, for a subagent the `SubagentStop`,
   closes the row (§7 `DecisionBroker`).
+- **The registry shows a native allow at once** (measured 2026-12-27, Claude Code 2.1.358, VS Code,
+  `scripts/measure/registry-status.mjs`). `status` turned `waiting` when the prompt opened and `busy`
+  at the Yes, 42 s before the allowed command and its turn ended; the same after an allow from the
+  app. Two Bash calls sent in parallel asked one after the other, the second when the first had
+  run. So a command that runs for a minute no longer keeps its answered row: after a scan
+  `DecisionBroker.answeredElsewhere` closes the request once the registry has shown `busy` since after
+  it, for `BUSY_SETTLE_MS`. Only the main agent's request, and only when it is the session's only one:
+  how the registry behaves with several open prompts, or a subagent's, is not measured, and those
+  still wait for their `PostToolUse`. The row goes within about 4 s (one poll and the settle time).
 - **A native No or Esc in VS Code** (measured, 2026-10-25): **no hook arrives at all**, no `Stop`,
   no `PostToolUse`, no `Notification`. Instead Claude Code **aborts the held `PermissionRequest`
   connection**. The broker closes the row on the abort, and if the session has no other pending
@@ -1141,7 +1150,8 @@ PermissionRequest ─→ PendingDecision, the HTTP response suspended
    THE FIRST DECISION WINS, from three sources:
    ├─ the app (overlay,  → HTTP response: allow / deny (+ updatedInput / updatedPermissions)
    │   or its auto-accept mode at once: a plain allow, see §7 "Auto-accept per session")
-   ├─ VS Code / phone    → the daemon learns it from PostToolUse/PostToolUseFailure (allow), from
+   ├─ VS Code / phone    → the daemon learns it from the registry's `busy` or from
+   │                       PostToolUse/PostToolUseFailure (allow), from
    │                       the aborted connection (native No/Esc, §3.4), or from
    │                       Stop/SessionEnd/SubagentStop (the end of the turn);
    │                       the pending request gets an empty 200, which Claude Code drops
@@ -1264,9 +1274,8 @@ Not IO-free; the Node-free part is available through the `/browser` entry point 
   and at the first scan after `ALLOW_WORKING_MS` (three polls, 9 s: room for a slow or failed scan;
   for a record without a status, before Claude Code 2.1.296, it is the only end besides the hooks).
   A wait shows over it. A deny does not mark: after one Claude Code usually goes on with the reason,
-  but the code does not know that. A native allow is not marked either: the daemon learns of it
-  only from its `PostToolUse`, after the tool ran. Not measured live: that the registry's status
-  changes right after an allow (the same open point as the acknowledgement watch, "Diagnostics").
+  but the code does not know that. A native allow is not marked either: the registry's
+  `busy`, from which the daemon learns of it, already shows the session working (§3.4).
 - ~~**`PresencePolicy`**~~: **removed** (§6).
 - ~~**`Watchers`**: file watchers with a debounce.~~ There is no file watcher: the daemon re-reads
   the registry, the locks and the transcripts every `POLL_INTERVAL_MS` (3 s), and also right
@@ -1973,7 +1982,7 @@ sends it over (`diagnostic`), and main counts every event in one place, `main/di
 | `unknownTypes`: `Notification` hooks of a type the app does not know | daemon `daemon.ts` `onNotification`, against `notification-types.ts` (every type Claude Code 2.1.332 sends, read from its bundled `claude.exe` on 2026-12-01) | each type once per run, by name |
 | `newVersions`: a Claude Code version seen first | daemon `createRegistryWatch`, from the live sessions' registry `version` after every scan; main counts a version once per run, across host restarts | each version once per run |
 | `unacked`: a decision of the app (the user's or auto-accept's) that Claude Code did not acknowledge within `ACK_TIMEOUT_MS` (10 s) | daemon `ack-watch.ts` `createAckWatch` | each one, with the session and the tool's name |
-| `closed`: why a held request ended | daemon `decision-broker.ts` `onClose` (`decided`, `auto-accepted`, `tool-ran`, `turn-ended`, `subagent-stopped`, `session-ended`, `client-closed`, `released`, `session-gone`, `shutdown`); main `daemon-client.ts` for `host-lost` (a request the mirror held when its host was lost) | no |
+| `closed`: why a held request ended | daemon `decision-broker.ts` `onClose` (`decided`, `auto-accepted`, `answered-elsewhere`, `tool-ran`, `turn-ended`, `subagent-stopped`, `session-ended`, `client-closed`, `released`, `session-gone`, `shutdown`); main `daemon-client.ts` for `host-lost` (a request the mirror held when its host was lost) | no |
 
 - *Acknowledged.* The issue asked for "no `PostToolUse` or `Stop` within 10 s". A tool the app
   allowed may run longer than that, and no hook comes until it ends, so that alone would count
@@ -1982,8 +1991,8 @@ sends it over (`diagnostic`), and main counts every event in one place, `main/di
   `StopFailure`, `SubagentStop`, `SessionEnd`), and, when the time is up, a registry `status` that
   changed after the decision (`statusUpdatedAt`, §3.1). Not the `Notification`: its
   `permission_prompt` comes about 6 s late even for a request the app decided
-  (`LATE_PROMPT_WINDOW_MS`). Not measured live: that the registry's status changes once an allowed
-  tool starts, and how often a real decision ends up counted.
+  (`LATE_PROMPT_WINDOW_MS`). That the registry's status changes at an allow is
+  measured since (2026-12-27, §3.4). Not measured: how often a real decision ends up counted.
 - *A released request counts twice:* once as `released` (its hook got the empty 200), and again
   when its row closes, by that reason. The status submenu shows the releases apart.
 - *No secret, no command.* An event carries kinds, reasons, Claude Code's own type and version

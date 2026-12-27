@@ -12,6 +12,8 @@ import { truncate } from '@claudeswitcher/core'
  * Why a held permission request ended (`DecisionBroker.onClose`):
  * - `decided`: the user's decision in the app (`decide`);
  * - `auto-accepted`: the auto-accept mode's decision (`AutoDecider`);
+ * - `answered-elsewhere`: the registry showed the session at work again after the request, so it was
+ *   allowed at the session's own prompt (`DecisionBroker.answeredElsewhere`);
  * - `tool-ran`: a `PostToolUse` or `PostToolUseFailure` of its call, so it was answered elsewhere (VS
  *   Code, the terminal, the phone), or after its release;
  * - `turn-ended`: the main agent's turn ended (`Stop`, `StopFailure`);
@@ -27,6 +29,7 @@ import { truncate } from '@claudeswitcher/core'
 export type CloseReason =
   | 'decided'
   | 'auto-accepted'
+  | 'answered-elsewhere'
   | 'tool-ran'
   | 'turn-ended'
   | 'subagent-stopped'

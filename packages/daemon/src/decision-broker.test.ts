@@ -3,6 +3,7 @@ import { hookPayload, parsedPayload } from '@claudeswitcher/core/testing'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ABSENT_SESSION_GRACE_MS,
+  BUSY_SETTLE_MS,
   DecisionBroker,
   type AutoDecider,
   type BrokerClock,
@@ -678,6 +679,57 @@ describe('DecisionBroker.onClose', () => {
     void broker.hold(main)
     broker.sessionEnded(main.sessionId)
     expect(reasons).toEqual(['tool-ran', 'subagent-stopped', 'turn-ended', 'session-ended'])
+  })
+
+  it('closes a request the registry shows as answered at the prompt, with an empty answer and as its session\'s change', async () => {
+    const clock = fakeClock()
+    const { broker, reasons } = closing(clock)
+    const request = parsedPayload('permissionRequest_bash')
+    const answer = observe(broker.hold(request))
+    const changes: DecisionChange[] = []
+    broker.onChange((change) => changes.push(change))
+    clock.advance(5_000)
+    const yes = clock.now()
+    clock.advance(BUSY_SETTLE_MS)
+    broker.answeredElsewhere(new Map([[request.sessionId, yes]]))
+    expect(broker.views()).toEqual([])
+    expect(reasons).toEqual(['answered-elsewhere'])
+    expect(changes).toEqual([{ abortedSessionId: request.sessionId }])
+    await Promise.resolve()
+    expect(answer).toEqual({ done: true, value: undefined })
+  })
+
+  it('keeps a request while the busy state does not prove an answer', () => {
+    const clock = fakeClock()
+    const { broker } = closing(clock)
+    const request = parsedPayload('permissionRequest_bash')
+    const askedAt = clock.now()
+    void broker.hold(request)
+    clock.advance(5_000)
+    // Busy since before the request, or at its very time: the turn that asks.
+    broker.answeredElsewhere(new Map([[request.sessionId, askedAt - 1]]))
+    broker.answeredElsewhere(new Map([[request.sessionId, askedAt]]))
+    // Not settled yet, and another session's.
+    broker.answeredElsewhere(new Map([[request.sessionId, clock.now() - BUSY_SETTLE_MS + 1]]))
+    broker.answeredElsewhere(new Map([['another-session', askedAt + 1]]))
+    expect(broker.views()).toHaveLength(1)
+  })
+
+  it('keeps a subagent\'s request, and every one while the session has several', () => {
+    const clock = fakeClock()
+    const { broker } = closing(clock)
+    const main = parsedPayload('permissionRequest_bash')
+    const subagent = { ...parsedPayload('permissionRequest_subagent'), sessionId: main.sessionId }
+    void broker.hold(subagent)
+    const yes = clock.now() + 1
+    clock.advance(5_000)
+    broker.answeredElsewhere(new Map([[main.sessionId, yes]]))
+    expect(broker.views()).toHaveLength(1)
+    void broker.hold(main)
+    const later = clock.now() + 1
+    clock.advance(5_000)
+    broker.answeredElsewhere(new Map([[main.sessionId, later]]))
+    expect(broker.views()).toHaveLength(2)
   })
 
   it('reports a closed connection, the release, the vanished session and the shutdown', () => {
