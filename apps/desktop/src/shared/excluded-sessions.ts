@@ -70,7 +70,7 @@ export interface WeeklyReset {
 }
 
 /**
- * The reply of `excludedSessions`, `setExcluded`, `setExcludedUntil`, `clearDue` and `setTodo`, and
+ * The reply of `excludedSessions`, `setExcluded`, `setExcludedUntil`, `clearDue`, `setTodo` and `setMuted`, and
  * the payload of `excludedChanged`.
  */
 export interface ExcludedReply {
@@ -85,6 +85,8 @@ export interface ExcludedReply {
   due: DueEntry[]
   /** The sessions with a to-do mark set by hand (T), until the mark ends. */
   todo: TodoEntry[]
+  /** The sessions muted by hand (N), in the order they were muted. */
+  muted: string[]
   /** The weekly reset from `config.json`, when it is set there. */
   weeklyReset?: WeeklyReset
 }

@@ -2,6 +2,7 @@ import type { SessionStatus } from '@claudeswitcher/core'
 import type { WeeklyReset } from '../shared/excluded-sessions.js'
 import { t } from '../shared/i18n.js'
 import type { MarkerTone } from './session-marker.js'
+import { muteTag } from './mute-mark.js'
 import { filterRows, type SearchableRow } from './session-search.js'
 import { todoTag, type TodoView } from './todo-mark.js'
 import { untilClock } from './until-time.js'
@@ -166,6 +167,8 @@ export interface ExclusionState {
    * the done key and an exclusion leave it alone.
    */
   todo: ReadonlyMap<string, TodoView>
+  /** The sessions muted by hand (N, `mute-mark.ts`). */
+  muted: ReadonlySet<string>
   /** The weekly reset from `config.json`, for the bar's preset and the `limit` phrase; `undefined` while not set. */
   weeklyReset: WeeklyReset | undefined
 }
@@ -244,7 +247,7 @@ export function dueTimes(exclusion: ExclusionState): ReadonlyMap<string, number>
  * too. On a session that came back because it started running (not excluded any more), the
  * `kizárt, de fut` tag; on one whose time has passed (`dueMarkOf`), the `teendő` tag; on one with a
  * to-do mark set by hand, wherever the row shows, its own tag (`todo-mark.ts` `todoTag`), which
- * takes the due tag's place, so a row shows one to-do tag. A row without a session carries none.
+ * takes the due tag's place, so a row shows one to-do tag; and on a muted one the `néma` tag. A row without a session carries none.
  */
 export function exclusionTags(row: GroupableRow, place: RowPlace, exclusion: ExclusionState, now: number): RowTag[] {
   if (row.session === undefined) return []
@@ -264,6 +267,7 @@ export function exclusionTags(row: GroupableRow, place: RowPlace, exclusion: Exc
   if (due !== undefined) tags.push({ text: EXCLUDED_TEXT.dueTag, title: EXCLUDED_TEXT.dueTitle(due, now), due: true })
   const todo = exclusion.todo.get(row.sessionId)
   if (todo !== undefined) tags.push(todoTag(todo.mark))
+  if (exclusion.muted.has(row.sessionId)) tags.push(muteTag())
   return tags
 }
 

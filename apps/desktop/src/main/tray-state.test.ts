@@ -40,8 +40,9 @@ function input(
   decisions: TrayDecision[],
   acknowledged = new Map<string, SeenFinish>(),
   excluded: ReadonlySet<string> = new Set(),
+  muted: ReadonlySet<string> = new Set(),
 ): TrayInput {
-  return { sessions, decisions, acknowledged, excluded, now: NOW }
+  return { sessions, decisions, acknowledged, excluded, muted, now: NOW }
 }
 
 describe('trayState', () => {
@@ -119,6 +120,14 @@ describe('trayState: working sessions', () => {
     const recipient = (status: TraySession['status']): TraySession => ({ ...working, status, activity: { promptedBy: [{ pipe }] } })
     expect(trayState(input([sender, recipient('working')], []))).toEqual({ ...IDLE_TRAY_STATE, workingCount: 2 })
     expect(trayState(input([sender, recipient('idle')], []))).toEqual({ ...IDLE_TRAY_STATE, finishedCount: 1 })
+  })
+})
+
+describe('trayState: muted sessions', () => {
+  it('does not count the work of a muted session, but its requests', () => {
+    const muted = new Set([working.sessionId, waiting.sessionId])
+    expect(trayState(input([working], [], undefined, undefined, muted))).toEqual(IDLE_TRAY_STATE)
+    expect(trayState(input([waiting], [held('tool')], undefined, undefined, muted))).toEqual({ ...IDLE_TRAY_STATE, waitingCount: 1, wait: 'yes-no' })
   })
 })
 

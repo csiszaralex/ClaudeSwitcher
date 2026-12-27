@@ -194,6 +194,35 @@ describe('a turn an API error ended', () => {
   })
 })
 
+describe('the mute mark (N)', () => {
+  const stoppedAt = START - 60_000
+
+  it('moves the row to the bottom, dimmed and tagged, and N takes it off', async () => {
+    const { api, user, armKeys, show } = await renderOverlay({ sessions: LIST })
+    await show()
+    armKeys()
+    await user.keyboard('n')
+    expect(rowNames()).toEqual(['beta', 'gamma', 'alpha'])
+    expect(row('alpha').classList.contains('muted')).toBe(true)
+    expect(row('alpha').textContent).toContain('néma')
+    expect(selectedName()).toBe('alpha')
+    await user.keyboard('n')
+    expect(rowNames()).toEqual(['alpha', 'beta', 'gamma'])
+    expect(api.setMuted.mock.calls).toEqual([[sessionId(1), true], [sessionId(1), false]])
+  })
+
+  it('does not select a muted finish on show, and shows a muted request as any', async () => {
+    const beta = session(2, 'beta')
+    const { show, sendState } = await renderOverlay({ sessions: [session(1, 'alpha', { stoppedAt }), beta], muted: [sessionId(1)] })
+    await show()
+    expect(rowNames()).toEqual(['beta', 'alpha'])
+    expect(selectedName()).toBe('beta')
+    sendState({ sessions: [session(1, 'alpha', { status: 'waiting' }), beta], decisions: [bashRequest(1, 'pnpm test')] })
+    expect(rowNames()).toEqual(['alpha', 'beta'])
+    expect(row('alpha').classList.contains('muted')).toBe(false)
+  })
+})
+
 describe('the waiting time', () => {
   it('takes a place only on a row that waits', async () => {
     await renderOverlay({ sessions: [session(1, 'alpha', { status: 'waiting', waitingSince: START - 60_000 }), session(2, 'beta')] })
@@ -518,7 +547,7 @@ describe('the cleanup keys', () => {
     const { pushExcluded, settle } = await renderOverlay({ sessions: LIST, excluded: [sessionId(3)] })
     expect(rowNames()).toEqual(['alpha', 'beta'])
 
-    pushExcluded({ excluded: [], returned: [sessionId(3)], due: [], todo: [] })
+    pushExcluded({ excluded: [], returned: [sessionId(3)], due: [], todo: [], muted: [] })
     await settle()
     expect(header()).toBeNull()
     expect(rowNames()).toEqual(['alpha', 'beta', 'gamma'])
@@ -526,7 +555,7 @@ describe('the cleanup keys', () => {
     expect(row('gamma').querySelector('.excluded-tag')?.textContent).toBe(EXCLUDED_TEXT.returnedTag)
 
     // The first jump ends the mark in the main process, which pushes again.
-    pushExcluded({ excluded: [], returned: [], due: [], todo: [] })
+    pushExcluded({ excluded: [], returned: [], due: [], todo: [], muted: [] })
     await settle()
     expect(row('gamma').querySelector('.excluded-tag')).toBeNull()
   })
@@ -1597,7 +1626,7 @@ describe('the timed exclusion (Shift+Delete, Shift+Backspace)', () => {
       excludedUntil: [{ sessionId: sessionId(3), until }],
     })
     expect(rowNames()).toEqual(['beta', 'alpha'])
-    pushExcluded({ excluded: [], returned: [], due: [{ sessionId: sessionId(3), until }], todo: [] })
+    pushExcluded({ excluded: [], returned: [], due: [{ sessionId: sessionId(3), until }], todo: [], muted: [] })
     await settle()
     expect(header()).toBeNull()
     expect(rowNames()).toEqual(['beta', 'gamma', 'alpha'])
@@ -1746,7 +1775,7 @@ describe('the to-do mark (T)', () => {
   it('drops the tag at the push of the main process, after a jump or a new prompt ended a one-shot mark', async () => {
     const { pushExcluded, settle } = await renderOverlay({ sessions: LIST, todo: [{ sessionId: sessionId(1), sticky: false }] })
     expect(tags('alpha')).toEqual([todoTag('once').text])
-    pushExcluded({ excluded: [], returned: [], due: [], todo: [] })
+    pushExcluded({ excluded: [], returned: [], due: [], todo: [], muted: [] })
     await settle()
     expect(tags('alpha')).toEqual([])
   })

@@ -366,7 +366,7 @@ describe('createAutoAccept with the real daemon: an allowed request never notifi
         excluded: new Set(),
         now: Date.now(),
       })
-      const tray = trayState({ ...state, acknowledged: new Map(), excluded: new Set(), now: Date.now() })
+      const tray = trayState({ ...state, acknowledged: new Map(), excluded: new Set(), muted: new Set(), now: Date.now() })
       return { notices, tray }
     }
     tick()

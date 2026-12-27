@@ -44,6 +44,8 @@ export interface TrayInput {
    * not count. Their requests and waits do, as any session's.
    */
   excluded: ReadonlySet<string>
+  /** The sessions the user muted (`main/excluded-sessions.ts` `setMuted`): their work does not count, nor their finishes (`excluded`). */
+  muted: ReadonlySet<string>
   /** The current time (ms, `Date.now()`), for the age of the held requests. */
   now: number
 }
@@ -114,7 +116,8 @@ function waitOf(state: SessionState): TrayWait {
 /**
  * The state of every row the list shows (`renderer/rows.ts` `buildRows`): each known session with
  * its own requests, and each group of requests whose session is not known yet, which the list shows
- * as a waiting row of its own.
+ * as a waiting row of its own. A muted session that works or waits on others counts as at rest
+ * (`TrayInput.muted`).
  */
 function rowStates(input: TrayInput): SessionState[] {
   const bySession = new Map<string, TrayDecision[]>()
@@ -124,9 +127,10 @@ function rowStates(input: TrayInput): SessionState[] {
     else list.push(decision)
   }
   const known = new Set(input.sessions.map((session) => session.sessionId))
-  const states = input.sessions.map((session) =>
-    sessionState(session.status, bySession.get(session.sessionId) ?? [], waitsOn(session, input.sessions).length > 0),
-  )
+  const states = input.sessions.map((session) => {
+    const state = sessionState(session.status, bySession.get(session.sessionId) ?? [], waitsOn(session, input.sessions).length > 0)
+    return input.muted.has(session.sessionId) && (state === 'working' || state === 'waits-on') ? 'rest' : state
+  })
   for (const [sessionId, list] of bySession) {
     if (!known.has(sessionId)) states.push(sessionState('waiting', list, false))
   }

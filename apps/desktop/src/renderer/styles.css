@@ -172,6 +172,9 @@ body {
 .excluded-toggle { width: 16px; }
 .session.excluded { opacity: 0.55; }
 .session.excluded.selected { opacity: 0.8; }
+/* A muted session (mute-mark.ts), dimmed as well, but not while it waits for the user. */
+.session.muted { opacity: 0.55; }
+.session.muted.selected { opacity: 0.8; }
 
 /* The time bar under a row (Shift+Delete, UntilBar.tsx): the presets, the phrase field and the
    preview of the resolved time, in the panel's colours; a preview the bar cannot use is the danger

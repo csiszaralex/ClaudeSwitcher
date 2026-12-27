@@ -5,6 +5,7 @@ import { isNotFoundError, isRecord, transformSettingsFile } from '@claudeswitche
 import {
   readDueEntries,
   readExcludedEntries,
+  readSessionIds,
   readTodoEntries,
   readWeeklyReset,
   type DueEntry,
@@ -51,6 +52,12 @@ export interface StoredConfig {
    */
   todoSessions: readonly TodoEntry[]
   /**
+   * The ids of the sessions the user muted (N on a row; `saveExcludedSessions`,
+   * `main/excluded-sessions.ts` `setMuted`). Not a setting, as `excludedSessions`; a missing key or
+   * a value that is not an array mutes none (`readSessionIds`).
+   */
+  mutedSessions: readonly string[]
+  /**
    * When the account's weekly usage limit resets (`{ "weekday": 4, "time": "07:00" }`), which the
    * user writes by hand; the app never writes it, and a settings save keeps it as any key of the
    * file. Not a setting. Missing or malformed: not set (`readWeeklyReset`).
@@ -76,6 +83,7 @@ function defaultConfig(): StoredConfig {
     excludedSessions: [],
     dueSessions: [],
     todoSessions: [],
+    mutedSessions: [],
     weeklyReset: undefined,
   }
 }
@@ -191,6 +199,7 @@ export async function loadConfig(dir: string): Promise<StoredConfig> {
       excludedSessions,
       dueSessions,
       todoSessions,
+      mutedSessions,
       weeklyReset,
     } = parsed
     return {
@@ -208,6 +217,7 @@ export async function loadConfig(dir: string): Promise<StoredConfig> {
       excludedSessions: readExcludedEntries(excludedSessions),
       dueSessions: readDueEntries(dueSessions),
       todoSessions: readTodoEntries(todoSessions),
+      mutedSessions: readSessionIds(mutedSessions),
       weeklyReset: readWeeklyReset(weeklyReset),
     }
   }
@@ -270,8 +280,8 @@ export async function saveSkippedVersion(dir: string, version: string): Promise<
 
 /**
  * Persists the sessions the user excluded from the list (`excludedSessions`, the whole list), the
- * due marks (`dueSessions`) and the to-do marks (`todoSessions`), in one write, with the same
- * guarantees as `saveSkippedVersion`: the file is read fresh, only these three keys change (so a
+ * due marks (`dueSessions`), the to-do marks (`todoSessions`) and the muted ones (`mutedSessions`), in one write, with the same
+ * guarantees as `saveSkippedVersion`: the file is read fresh, only these four keys change (so a
  * save from the setup window, which rewrites only its settings, keeps them), a broken or unreadable file is not written to, and the calls queue
  * per file, so the last call's lists are the ones that stay. Never throws; true if it was written.
  */
@@ -284,7 +294,7 @@ export async function saveExcludedSessions(dir: string, stored: StoredExclusions
   const dueSessions = stored.due.map(({ sessionId, until }) => ({ sessionId, until }))
   const todoSessions = stored.todo.map(({ sessionId, sticky, markedAt }) => ({ sessionId, sticky, markedAt }))
   try {
-    await transformConfig(dir, (existing) => ({ ...orDefaults(existing), excludedSessions, dueSessions, todoSessions }))
+    await transformConfig(dir, (existing) => ({ ...orDefaults(existing), excludedSessions, dueSessions, todoSessions, mutedSessions: [...stored.muted] }))
     return true
   } catch (error) {
     console.error('[claudeswitcher] could not save the excluded sessions; not overwriting the config file', error)

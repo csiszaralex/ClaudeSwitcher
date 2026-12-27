@@ -66,6 +66,8 @@ export interface Row<S extends SessionLike, D extends DecisionLike> {
    * `due`); `undefined` otherwise. It puts the row into the due group (`rowGroup`).
    */
   dueAt: number | undefined
+  /** Whether the user muted its session (N, `mute-mark.ts`): it goes to the muted group (`rowGroup`). */
+  muted: boolean
 }
 
 /**
@@ -119,9 +121,10 @@ export function pendingBadge(decisions: readonly { released: boolean }[]): strin
 
 /**
  * A group of the list: a marker tone (`statusMarker`), or `due`, the rows whose session is back from
- * a timed exclusion with the due mark (`Row.dueAt`), whatever their tone (`rowGroup`).
+ * a timed exclusion with the due mark (`Row.dueAt`), or `muted`, the rows of muted sessions, both
+ * whatever their tone (`rowGroup`).
  */
-type RowGroup = MarkerTone | 'due'
+type RowGroup = MarkerTone | 'due' | 'muted'
 
 /**
  * The list's groups, in order: each group's rank. A tone is the one the row shows (`statusMarker`),
@@ -148,17 +151,22 @@ const GROUP_RANK: Readonly<Record<RowGroup, number>> = {
   'failed-seen': 9,
   seen: 9,
   idle: 10,
+  // At the bottom whatever it does, so it is in sight and in nobody's way (`mute-mark.ts`).
+  muted: 11,
 }
 
 /** The tones of a request (yes/no, choice, released): a request outranks the due mark (`rowGroup`). */
 const REQUEST_TONES: ReadonlySet<MarkerTone> = new Set<MarkerTone>(['waiting', 'choice', 'released'])
 
 /**
- * The row's group: a row with the due mark (`Row.dueAt`) in the due group, unless it waits on a
- * request (`REQUEST_TONES`), which keeps it in its request group; any other row in its tone's.
+ * The row's group: a row that waits on a request (`REQUEST_TONES`) in its request group; else a muted
+ * one (`Row.muted`) in the muted group, one with the due mark (`Row.dueAt`) in the due group, and any
+ * other row in its tone's.
  */
-function rowGroup(row: { marker: { tone: MarkerTone }; dueAt: number | undefined }): RowGroup {
-  return row.dueAt !== undefined && !REQUEST_TONES.has(row.marker.tone) ? 'due' : row.marker.tone
+function rowGroup(row: { marker: { tone: MarkerTone }; dueAt: number | undefined; muted: boolean }): RowGroup {
+  if (REQUEST_TONES.has(row.marker.tone)) return row.marker.tone
+  if (row.muted) return 'muted'
+  return row.dueAt !== undefined ? 'due' : row.marker.tone
 }
 
 /** The groups that wait for an answer in the app: in them the longest waiting row comes first. */
@@ -217,6 +225,8 @@ function lastTouched(row: Row<SessionLike, DecisionLike>): number {
  * recently touched first (`lastTouched`).
  */
 function compareWithinGroup(a: Row<SessionLike, DecisionLike>, b: Row<SessionLike, DecisionLike>, group: RowGroup): number {
+  // By name: a muted session's activity must not move the rows.
+  if (group === 'muted') return 0
   if (group === 'due') return (a.dueAt ?? 0) - (b.dueAt ?? 0)
   if (WAITING_TONES.has(a.marker.tone)) return compareWaitStart(a, b)
   if (a.marker.tone === 'working') return 0
@@ -249,13 +259,15 @@ function compareRows(a: Row<SessionLike, DecisionLike>, b: Row<SessionLike, Deci
  *
  * `seen` are the finishes the user has seen (`useSeenFinishes`), for the ✓ marker's color. `due`
  * are the sessions with the due mark, to the time their exclusion passed (`list-cleanup.ts`
- * `dueTimes`), for the due group; a row without a session never has one.
+ * `dueTimes`), for the due group; a row without a session never has one. `muted` are the muted
+ * sessions, for the muted group.
  */
 export function buildRows<S extends SessionLike, D extends DecisionLike>(
   sessions: readonly S[],
   decisions: readonly D[],
   seen: SeenFinishes,
   due: ReadonlyMap<string, number> = new Map(),
+  muted: ReadonlySet<string> = new Set(),
 ): Row<S, D>[] {
   const bySession = new Map<string, D[]>()
   for (const decision of decisions) {
@@ -277,6 +289,7 @@ export function buildRows<S extends SessionLike, D extends DecisionLike>(
       waitsOn: waitsOn(session, sessions).map(sessionName),
       promptedBy: promptersOf(session, sessions),
       dueAt: due.get(session.sessionId),
+      muted: muted.has(session.sessionId),
     }
   })
 
@@ -297,6 +310,7 @@ export function buildRows<S extends SessionLike, D extends DecisionLike>(
       waitsOn: [],
       promptedBy: [],
       dueAt: undefined,
+      muted: false,
     })
   }
   return rows.sort(compareRows)
