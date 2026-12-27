@@ -13,7 +13,7 @@ interface RuleAllows {
 /**
  * The rows' allows without the user: the sessions in the auto-accept mode with the mode's count
  * (`modes`), and the sessions an app rule allowed for with that count and the last rule (`rules`).
- * Only `modes` says a session is in the mode: the green row, the `auto` tag and what Shift+A does.
+ * Only `modes` says a session is in the mode: the green `auto` tag and what Shift+A does.
  */
 export interface RowAllows {
   modes: ReadonlyMap<string, number>
