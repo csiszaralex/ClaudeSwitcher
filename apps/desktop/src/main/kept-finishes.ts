@@ -4,7 +4,7 @@ import { isNotFoundError, isRecord } from '@claudeswitcher/core'
 import type { KeptFinish } from '@claudeswitcher/daemon'
 import type { StartMessage } from '../daemon-host/protocol.js'
 import type { LinkedSession } from '../shared/prompt-links.js'
-import { waitsOn, type FinishView, type SeenFinish, type SeenFinishes } from '../shared/session-finished.js'
+import { inProgress, type FinishView, type SeenFinish, type SeenFinishes } from '../shared/session-finished.js'
 
 /**
  * The finish marks kept across a restart of the app: `finishes.json` in `userData`, beside
@@ -187,7 +187,7 @@ export function keptFinishesOf(
   for (const session of sessions) {
     const { sessionId, stoppedAt } = session
     if (stoppedAt !== undefined && !finishes.has(sessionId)) finishes.set(sessionId, { sessionId, stoppedAt, mark: markOf(seen, sessionId, stoppedAt) })
-    if (session.status !== 'idle' || waitsOn(session, sessions).length > 0) running.add(sessionId)
+    if (inProgress(session, sessions)) running.add(sessionId)
   }
   if (carried !== undefined) {
     const listed = new Set(sessions.map((session) => session.sessionId))
