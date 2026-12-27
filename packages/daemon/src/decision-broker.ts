@@ -20,6 +20,13 @@ import type { SessionFacts } from './session-store.js'
  */
 export const ABSENT_SESSION_GRACE_MS = 10 * POLL_INTERVAL_MS
 
+/**
+ * How long the registry must have shown a session busy again before its held request counts as
+ * answered at its own prompt (`answeredElsewhere`). Not a measurement: a guard against a scan that
+ * catches the moment between two prompts.
+ */
+export const BUSY_SETTLE_MS = 1_000
+
 /** How long a PreToolUse waits for its PermissionRequest to arrive. */
 const PRE_TOOL_USE_TTL_MS = 60_000
 /** An upper bound on the unmatched PreToolUse events, so even a busy session does not leak. */
@@ -73,8 +80,8 @@ function brokerRefusal(code: keyof typeof BROKER_REFUSALS): DecideResult {
 export interface DecisionChange {
   /**
    * The session one of whose requests this change closed because the hook client closed the
-   * connection (a native No or Esc in VS Code, or the death of the session's process). `undefined`
-   * on every other change.
+   * connection (a native No or Esc in VS Code, or the death of the session's process), or because the
+   * registry showed a native Yes (`answeredElsewhere`). `undefined` on every other change.
    */
   readonly abortedSessionId: string | undefined
   /**
@@ -176,8 +183,8 @@ function callKey(
  *
  * A decision can come from three sources, and the first one wins: the app (`decide`, or its
  * `AutoDecider` at once inside `hold`), VS Code or the
- * phone (`postToolUse`, `sessionStopped`, `sessionEnded`, `subagentStopped`), or the release. The hook
- * client disconnecting and the clean-up of a vanished session's released request (`pruneAbsent`)
+ * phone (`answeredElsewhere`, `postToolUse`, `sessionStopped`, `sessionEnded`, `subagentStopped`),
+ * or the release. The hook client disconnecting and the clean-up of a vanished session's released request (`pruneAbsent`)
  * close without an answer. Every held request gets exactly one answer: the `respond` function's own
  * latch guarantees it, whichever path gets there first.
  */
@@ -361,6 +368,28 @@ export class DecisionBroker {
   }
 
   /**
+   * After a fresh registry snapshot: closes the requests a Yes at the session's own prompt answered,
+   * while the allowed command still runs; its PostToolUse comes only when it ends, and nothing else
+   * tells. `busySince` holds the sessions the registry shows `busy`, with the time that began: it is
+   * `waiting` while the prompt is open and turns `busy` at the Yes (measured, design doc 3.4).
+   *
+   * Only where that `busy` can mean nothing else: it began after the request, `BUSY_SETTLE_MS` ago or
+   * more, and the request is the session's only one and its main agent's. With several, or a
+   * subagent's, the registry does not say whose prompt was answered; the PostToolUse closes those. If
+   * it were wrong, the hook gets the empty 200, so the native prompt would still be there.
+   */
+  answeredElsewhere(busySince: ReadonlyMap<string, number>): void {
+    const settled = this.#clock.now() - BUSY_SETTLE_MS
+    const held = [...this.#pending]
+    for (const [id, { view }] of held) {
+      const since = busySince.get(view.sessionId)
+      if (since === undefined || since <= view.createdAt || since > settled || view.agentId !== undefined) continue
+      if (held.some(([other, pending]) => other !== id && pending.view.sessionId === view.sessionId)) continue
+      this.#finish(id, undefined, 'answered-elsewhere', { abortedSessionId: view.sessionId })
+    }
+  }
+
+  /**
    * After a fresh registry snapshot: closes the RELEASED requests whose session has been missing for
    * longer than the grace period (see ABSENT_SESSION_GRACE_MS). It tracks the start of the absence for
    * every request, so a request released just now also closes at once if its session vanished long
@@ -426,8 +455,8 @@ export class DecisionBroker {
     // The answer has gone out and the connection closes normally: watching for a disconnect is no longer needed.
     pending.detach()
     pending.respond(undefined)
-    // The row stays, as the native prompt does. It is closed by the PostToolUse, the Stop / SessionEnd /
-    // SubagentStop, or (if the session vanished from the registry) by pruneAbsent.
+    // The row stays, as the native prompt does. It is closed by the registry (answeredElsewhere),
+    // the PostToolUse, the Stop / SessionEnd / SubagentStop, or (if the session vanished from the registry) by pruneAbsent.
     pending.view = { ...pending.view, released: true }
     this.#reportClose(pending.view, 'released')
     this.#emit()

@@ -322,9 +322,9 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     // The oldest pending decision per session: while it lasts, the session is waiting. The store
     // emits and that broadcasts: the list of decisions goes out this way too.
     const pendingSince = decisions.pendingSinceBySession()
-    // The client closed the connection (native No or Esc): the Notification wait is cleared only if
-    // the session has no other held request left. If it has, the prompt may still be open, and its
-    // close takes the wait away.
+    // The client closed the connection (native No or Esc), or the registry showed a native
+    // Yes: the Notification wait is cleared only if the session has no other held request left. If it
+    // has, the prompt may still be open, and its close takes the wait away.
     const abortedByClient =
       abortedSessionId !== undefined && !pendingSince.has(abortedSessionId) ? abortedSessionId : undefined
     // An allow from the app (the panel, a rule, an answer, the auto-accept mode) shows the session
@@ -355,6 +355,15 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         registryWatch.observe(
           snapshot.droppedRecords,
           snapshot.sessions.map(({ record }) => record.version),
+        )
+        // Before the prune, on the same snapshot: a Yes in VS Code shows only in the registry until
+        // the allowed command ends. A record without the time says nothing.
+        decisions.answeredElsewhere(
+          new Map(
+            snapshot.sessions.flatMap(({ record }) =>
+              record.status === 'busy' && record.statusUpdatedAt !== undefined ? [[record.sessionId, record.statusUpdatedAt]] : [],
+            ),
+          ),
         )
         // Only after a successful scan: a failed scan is not "every session vanished".
         decisions.pruneAbsent(new Set(snapshot.sessions.map((session) => session.record.sessionId)))

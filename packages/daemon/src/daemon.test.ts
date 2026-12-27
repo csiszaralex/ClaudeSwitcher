@@ -1,10 +1,10 @@
-import { mkdir, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, utimes, writeFile } from 'node:fs/promises'
 import { connect } from 'node:net'
 import path from 'node:path'
 import { fakeProbe, hookPayload, tempDir, writeSessionRecord } from '@claudeswitcher/core/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ACK_TIMEOUT_MS } from './ack-watch.js'
-import { systemClock } from './decision-broker.js'
+import { BUSY_SETTLE_MS, systemClock } from './decision-broker.js'
 import {
   isToken,
   startDaemon,
@@ -542,6 +542,39 @@ describe('startDaemon: held decisions', () => {
     expect(states).toHaveLength(1)
     expect(states[0]?.decisions).toEqual([])
     expect(states[0]?.sessions[0]?.status).toBe('idle')
+  })
+
+  it('takes the waiting row away after a Yes in VS Code while the allowed command still runs', async () => {
+    // Measured (2026-12-27): the registry is `waiting` while the prompt is open and `busy` from the
+    // Yes on; the PostToolUse comes only when the command ends.
+    const claudeDir = await fixture()
+    const setStatus = async (status: string, statusUpdatedAt: number): Promise<void> => {
+      const dir = path.join(claudeDir, 'sessions')
+      const [name] = await readdir(dir)
+      const file = path.join(dir, String(name))
+      const record = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
+      await writeFile(file, JSON.stringify({ ...record, status, statusUpdatedAt }))
+    }
+    running = await startDaemon({ claudeDir, probe: aliveProbe, pollMs: 0 })
+    const daemon = running
+    await daemon.refresh()
+    const response = postHook(daemon, '/hooks/permission-request', { ...hookPayload('permissionRequest_bash'), session_id: 'sid-100' })
+    const [request] = await waitFor(() => daemon.state().decisions)
+    await postHook(daemon, '/hooks/notification', { ...hookPayload('notification_permissionPrompt'), session_id: 'sid-100' })
+    const askedAt = request?.createdAt ?? 0
+
+    // Real time: past `BUSY_SETTLE_MS`, so only the status keeps the row while the prompt is open.
+    await setStatus('waiting', askedAt + 1)
+    await new Promise((resolve) => setTimeout(resolve, BUSY_SETTLE_MS + 50))
+    await daemon.refresh()
+    expect(daemon.state().decisions).toHaveLength(1)
+
+    await setStatus('busy', askedAt + 2)
+    await daemon.refresh()
+    expect(daemon.state().decisions).toEqual([])
+    expect(daemon.state().sessions[0]?.status).toBe('working')
+    expect(daemon.state().sessions[0]?.notificationText).toBeUndefined()
+    expect(await (await response).text()).toBe('')
   })
 
   it('keeps the Notification-wait while another request of the session is still held, and clears it with the last one', async () => {

@@ -110,6 +110,7 @@ export type DaemonCloseReason = Extract<DiagnosticEvent, { kind: 'closed' }>['re
 const DAEMON_CLOSE_REASONS: Record<DaemonCloseReason, true> = {
   decided: true,
   'auto-accepted': true,
+  'answered-elsewhere': true,
   'tool-ran': true,
   'turn-ended': true,
   'subagent-stopped': true,
