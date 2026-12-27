@@ -746,6 +746,33 @@ describe('the selection after a decision', () => {
     expect(selectedName()).toBe(name)
   })
 
+  it.each([
+    [PULL_GRACE_MS - 1, []],
+    [PULL_GRACE_MS, [[sessionId(3), true]]],
+  ])('lets N act %i ms after the pull only once the time of the row before is over', async (after, calls) => {
+    const overlay = await renderOverlay({ sessions: LIST })
+    await overlay.user.keyboard('{ArrowDown}')
+    vi.setSystemTime(Date.now() + ACTIVE_COOLDOWN_MS)
+    overlay.sendState({ sessions: [LIST[0]!, LIST[1]!, waiting(3, 'gamma')], decisions: [pulling] })
+    vi.setSystemTime(Date.now() + after)
+    await overlay.user.keyboard('n')
+    expect(overlay.api.setMuted.mock.calls).toEqual(calls)
+  })
+
+  it('does not move the selection later for a request that came while hidden with the peek left open', async () => {
+    const overlay = await renderOverlay({ sessions: LIST })
+    await overlay.user.keyboard('{ArrowDown} ')
+    const state = { sessions: [LIST[0]!, LIST[1]!, waiting(3, 'gamma')], decisions: [pulling] }
+    overlay.sendState(state)
+    // The show picks the request's row; the user steps off it.
+    await overlay.show()
+    await overlay.user.keyboard('{ArrowDown}')
+    expect(selectedName()).toBe('alpha')
+    vi.setSystemTime(Date.now() + ACTIVE_COOLDOWN_MS)
+    overlay.sendState({ ...state, decisions: [pulling] })
+    expect(selectedName()).toBe('alpha')
+  })
+
   it('excludes the row before the pull too, right after it', async () => {
     const overlay = await renderOverlay({ sessions: LIST })
     await overlay.user.keyboard('{ArrowDown}')
