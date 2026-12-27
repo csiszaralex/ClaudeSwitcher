@@ -111,6 +111,7 @@ function finishedNotice(session: NotifierSession): Notice {
  *   a transcript record written while the app was off (daemon `session-store.ts`
  *   `SessionStore.keep`), so no news; the tray and the list show it. A live finish is later: the
  *   daemon stamps a `Stop` with its own `Date.now()` when the hook arrives.
+ * - A finish notifies only `FINISH_SETTLE_MS` after its `stoppedAt`, neither shown nor remembered before.
  * - An excluded session's finish notifies nothing (`NotifierInput.excluded`); its requests do.
  * - The memory is updated on every call, also when a toast is held back (a setting off, the overlay
  *   visible, the session excluded): a request or a finish that arrived then never notifies later, and

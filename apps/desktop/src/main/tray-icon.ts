@@ -61,7 +61,8 @@ function waitColor(state: TrayState): string | undefined {
  * the user), a finish nobody has seen yet (green), a session at work (blue),
  * else idle grey. An unseen finish puts a green ring around a waiting centre, a released one
  * included: it waits for the user too, and the finish must not disappear behind it. A working session
- * gets no ring: it needs nothing from the user. While the state flashes, every frame with `flashOn`
+ * gets no ring: it needs nothing from the user. A failed turn behind a request shows only in the
+ * tooltip, and turns the icon lemon once the request is decided. While the state flashes, every frame with `flashOn`
  * is the flash frame instead, and the frames between are the normal icon (`main/tray.ts` alternates
  * `flashOn` on each tick).
  */
