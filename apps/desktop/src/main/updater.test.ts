@@ -92,12 +92,16 @@ function fakeEvery() {
   }
 }
 
-function fakeLog(): UpdaterLog & { errors: unknown[] } {
+function fakeLog(): UpdaterLog & { errors: unknown[]; warnings: unknown[] } {
   const errors: unknown[] = []
+  const warnings: unknown[] = []
   return {
     errors,
+    warnings,
     info: () => undefined,
-    warn: () => undefined,
+    warn: (message) => {
+      warnings.push(message)
+    },
     error: (message) => {
       errors.push(message)
     },
@@ -216,7 +220,8 @@ describe('createUpdateController', () => {
     const { updater, log } = setup(false)
     expect(updater.autoDownload).toBe(false)
     expect(updater.autoInstallOnAppQuit).toBe(false)
-    expect(updater.logger).toBe(log)
+    updater.logger?.error('from electron-updater')
+    expect(log.errors).toEqual(['from electron-updater'])
   })
 
   it('checks at start-up and every six hours while the setting is on', async () => {
@@ -294,6 +299,25 @@ describe('createUpdateController', () => {
 
     running()[0]?.fn()
     expect(checks).toHaveLength(3)
+  })
+
+  it('logs a network error once per check, as one short warning, whichever way it comes', async () => {
+    const { checks, listeners, running, updater, log } = setup(true)
+    const offline = new Error('net::ERR_NAME_NOT_RESOLVED')
+    const fail = async (check: number): Promise<void> => {
+      // The three ways of one failed check, in the measured order.
+      updater.logger?.error(`Error: ${String(offline.stack)}`)
+      listeners.error?.(offline)
+      checks[check]?.reject(offline)
+      await settle()
+    }
+    const line = 'no connection (net::ERR_NAME_NOT_RESOLVED); the next check tries again'
+    await fail(0)
+    expect(log.warnings).toEqual([line])
+    running()[0]?.fn()
+    await fail(1)
+    expect(log.warnings).toEqual([line, line])
+    expect(log.errors).toEqual([])
   })
 
   it('logs an error event', () => {
