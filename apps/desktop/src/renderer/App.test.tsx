@@ -180,6 +180,14 @@ describe('the list keys', () => {
   })
 })
 
+describe('the waiting time', () => {
+  it('takes a place only on a row that waits', async () => {
+    await renderOverlay({ sessions: [session(1, 'alpha', { status: 'waiting', waitingSince: START - 60_000 }), session(2, 'beta')] })
+    expect(row('alpha').querySelector('.age')?.textContent).toBe('1:00')
+    expect(row('beta').querySelector('.age')).toBeNull()
+  })
+})
+
 describe('the search', () => {
   it('opens on / with the field focused, filters while typing, and opens the first match on Enter', async () => {
     const { api, user } = await renderOverlay({ sessions: LIST })

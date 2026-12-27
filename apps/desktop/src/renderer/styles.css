@@ -59,7 +59,10 @@ body {
 .session {
   display: grid;
   /* The name column is wide enough for typical `project-NN` names and the Remote Control dot. */
-  grid-template-columns: 16px 170px 1fr 56px;
+  grid-template-columns: 16px 170px 1fr;
+  /* The waiting time (`.age`) adds a column of its own width, only on a row that has one. */
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
   gap: 8px;
   align-items: baseline;
   padding: 6px 8px;
@@ -146,7 +149,7 @@ body {
 .summary { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The sessions a working row works for (rows.ts `Row.promptedBy`), at the start of its text. */
 .prompted-by { color: var(--waits-on); cursor: default; }
-.age { color: var(--text-faint); text-align: right; font-variant-numeric: tabular-nums; }
+.age { color: var(--text-faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .empty { padding: 24px; text-align: center; color: var(--text-faint); }
 /* The excluded group at the bottom of the list (list-cleanup.ts `listView`): a header selectable like
    a row, and its rows dimmed, so they read as set aside. The selected one still shows its background.

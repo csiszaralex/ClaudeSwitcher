@@ -1071,9 +1071,7 @@ export function App({
               ''
             )}
           </span>
-          <span className="age">
-            {row.waitingSince !== undefined ? formatDuration(now - row.waitingSince) : ''}
-          </span>
+          {row.waitingSince !== undefined && <span className="age">{formatDuration(now - row.waitingSince)}</span>}
         </li>
         {isSelected && untilBarId === row.sessionId && session !== undefined && (
           <UntilBar
