@@ -1,6 +1,6 @@
 import { isTodoState, type DueEntry, type ExcludedEntry, type ExcludedReply, type TodoEntry, type WeeklyReset } from '../shared/excluded-sessions.js'
 import type { LinkedSession } from '../shared/prompt-links.js'
-import { waitsOn } from '../shared/session-finished.js'
+import { inProgress } from '../shared/session-finished.js'
 
 /**
  * How long an excluded session must be missing from the daemon's live sessions, without a break,
@@ -119,8 +119,8 @@ export interface ExcludedSessions {
   /**
    * From the live `sessions` at `now`, called with every tray tick: turns each exclusion whose time
    * has passed into a due mark, live or not, whatever the list says (an empty or partial list is no
-   * proof the session is gone, so the time alone decides); brings back each session excluded while
-   * idle that is running now (not `idle`), with the returned mark and without its time; ends each
+   * proof the session is gone, so the time alone decides); brings back each session excluded at
+   * rest (not `inProgress`) that is running now (not `idle`), with the returned mark and without its time; ends each
    * one-shot to-do mark whose session shows an own prompt later than the mark (`lastOwnPromptAt`);
    * and drops the excluded ids without a time and the returned, due and to-do marks whose session
    * is gone (see the module's `EXCLUDED_GONE_AFTER_MS`; a to-do mark of an excluded session goes
@@ -138,15 +138,6 @@ interface Exclusion {
 /** The entry of the wire and the file, with `until` only when there is one. */
 function entryOf(sessionId: string, { whileRunning, until }: Exclusion): ExcludedEntry {
   return until === undefined ? { sessionId, whileRunning } : { sessionId, whileRunning, until }
-}
-
-/**
- * Whether the session's work goes on, for `whileRunning`: it runs or waits, or it waits on the
- * sessions it prompted (`waitsOn`, the list's ◌). An orchestrator's own turns are short, so its row
- * is mostly ◌: excluded then, it must not come back at the next message (the owner, 2026-12-27).
- */
-function inProgress(session: LiveSession, sessions: readonly LiveSession[]): boolean {
-  return session.status !== 'idle' || waitsOn(session, sessions).length > 0
 }
 
 /** Whether `until` is a time a session can be excluded until: a finite number after `now`. */

@@ -26,6 +26,14 @@ export function waitsOn<S extends LinkedSession>(view: FinishView, sessions: rea
 }
 
 /**
+ * Whether the session's work goes on: it runs or waits, or it waits on the sessions it prompted
+ * (`waitsOn`, the list's ◌). An orchestrator's own turns are short, so its row is mostly ◌.
+ */
+export function inProgress(view: FinishView, sessions: readonly LinkedSession[]): boolean {
+  return view.status !== 'idle' || waitsOn(view, sessions).length > 0
+}
+
+/**
  * Whether a session has just finished its turn: it has a `stoppedAt` (`SessionView.stoppedAt`),
  * neither runs nor waits, and waits on no other session (`waitsOn`; `sessions` are all the live
  * sessions). A session working again next to an old `stoppedAt` has not "finished". The list's ✓
