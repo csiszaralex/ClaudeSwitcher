@@ -243,10 +243,12 @@ function holdsDecision(state: ArrivalState): boolean {
  * against the ones seen so far. A request that arrives while the user is `busy` stays new, so it
  * pulls the selection once they stop, if it can still be decided then. Otherwise a request can pull
  * only on arrival: if the selection stayed because its row held a decision, it does not jump there
- * later either; its row in the list shows that it waits.
+ * later either; its row in the list shows that it waits. `dealtWith` are the requests known from
+ * the start: a show starts a new memory with all it finds, else one postponed while the overlay was
+ * hidden with a view open would pull long after.
  */
-export function trackArrivals(): (state: ArrivalState) => string | undefined {
-  let known: ReadonlySet<string> = new Set()
+export function trackArrivals(dealtWith: readonly DecisionLike[] = []): (state: ArrivalState) => string | undefined {
+  let known: ReadonlySet<string> = new Set(dealtWith.map((decision) => decision.id))
   return (state) => {
     const next = selectOnArrival({ ...state, known })
     const before = known

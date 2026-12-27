@@ -239,7 +239,7 @@ export function App({
   const selectedFolder = selectedRowView === undefined ? undefined : rowFolder(selectedRowView)
   // The account's usage limit for the status bar, on the overlay's one-second clock (`now`).
   const limitNote = usageLimitStatusText(sessions, now)
-  // The plan usage from the statusLine of terminal sessions for the status bar, stale or not, and
+  // The plan usage the daemon holds (`DaemonState.usage`) for the status bar, stale or not, and
   // whether the overlay gets its red border (plan-usage.ts), on the same clock: a reset or the stale
   // time takes effect without a new state.
   const usageNote = planUsageNote(usage, now)
@@ -279,10 +279,8 @@ export function App({
   // move (`selectByUser`), a blur or a show forgets it.
   const arrivals = useRef(trackArrivals())
   const pull = useRef<Pull | undefined>(undefined)
-  // The arming time after a new request pulled the selection (`armUntil`), for the to-do key: a T
-  // pressed just then was meant for the row before (todo-mark.ts).
-  const pulledArmedAt = useRef(0)
-  // Until when a row's key still acts on the row before the pull (`rowBeforePull`).
+  // Until when a row's key was meant for the row before the pull: Enter, Space and Delete still act on
+  // that row (`rowBeforePull`), T, N and R do nothing (`letterAllowed`). The user's own move ends it.
   const pullGraceUntil = useRef(0)
   useEffect(() => {
     const next = arrivals.current({
@@ -294,7 +292,6 @@ export function App({
     if (next === undefined) return
     if (selectedItem !== undefined && selectedItem !== next) pull.current = { from: selectedItem, to: next }
     if (selectedItem !== next) {
-      pulledArmedAt.current = armUntil(Date.now())
       pullGraceUntil.current = Date.now() + PULL_GRACE_MS
     }
     setSelectedId(next)
@@ -337,6 +334,7 @@ export function App({
   /** The user moves the selection himself (the arrows, a click, the search): a remembered pull is forgotten. */
   function selectByUser(id: string | undefined): void {
     pull.current = undefined
+    pullGraceUntil.current = 0
     showSeen.current = undefined
     setSelectedId(id)
   }
@@ -377,6 +375,8 @@ export function App({
         setGroupOpen(false)
         setUntilBarId(undefined)
         pull.current = undefined
+        // The show's own pick deals with the requests so far; only later ones pull (`trackArrivals`).
+        arrivals.current = trackArrivals(latest.current.decisions)
         // A notification's session stays selected: the second selection is only for the show's own pick.
         showSeen.current = preferred === undefined ? latest.current.seenFinishes : undefined
         setSelectedId((current) => selectOnShow(latest.current.rows, latest.current.decisions, current, preferred))
@@ -743,7 +743,7 @@ export function App({
       shiftKey: event.shiftKey,
       typingTarget: isTypingTarget(event.target),
     }
-    const armedAt = Math.max(keyHistory.current.shownArmedAt, pulledArmedAt.current)
+    const armedAt = Math.max(keyHistory.current.shownArmedAt, pullGraceUntil.current)
     return shortcutAllowed(key, { armedAt, lastTypedAt: keyHistory.current.lastTypedAt, now: Date.now() })
   }
 
