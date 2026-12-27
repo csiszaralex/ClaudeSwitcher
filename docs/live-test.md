@@ -411,24 +411,41 @@ A teszt session ebben a részben a teszt-A. A háttérparancs kétmásodpercenk�
     Amikor a teszt-A végzett, nyisd meg a listát, →, jelöld ki ezt a feladatot, és nyomj Delete-et. **Elvárt:** a „Bash” sor és a kimenete („tick-mv …”) látszik; a „fut: …” idő a háttérbe tételtől számol, nem a parancs indításától. Az állapotsorban nincs „Leállítás: Delete”, és a Delete nem csinál semmit: a Claude Code által a háttérbe tett parancs folyamata jóval a feladat kezdete előtt indult, ezért az app nem tudja azonosítani, és fel sem kínálja a leállítást. Írd meg, hány másodperc után tette a Claude Code a háttérbe, és mit írt róla. Ha nem tette a háttérbe, hanem leállította, írd meg, és a lépés többi részét hagyd ki.
 132. **Teendő:** a teszt-A-n nyomj Delete-et (a ✓ lekerül), ha még fut háttérfeladata; ha nem, indíts egyet a 123. lépés promptjával, és utána Delete. **Elvárt:** a sor szürke ○, a „háttér” címke marad. A → továbbra is megnyitja a nézetet. A végén kérd a teszt-A-t, hogy állítsa le a háttérfeladatait a TaskStop eszközzel.
 
+## U. A nyugodt lista
+
+133. **Teendő (tétlenül felugrik):** legyen a teszt-A-n egy ✓ (a 13. lépés promptjával). A teszt-B-ben küldd el, és állj félre:
+    ```text
+    Futtasd előtérben: node -e "setTimeout(() => {}, 15000)". Utána futtasd pontosan ezt a parancsot, és semmi mást ne fűzz hozzá: node -e "require('fs').writeFileSync('lt-10.txt', 'x')"
+    ```
+    Az első parancsot engedélyezd. Nyisd meg a listát, jelöld ki a teszt-A-t, és ne nyúlj se az egérhez, se a billentyűzethez, amíg a második kérés meg nem jön. **Elvárt:** a kijelölés magától a teszt-B-re lép, és egy A elég az engedélyezéshez.
+134. **Teendő (közben nem ugrik):** küldd el még egyszer a 133. lépés promptját, és engedélyezd az első parancsot. A listában jelöld ki a teszt-A-t, és amíg a második kérés megjön, lépkedj másodpercenként a ↑ és a ↓ gombbal úgy, hogy a teszt-A-n állj meg. **Elvárt:** a kérés megjelenik a listában, de a kijelölés nem ugrik el; kb. 3 másodperccel az utolsó billentyű után lép a teszt-B-re. Ha közvetlenül az ugrás után (1 másodpercen belül) nyomsz Entert, a teszt-A nyílik meg, nem a teszt-B. A végén döntsd el a kérést.
+135. **Teendő (internet nélkül):** kapcsold ki az internetet, a teszt-B-ben küldd el: `Mondj egy szót.`, és állj félre, amíg a Claude Code fel nem adja (ez percekig is tarthat). Nyisd meg a listát, aztán kapcsold vissza az internetet. **Elvárt:** a teszt-B sora piros ⚠ („Hiba miatt leállt”) a hiba szövegével, nem zöld ✓; a tray citromsárga, nem zöld. Enter után a ⚠ szürke. A következő sikeres válasz után a jel eltűnik.
+136. **Teendő (némítás):** jelöld ki a teszt-A-t, várj fél másodpercet, és nyomj N-t. Aztán küldd el benne a 13. lépés promptját, és állj félre. **Elvárt:** a sor halványan a lista aljára kerül, „néma” címkével. Amíg dolgozik, ◐, amikor végzett, ✓, de végig alul marad; a tray nem lesz tőle kék vagy zöld, és a lista nyitáskor nem ezt jelöli ki.
+137. **Teendő (néma, de vár rád):** a teszt-A-ban küldd el, és állj félre:
+    ```text
+    Futtasd pontosan ezt a parancsot, és semmi mást ne fűzz hozzá: node -e "require('fs').writeFileSync('lt-11.txt', 'x')"
+    ```
+    **Elvárt:** a kérés alatt a teszt-A feljön narancs ●-tel, a tray narancs, és jön toast. A döntés után visszamegy az aljára. Végül N a során: a „néma” címke eltűnik.
+138. **Teendő (az Irányító, a napi munkában):** egy sessiont, amely más sessionöknek ad feladatot, zárj ki Delete-tel, amíg ◌ (a többiekre vár). **Elvárt:** a „Kizárt” csoportban marad akkor is, amikor üzenetet kap és továbbad; csak akkor jön fel, ha rád vár.
+
 ## Takarítás
 
-133. **Teendő:** a szabályok fülön töröld a tesztszabályokat (helyi `Bash(git commit *)`, `Bash(git tag *)` deny, `Bash(git tag -a *)` allow, az app `Bash(git tag *)`), vagy állítsd vissza az 5. lépésben mentett fájlokat. Az app `Bash(git commit *)`-t hagyd meg, ha kell. **Elvárt:** az `app-rules.json` és a `settings.local.json` olyan, amilyennek hagyni akarod.
-134. **Teendő:** töröld a `sub` mappát, az `l5.txt`-t, a teszt fájljait és a `.bak` másolatokat, amelyekre nincs szükséged, és ha a 6. lépésben te hoztad létre, a `.git` mappát is:
+139. **Teendő:** a szabályok fülön töröld a tesztszabályokat (helyi `Bash(git commit *)`, `Bash(git tag *)` deny, `Bash(git tag -a *)` allow, az app `Bash(git tag *)`), vagy állítsd vissza az 5. lépésben mentett fájlokat. Az app `Bash(git commit *)`-t hagyd meg, ha kell. **Elvárt:** az `app-rules.json` és a `settings.local.json` olyan, amilyennek hagyni akarod.
+140. **Teendő:** töröld a `sub` mappát, az `l5.txt`-t, a teszt fájljait és a `.bak` másolatokat, amelyekre nincs szükséged, és ha a 6. lépésben te hoztad létre, a `.git` mappát is:
     ```powershell
     cd P:\08_Apps\cs-spike
     Remove-Item lt-*.txt, l5.txt -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force sub, .git -ErrorAction SilentlyContinue
     ```
     **Elvárt:** a cs-spike olyan, mint előtte.
-135. **Teendő:** nézd meg, nem maradt-e háttérparancs. A parancsok PowerShell-ablakában:
+141. **Teendő:** nézd meg, nem maradt-e háttérparancs. A parancsok PowerShell-ablakában:
     ```powershell
     Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object CommandLine -like '*tick*' | Select-Object ProcessId
     ```
     **Elvárt:** a parancs nem ír ki semmit. Ha kiír egy folyamatot, állítsd le: `Stop-Process -Id <a szám>`.
-136. **Teendő:** töröld az `fr.yml`-t a nyelvi mappából (`%APPDATA%\@claudeswitcher\desktop\languages`; az `example.yml` maradhat, az app úgyis újraírja). **Elvárt:** a beállítások ablakának **Nyelv** listájában nincs **Próba**.
-137. **Teendő:** állítsd vissza a 4. lépésben feljegyzett értékeket: a tray kapcsolóit, a **Nyelv**et, és a **Keret kijelzése terminálos sessionökből** pipát (ha előtte nem volt bent, vedd ki: „A keret kijelzése kikapcsolva.”). **Elvárt:** minden olyan, mint a teszt előtt.
-138. **Teendő:** zárd be a teszt sessionjeit (a teszt-A és a teszt-B tabját, és ha még fut, a teszt-CLI-t). **Elvárt:** a soraik eltűnnek a listából, a címkéikkel együtt: amint a `SessionEnd` megjön (a daemon ekkor törli a sessiont), vagy legfeljebb egy beolvasáson belül (kb. 3 másodperc, `POLL_INTERVAL_MS`). (A 30 másodperces határ az app memóriabeli számlálóját ejti el, azt semmi nem mutatja.)
+142. **Teendő:** töröld az `fr.yml`-t a nyelvi mappából (`%APPDATA%\@claudeswitcher\desktop\languages`; az `example.yml` maradhat, az app úgyis újraírja). **Elvárt:** a beállítások ablakának **Nyelv** listájában nincs **Próba**.
+143. **Teendő:** állítsd vissza a 4. lépésben feljegyzett értékeket: a tray kapcsolóit, a **Nyelv**et, és a **Keret kijelzése terminálos sessionökből** pipát (ha előtte nem volt bent, vedd ki: „A keret kijelzése kikapcsolva.”). **Elvárt:** minden olyan, mint a teszt előtt.
+144. **Teendő:** zárd be a teszt sessionjeit (a teszt-A és a teszt-B tabját, és ha még fut, a teszt-CLI-t). **Elvárt:** a soraik eltűnnek a listából, a címkéikkel együtt: amint a `SessionEnd` megjön (a daemon ekkor törli a sessiont), vagy legfeljebb egy beolvasáson belül (kb. 3 másodperc, `POLL_INTERVAL_MS`). (A 30 másodperces határ az app memóriabeli számlálóját ejti el, azt semmi nem mutatja.)
 
 ## Visszajelzés
 
