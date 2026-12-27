@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_HOTKEY, DEFAULT_SETTINGS, SETTINGS, SYSTEM_LANGUAGE, isInstalledOnly, isLanguageValue, isSettingKey, parseSettingValues, pickSettings, settingLabel, settingsToAsk } from './settings.js'
+import { DEFAULT_HOTKEY, DEFAULT_SETTINGS, SETTINGS, SYSTEM_LANGUAGE, PLAN_USAGE_MINUTES, isInstalledOnly, isLanguageValue, isSettingKey, parseSettingValues, pickSettings, settingLabel, settingsToAsk, usagePollMsOf } from './settings.js'
 import type { BooleanSettingKey, SettingKey, SettingValues } from './settings.js'
 
 describe('SETTINGS', () => {
   it('lists the settings in window order with the tray labels', () => {
-    expect(SETTINGS.map((setting) => setting.key)).toEqual(['autostart', 'hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates', 'hotkey', 'language'])
+    expect(SETTINGS.map((setting) => setting.key)).toEqual(['autostart', 'hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates', 'readPlanUsage', 'planUsageMinutes', 'hotkey', 'language'])
     expect(SETTINGS.map((setting) => settingLabel(setting.key))).toEqual([
       'Induljon el bejelentkezéskor',
       'Elrejtés az utolsó döntés után',
@@ -12,6 +12,8 @@ describe('SETTINGS', () => {
       'Értesítés engedélykérésnél',
       'Értesítés, ha egy session végzett',
       'Frissítések keresése',
+      'A csomag keretének lekérése',
+      'A lekérés gyakorisága',
       'Gyorsbillentyű',
       'Nyelv',
     ])
@@ -46,7 +48,7 @@ describe('isLanguageValue', () => {
 
 describe('boolean settings', () => {
   it('are exactly the ones whose default is a boolean', () => {
-    const flags: BooleanSettingKey[] = ['autostart', 'hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates']
+    const flags: BooleanSettingKey[] = ['autostart', 'hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates', 'readPlanUsage']
     expect(SETTINGS.filter((setting) => setting.kind === 'boolean').map((setting) => setting.key)).toEqual(flags)
     for (const key of flags) expect(typeof DEFAULT_SETTINGS[key]).toBe('boolean')
   })
@@ -62,7 +64,7 @@ describe('isSettingKey', () => {
 })
 
 describe('settingsToAsk', () => {
-  it('asks everything but the language on a first start', () => {
+  it('asks everything but the language and the usage period on a first start', () => {
     expect(settingsToAsk(new Set(), { installed: true })).toEqual([
       'autostart',
       'hideAfterLastDecision',
@@ -70,31 +72,32 @@ describe('settingsToAsk', () => {
       'notifyOnRequest',
       'notifyOnFinish',
       'checkForUpdates',
+      'readPlanUsage',
       'hotkey',
     ])
   })
 
   it('never asks the language, so an update that adds it opens no window', () => {
-    const confirmed = new Set<SettingKey>(['autostart', 'hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates', 'hotkey'])
+    const confirmed = new Set<SettingKey>(['autostart', 'hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates', 'readPlanUsage', 'hotkey'])
     expect(settingsToAsk(confirmed, { installed: true })).toEqual([])
   })
 
   it('asks only the new setting after an update', () => {
-    const confirmed = new Set<SettingKey>(['hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates', 'hotkey'])
+    const confirmed = new Set<SettingKey>(['hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates', 'readPlanUsage', 'hotkey'])
     expect(settingsToAsk(confirmed, { installed: true })).toEqual(['autostart'])
   })
 
   it('never asks autostart where it cannot be set', () => {
     expect(settingsToAsk(new Set(), { installed: false })).not.toContain('autostart')
-    const rest = new Set<SettingKey>(['hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates', 'hotkey'])
+    const rest = new Set<SettingKey>(['hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates', 'readPlanUsage', 'hotkey'])
     expect(settingsToAsk(rest, { installed: false })).toEqual([])
   })
 
   it('skips checkForUpdates in a repo build and asks it in the installed app', () => {
-    const rest = new Set<SettingKey>(['autostart', 'hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'hotkey'])
+    const rest = new Set<SettingKey>(['autostart', 'hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'readPlanUsage', 'hotkey'])
     expect(settingsToAsk(rest, { installed: false })).toEqual([])
     expect(settingsToAsk(rest, { installed: true })).toEqual(['checkForUpdates'])
-    expect(settingsToAsk(new Set(), { installed: false })).toEqual(['hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'hotkey'])
+    expect(settingsToAsk(new Set(), { installed: false })).toEqual(['hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'readPlanUsage', 'hotkey'])
   })
 })
 
@@ -146,6 +149,22 @@ describe('parseSettingValues', () => {
   })
 })
 
+describe('the plan usage settings', () => {
+  it('ask every planUsageMinutes, 5 by default, and never while readPlanUsage is off', () => {
+    expect(usagePollMsOf(DEFAULT_SETTINGS)).toBe(300_000)
+    expect(usagePollMsOf({ readPlanUsage: true, planUsageMinutes: 30 })).toBe(1_800_000)
+    expect(usagePollMsOf({ readPlanUsage: false, planUsageMinutes: 30 })).toBe(0)
+  })
+
+  it('take only an offered period', () => {
+    for (const planUsageMinutes of PLAN_USAGE_MINUTES) {
+      expect(parseSettingValues({ ...DEFAULT_SETTINGS, planUsageMinutes })?.planUsageMinutes).toBe(planUsageMinutes)
+    }
+    for (const bad of [0, 1, 7, -5, '5', Number.NaN, undefined]) expect(parseSettingValues({ ...DEFAULT_SETTINGS, planUsageMinutes: bad })).toBeUndefined()
+    expect(parseSettingValues({ ...DEFAULT_SETTINGS, readPlanUsage: 1 })).toBeUndefined()
+  })
+})
+
 describe('pickSettings', () => {
   it('copies exactly the given keys', () => {
     const values: SettingValues = { ...DEFAULT_SETTINGS, jumpToTab: false, hotkey: 'F9' }
@@ -154,5 +173,6 @@ describe('pickSettings', () => {
     expect(pickSettings({ ...values, checkForUpdates: false }, ['checkForUpdates'])).toEqual({ checkForUpdates: false })
     expect(pickSettings({ ...values, notifyOnFinish: true }, ['notifyOnFinish'])).toEqual({ notifyOnFinish: true })
     expect(pickSettings({ ...values, language: 'fr' }, ['language'])).toEqual({ language: 'fr' })
+    expect(pickSettings({ ...values, readPlanUsage: false, planUsageMinutes: 30 }, ['readPlanUsage', 'planUsageMinutes'])).toEqual({ readPlanUsage: false, planUsageMinutes: 30 })
   })
 })

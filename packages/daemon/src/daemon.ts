@@ -7,6 +7,7 @@ import {
   POLL_INTERVAL_MS,
   planUsageOf,
   statusLineModelOf,
+  type HeldPlanUsage,
   type PlanUsage,
   type ProcessProbe,
   type SessionView,
@@ -22,22 +23,24 @@ import { logServerErrors } from './server-errors.js'
 import { SessionStore, type KeptFinish } from './session-store.js'
 import { createTranscriptCache } from './transcript-cache.js'
 import { createToken } from './token.js'
+import { createUsagePoll, type RunUsageCommand } from './usage-poll.js'
 
 export type { AutoDecider, PendingDecisionView } from './decision-broker.js'
 export type { KeptFinish, SessionFacts } from './session-store.js'
 export type { DiagnosticEvent } from './diagnostics.js'
 export { createToken, isToken } from './token.js'
+export { runUsageCommand } from './usage-poll.js'
 
 export interface DaemonState {
   sessions: SessionView[]
   decisions: PendingDecisionView[]
   /**
-   * The account's plan usage from the latest statusLine report that carried one (core
-   * `plan-usage.ts` `planUsageOf`), kept until the next such report; a report without it does not
-   * clear it. Absent until the first, and after a restart of the daemon. Only terminal sessions run
-   * the statusLine command (design doc, "The plan usage from the statusLine").
+   * The account's plan usage from the latest report that carried one, whichever source gave it: a
+   * terminal session's statusLine (core `plan-usage.ts` `planUsageOf`) or the daemon's own question
+   * (`usage-poll.ts`, only with `DaemonOptions.runUsageCommand`). Kept until the next such report; a
+   * report without it does not clear it. Absent until the first, and after a restart of the daemon.
    */
-  usage?: PlanUsage | undefined
+  usage?: HeldPlanUsage | undefined
 }
 
 /** What the statusLine reply line is built from (`DaemonOptions.statusLineText`). */
@@ -72,6 +75,8 @@ export interface Daemon {
   decide(id: string, decision: UserDecision): DecideResult
   /** When the last hook request that passed the token check arrived (`Date.now()`); `undefined` before the first. */
   lastHookAt(): number | undefined
+  /** Changes how often the plan usage is asked for (`DaemonOptions.usagePollMs`); 0 turns it off. */
+  setUsagePoll(ms: number): void
   stop(): Promise<void>
 }
 
@@ -118,6 +123,14 @@ export interface DaemonOptions {
    * empty line.
    */
   statusLineText?: ((report: StatusLineReport) => string) | undefined
+  /**
+   * Runs Claude Code's `/usage` for the plan usage (`usage-poll.ts` `runUsageCommand`), asked after
+   * a scan at most every `usagePollMs`. Not given: the usage comes only from the statusLine, and
+   * the daemon starts no Claude Code (the tests).
+   */
+  runUsageCommand?: RunUsageCommand | undefined
+  /** How often `runUsageCommand` is asked, in ms; 0, the default, is never. `Daemon.setUsagePoll` changes it. */
+  usagePollMs?: number | undefined
   /**
    * The finishes of an earlier run (`KeptFinish`), restored at their session's first listing when
    * the transcript shows no turn since (`session-store.ts` `SessionStore.keep`). None by default.
@@ -189,6 +202,16 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   })
   let lastHookAt: number | undefined
   let usage: PlanUsage | undefined
+  function keepUsage(reported: PlanUsage): void {
+    usage = reported
+    broadcast()
+  }
+  // Without `runUsageCommand` it never asks, and only says how long a statusLine report is fresh.
+  const usagePoll = createUsagePoll(
+    options.runUsageCommand ?? (() => undefined),
+    keepUsage,
+    options.runUsageCommand === undefined ? 0 : (options.usagePollMs ?? 0),
+  )
 
   const app = createHookApp(
     token,
@@ -230,10 +253,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       onStatusLine: (input) => {
         const now = Date.now()
         const reported = planUsageOf(input, now)
-        if (reported !== undefined) {
-          usage = reported
-          broadcast()
-        }
+        if (reported !== undefined) keepUsage(reported)
         return statusLineText({ model: statusLineModelOf(input), usage, now })
       },
       onReceived: () => {
@@ -261,7 +281,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const connections = trackOpenRequests(server as HttpServer)
 
   function state(): DaemonState {
-    return { sessions: sessions.views(), decisions: decisions.views(), ...(usage === undefined ? {} : { usage }) }
+    return { sessions: sessions.views(), decisions: decisions.views(), ...(usage === undefined ? {} : { usage: { ...usage, staleAfterMs: usagePoll.staleAfterMs() } }) }
   }
 
   const listeners = new Set<(update: DaemonUpdate) => void>()
@@ -330,7 +350,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         const heldAgents = new Set(
           decisions.views().flatMap((view) => (view.agentId === undefined ? [] : [view.agentId])),
         )
-        const snapshot = await scanSessions(claudeDir, probe, now, heldAgents, transcripts)
+        const snapshot = await scanSessions(claudeDir, probe, now, heldAgents, transcripts, (pid) => usagePoll.isOwnPid(pid))
         sessions.applySnapshot(snapshot.sessions, snapshot.activities, now, snapshot.subagents, snapshot.tasks)
         registryWatch.observe(
           snapshot.droppedRecords,
@@ -343,6 +363,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         // monitoring tool the worst outcome is a stale list that looks live. A sign that only the
         // process lives would NOT cover this: it stays alive even when the scanning died.
         emit({ kind: 'tick', at: Date.now() })
+        usagePoll.tick(Date.now(), snapshot.sessions.length, usage?.reportedAt)
       } catch (error) {
         console.error('[daemon] refresh failed', error)
       } finally {
@@ -373,9 +394,16 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     refresh,
     decide: (id, decision) => decisions.decide(id, decision),
     lastHookAt: () => lastHookAt,
+    setUsagePoll: (ms) => {
+      if (options.runUsageCommand === undefined) return
+      usagePoll.setEvery(ms)
+      // The held usage's `staleAfterMs` follows at once.
+      broadcast()
+    },
     async stop() {
       if (timer !== undefined) clearInterval(timer)
       ack.stop()
+      usagePoll.stop()
       // The held requests must be answered BEFORE the server closes: with the open connections
       // server.close() would never return otherwise. This also closes the broker: a
       // PermissionRequest arriving meanwhile or later gets an empty 200 at once.

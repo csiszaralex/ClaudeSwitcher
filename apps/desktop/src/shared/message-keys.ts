@@ -422,9 +422,12 @@ export interface MessageParams {
   'setting.language': undefined
   'setting.notifyOnFinish': undefined
   'setting.notifyOnRequest': undefined
+  'setting.planUsageMinutes': undefined
+  'setting.readPlanUsage': undefined
   'setup.captureFailed': { error: string | number }
   'setup.capturePrompt': undefined
   'setup.crashed': { error: string | number }
+  'setup.everyMinutes': { minutes: string | number }
   'setup.integration.current': undefined
   'setup.integration.heading': undefined
   'setup.integration.install': undefined

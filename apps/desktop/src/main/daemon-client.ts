@@ -52,6 +52,8 @@ export interface DaemonClientOptions {
   start: { claudeDir: string; port: number; token: string }
   /** The GUI language the first start gets; `setLanguage` changes it for the running host and every restart. */
   language: Language
+  /** How often the first start asks for the plan usage, in ms (0: never); `setUsagePoll` changes it for the running host and every restart. */
+  usagePollMs: number
   /** The app rules the first start gets (main `app-rules.ts`); `setAppRules` changes them for the running host and every restart. */
   appRules: readonly AppRuleProject[]
   /**
@@ -121,6 +123,8 @@ export interface DaemonClient extends StateSource {
   readonly setAppRules: (projects: readonly AppRuleProject[]) => void
   /** The GUI language now, for the statusLine's line; sent to the running host, and with every (re)start. */
   readonly setLanguage: (language: Language) => void
+  /** How often the plan usage is asked for now, in ms (0: never); sent to the running host when it changed, and with every (re)start. */
+  readonly setUsagePoll: (ms: number) => void
   /** Stops the daemon (its held requests get their empty 200s) and resolves once the host stopped or ended. No restart from then on. */
   readonly stop: () => Promise<void>
   /** Ends the host at once: the quit's last resort after a stop that did not finish in time (`quit-sequence.ts`). */
@@ -164,6 +168,7 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
   let autoAccept: string[] = []
   let appRules: AppRuleProject[] = copyProjects(options.appRules)
   let language = options.language
+  let usagePollMs = options.usagePollMs
   /** The set the current host has, as a key; `undefined` while there is no host. */
   let sentAutoAccept: string | undefined
   /** The times of the restarts within the window. */
@@ -317,6 +322,7 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
         autoAccept: [...autoAccept],
         appRules: copyProjects(appRules),
         language,
+        usagePollMs,
         finishes: finishes.map(({ sessionId, stoppedAt }) => ({ sessionId, stoppedAt })),
         running: [...running],
       })
@@ -461,6 +467,11 @@ export async function startDaemonClient(options: DaemonClientOptions): Promise<D
     setLanguage: (next) => {
       language = next
       child?.post({ kind: 'language', language })
+    },
+    setUsagePoll: (ms) => {
+      if (ms === usagePollMs) return
+      usagePollMs = ms
+      child?.post({ kind: 'usage-poll', ms })
     },
     stop: () => {
       if (restartTimer !== undefined) clearTimeout(restartTimer)

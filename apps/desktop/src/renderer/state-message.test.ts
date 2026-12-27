@@ -245,11 +245,11 @@ describe('sanitizeState usage', () => {
   const REPORTED_AT = 1_893_450_000_000
 
   it('keeps a well-formed usage with both windows or with one', () => {
-    const both = { fiveHour: FIVE, sevenDay: WEEK, reportedAt: REPORTED_AT }
+    const both = { fiveHour: FIVE, sevenDay: WEEK, reportedAt: REPORTED_AT, staleAfterMs: 600_000 }
     expect(sanitizeState({ sessions: [], decisions: [], usage: both })?.usage).toEqual(both)
-    expect(sanitizeState({ sessions: [], decisions: [], usage: { sevenDay: WEEK, reportedAt: REPORTED_AT } })?.usage).toEqual({
+    expect(sanitizeState({ sessions: [], decisions: [], usage: { sevenDay: WEEK, reportedAt: REPORTED_AT, staleAfterMs: 600_000 } })?.usage).toEqual({
       sevenDay: WEEK,
-      reportedAt: REPORTED_AT,
+      reportedAt: REPORTED_AT, staleAfterMs: 600_000,
     })
   })
 
@@ -259,15 +259,15 @@ describe('sanitizeState usage', () => {
 
   it('drops a malformed window, and the usage without a window or a valid time, but never the sessions', () => {
     const sessions = [{ sessionId: 'a' }]
-    expect(sanitizeState({ sessions, usage: { fiveHour: { usedPercentage: '7', resetsAt: 1 }, sevenDay: WEEK, reportedAt: REPORTED_AT } })?.usage).toEqual({
+    expect(sanitizeState({ sessions, usage: { fiveHour: { usedPercentage: '7', resetsAt: 1 }, sevenDay: WEEK, reportedAt: REPORTED_AT, staleAfterMs: 600_000 } })?.usage).toEqual({
       sevenDay: WEEK,
-      reportedAt: REPORTED_AT,
+      reportedAt: REPORTED_AT, staleAfterMs: 600_000,
     })
     for (const usage of [
-      { fiveHour: { usedPercentage: 7 }, reportedAt: REPORTED_AT },
+      { fiveHour: { usedPercentage: 7 }, reportedAt: REPORTED_AT, staleAfterMs: 600_000 },
       { fiveHour: FIVE },
       { fiveHour: FIVE, reportedAt: Number.NaN },
-      { reportedAt: REPORTED_AT },
+      { reportedAt: REPORTED_AT, staleAfterMs: 600_000 },
       'usage',
       null,
     ]) {

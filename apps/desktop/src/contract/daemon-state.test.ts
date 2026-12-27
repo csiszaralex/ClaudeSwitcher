@@ -14,7 +14,7 @@ import {
   type BackgroundTaskView,
   type HookRoute,
   type PermissionRule,
-  type PlanUsage,
+  type HeldPlanUsage,
   type PlanUsageWindow,
   type PromptSender,
   type SessionActivity,
@@ -84,7 +84,7 @@ const ACTIVITY_FIELDS = {
 
 const USAGE_LIMIT_FIELDS = { kind: true, resetsAt: true } satisfies FieldList<UsageLimit>
 const STATE_FIELDS = { sessions: true, decisions: true, usage: true } satisfies FieldList<DaemonState>
-const PLAN_USAGE_FIELDS = { fiveHour: true, sevenDay: true, reportedAt: true } satisfies FieldList<PlanUsage>
+const PLAN_USAGE_FIELDS = { fiveHour: true, sevenDay: true, reportedAt: true, staleAfterMs: true } satisfies FieldList<HeldPlanUsage>
 const USAGE_WINDOW_FIELDS = { usedPercentage: true, resetsAt: true } satisfies FieldList<PlanUsageWindow>
 const SENDER_FIELDS = { pipe: true, name: true } satisfies FieldList<PromptSender>
 

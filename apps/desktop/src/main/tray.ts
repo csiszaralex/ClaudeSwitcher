@@ -32,7 +32,7 @@ export interface TrayHandle {
 }
 
 function isBooleanSetting(setting: SettingDefinition): setting is SettingDefinition & { key: BooleanSettingKey } {
-  return setting.kind === 'boolean' && setting.key !== 'hotkey' && setting.key !== 'language'
+  return setting.kind === 'boolean' && setting.key !== 'planUsageMinutes' && setting.key !== 'hotkey' && setting.key !== 'language'
 }
 
 /** The quick toggles, in `SETTINGS` order. */

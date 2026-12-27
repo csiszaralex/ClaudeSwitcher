@@ -55,26 +55,33 @@ export interface UsageLimit {
   resetsAt?: number | undefined
 }
 
-/** One window of the plan usage a statusLine report gives (`plan-usage.ts` `planUsageOf`). */
+/** One window of the plan usage a report gives (`PlanUsage`). */
 export interface PlanUsageWindow {
-  /** How much of the window is used, in percent, as reported (`used_percentage`); never negative. */
+  /** How much of the window is used, in percent, as reported; never negative. */
   usedPercentage: number
-  /** When the window resets (epoch ms; the report gives Unix seconds, `resets_at`). */
+  /** When the window resets (epoch ms). */
   resetsAt: number
 }
 
 /**
- * The account's plan usage from the latest statusLine report of a terminal session that carried
- * one (`plan-usage.ts` `planUsageOf`). Each window is absent when that report did not give it in a
+ * The account's plan usage from the latest report that carried one: a terminal session's statusLine
+ * (`plan-usage.ts` `planUsageOf`) or Claude Code's `/usage` (`usage-command.ts`
+ * `planUsageOfCommand`). Each window is absent when that report did not give it in a
  * usable form; at least one is present.
  */
 export interface PlanUsage {
-  /** The 5-hour window (`rate_limits.five_hour`). */
+  /** The 5-hour window. */
   fiveHour?: PlanUsageWindow | undefined
-  /** The weekly window (`rate_limits.seven_day`). */
+  /** The weekly window over all models. */
   sevenDay?: PlanUsageWindow | undefined
   /** When the daemon received the report (epoch ms). */
   reportedAt: number
+}
+
+/** The plan usage the daemon holds, with how long it counts as fresh. */
+export interface HeldPlanUsage extends PlanUsage {
+  /** How long after `reportedAt` the usage counts as stale, in ms: it follows how often the daemon asks. */
+  staleAfterMs: number
 }
 
 export interface SessionActivity {

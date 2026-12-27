@@ -20,7 +20,7 @@ import {
   type SaveRequest,
 } from './setup-ipc.js'
 
-const VALUES: SettingValues = { autostart: true, hideAfterLastDecision: true, jumpToTab: true, notifyOnRequest: true, notifyOnFinish: false, checkForUpdates: true, hotkey: 'Shift+Alt+Space', language: 'system' }
+const VALUES: SettingValues = { autostart: true, hideAfterLastDecision: true, jumpToTab: true, notifyOnRequest: true, notifyOnFinish: false, checkForUpdates: true, readPlanUsage: true, planUsageMinutes: 5, hotkey: 'Shift+Alt+Space', language: 'system' }
 
 describe('parseSaveRequest', () => {
   it('accepts a valid request', () => {
@@ -158,7 +158,7 @@ describe('setupState', () => {
     const integration: HookInstallState = { kind: 'stale', missing: ['Stop'], tokenMismatch: false, envMalformed: false }
     expect(setupState(snapshot, { hotkey, statusLine: 'on', integration, showAll: true, languages: LANGUAGES })).toEqual({
       values: VALUES,
-      ask: ['autostart', 'hideAfterLastDecision', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates', 'hotkey'],
+      ask: ['autostart', 'hideAfterLastDecision', 'notifyOnRequest', 'notifyOnFinish', 'checkForUpdates', 'readPlanUsage', 'hotkey'],
       installed: true,
       hotkey,
       integration: 'stale',
@@ -209,7 +209,7 @@ describe('setupState', () => {
   it('never asks for an installed-only setting in a repo build, and never for the integration', () => {
     const snapshot: SettingsSnapshot = {
       values: VALUES,
-      confirmed: new Set(['hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'hotkey']),
+      confirmed: new Set(['hideAfterLastDecision', 'jumpToTab', 'notifyOnRequest', 'notifyOnFinish', 'readPlanUsage', 'hotkey']),
       installed: false,
     }
     const state = setupState(snapshot, { hotkey, statusLine: 'on', integration: { kind: 'not-installed' }, showAll: false, languages: LANGUAGES })

@@ -24,7 +24,8 @@ import { readLanguage, type Language } from '../shared/i18n.js'
  * for the statusLine's line (`shared/plan-usage.ts` `statusLineText`), and with the finishes kept
  * from before (`finishes`) and the sessions that were running then (`running`), which the daemon
  * restores while they still hold (`DaemonOptions.keptFinishes`, `runningAtQuit`; main
- * `kept-finishes.ts`).
+ * `kept-finishes.ts`), and asking for the plan usage every `usagePollMs` (0: never;
+ * `shared/settings.ts` `usagePollMsOf`).
  */
 export interface StartMessage {
   kind: 'start'
@@ -34,6 +35,7 @@ export interface StartMessage {
   autoAccept: string[]
   appRules: AppRuleProject[]
   language: Language
+  usagePollMs: number
   finishes: KeptFinish[]
   running: string[]
 }
@@ -51,6 +53,8 @@ export type MainToHost =
   | { kind: 'app-rules'; projects: AppRuleProject[] }
   /** The GUI language changed (main `index.ts` `applyLanguage`): the statusLine's line follows it. */
   | { kind: 'language'; language: Language }
+  /** How often the plan usage is asked for now, in ms; 0 is never (`Daemon.setUsagePoll`). */
+  | { kind: 'usage-poll'; ms: number }
   /** Stop the daemon (`Daemon.stop`, which releases every held request), answer `stopped`, and exit. */
   | { kind: 'stop' }
 
@@ -121,6 +125,7 @@ export const CLOSE_REASON_ORDER = Object.keys(DAEMON_CLOSE_REASONS) as DaemonClo
 
 const isString = (value: unknown): value is string => typeof value === 'string'
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const isPeriod = (value: unknown): value is number => isFiniteNumber(value) && value >= 0
 const isId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value)
 const isPort = (value: unknown): value is number => isId(value) && value >= 0 && value <= 65_535
 const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every(isString)
@@ -233,7 +238,7 @@ export function readMainToHost(raw: unknown, log: (line: string) => void = ignor
   if (!isRecord(raw)) return undefined
   switch (raw['kind']) {
     case 'start': {
-      const { claudeDir, port, token, autoAccept } = raw
+      const { claudeDir, port, token, autoAccept, usagePollMs } = raw
       const language = readLanguage(raw['language'])
       const appRules = readAppRuleProjects(raw['appRules'], log)
       if (
@@ -241,6 +246,7 @@ export function readMainToHost(raw: unknown, log: (line: string) => void = ignor
         !isPort(port) ||
         !isString(token) ||
         !isStringArray(autoAccept) ||
+        !isPeriod(usagePollMs) ||
         appRules === undefined ||
         language === undefined
       ) {
@@ -248,7 +254,7 @@ export function readMainToHost(raw: unknown, log: (line: string) => void = ignor
       }
       const finishes = readStartFinishes(raw['finishes'], log)
       const running = readStartRunning(raw['running'], log)
-      return { kind: 'start', claudeDir, port, token, autoAccept: [...autoAccept], appRules, language, finishes, running }
+      return { kind: 'start', claudeDir, port, token, autoAccept: [...autoAccept], appRules, language, usagePollMs, finishes, running }
     }
     case 'refresh':
       return isId(raw['id']) ? { kind: 'refresh', id: raw['id'] } : undefined
@@ -268,6 +274,8 @@ export function readMainToHost(raw: unknown, log: (line: string) => void = ignor
       const language = readLanguage(raw['language'])
       return language === undefined ? undefined : { kind: 'language', language }
     }
+    case 'usage-poll':
+      return isPeriod(raw['ms']) ? { kind: 'usage-poll', ms: raw['ms'] } : undefined
     case 'stop':
       return { kind: 'stop' }
     default:

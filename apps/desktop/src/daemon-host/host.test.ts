@@ -14,7 +14,7 @@ const BETA = '6f1c2a3e-0000-4000-8000-0000000000a2'
 /** Invented languages with the one message the tests read. */
 const ENGLISH = { code: 'en', name: 'English', messages: { 'statusLine.sevenDay': 'wk {percent}%' } }
 const HUNGARIAN = { code: 'hu', name: 'Magyar', messages: { 'statusLine.sevenDay': 'hét {percent}%' } }
-const START = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [ALPHA], appRules: [], language: ENGLISH, finishes: [], running: [] }
+const START = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [ALPHA], appRules: [], language: ENGLISH, usagePollMs: 300_000, finishes: [], running: [] }
 /** The language the test file started with (`i18n-test-setup.ts`); the host's `setLanguage` changes this process's. */
 const TEST_LANGUAGE = activeLanguage()
 
@@ -57,6 +57,7 @@ function harness(opts: { startFails?: string; startGate?: Promise<void>; settleI
     refresh: vi.fn(() => Promise.resolve()),
     decide: vi.fn(() => ({ ok: true as const })),
     lastHookAt: () => lastHookAt,
+    setUsagePoll: vi.fn(),
     stop: vi.fn(() => Promise.resolve()),
   } satisfies HostDaemon
   const startDaemon = vi.fn(async (given: DaemonOptions): Promise<HostDaemon> => {
@@ -275,6 +276,31 @@ describe('runDaemonHost: the statusLine line', () => {
     useBuiltInLanguage('en')
     h.send({ kind: 'language', language: activeLanguage() })
     expect(text(both)).toBe(`Opus 5.5 · 5h 7% (${time}) · wk 1%`)
+  })
+})
+
+describe('runDaemonHost: how often the plan usage is asked for', () => {
+  it('starts the daemon with the period of the start and passes on every new one', async () => {
+    const h = harness()
+    h.send(START)
+    await settle()
+    expect(h.options().usagePollMs).toBe(300_000)
+    expect(h.daemon.setUsagePoll).not.toHaveBeenCalled()
+    h.send({ kind: 'usage-poll', ms: 0 })
+    expect(h.daemon.setUsagePoll.mock.calls).toEqual([[0]])
+  })
+
+  it('does not lose a period that comes while the daemon starts', async () => {
+    let open: () => void = () => undefined
+    const startGate = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    const h = harness({ startGate })
+    h.send(START)
+    h.send({ kind: 'usage-poll', ms: 600_000 })
+    open()
+    await settle()
+    expect(h.daemon.setUsagePoll.mock.calls).toEqual([[600_000]])
   })
 })
 

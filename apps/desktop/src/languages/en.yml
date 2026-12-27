@@ -10,6 +10,8 @@ messages:
   setting.notifyOnRequest: "Notify on a permission request"
   setting.notifyOnFinish: "Notify when a session has finished"
   setting.checkForUpdates: "Check for updates"
+  setting.readPlanUsage: "Read the plan limits"
+  setting.planUsageMinutes: "How often to read them"
   setting.hotkey: "Hotkey"
   setting.language: "Language"
   setting.installedOnly: "only in the installed app"
@@ -50,7 +52,7 @@ messages:
 
   # The statusLine of terminal sessions: the setup window's checkbox, its notes and its results.
   statusLine.label: "Show the plan limits from terminal sessions"
-  statusLine.hint: "Only sessions running in a terminal report the limits: the VS Code extension does not run the statusLine. The terminal's bottom line then shows the app's line instead of Claude Code's own key hints."
+  statusLine.hint: "Shows the limits in the bottom line of terminal sessions too. The overlay does not need it while reading the plan limits is on. The terminal's bottom line then shows the app's line instead of Claude Code's own key hints."
   statusLine.needsIntegration: "Install the integration first: the command reports with its token."
   statusLine.foreign: "settings.json already has another statusLine, which the app never replaces. To see the limits here, remove it by hand first."
   statusLine.installed: "The limits display is on. Terminal sessions started from now on show it."
@@ -85,6 +87,7 @@ messages:
   setup.save: "Save"
   setup.malformedReply: "ClaudeSwitcher gave an invalid reply."
   setup.invalidRequest: "Invalid request."
+  setup.everyMinutes: "every {minutes} minutes"
   setup.language.system: "System language"
   setup.language.missing: "{code} (its file is missing)"
   setup.language.openFolder: "Open the languages folder"
@@ -324,16 +327,16 @@ messages:
   limit.status.other: "usage limit until {when}"
   limit.statusTitle: "A session reached the usage limit"
 
-  # The plan usage in the status bar, from the statusLine of terminal sessions.
+  # The plan usage in the status bar, from Claude Code's /usage or a terminal session's statusLine.
   usage.fiveHour: "5h: {percent}% ({time})"
   usage.sevenDay: "week: {percent}%"
   usage.stale: "{usage} (stale)"
-  usage.title: "The plan's usage from a terminal session's statusLine, last report: {time}."
+  usage.title: "The plan's usage, last read at {time}."
   usage.titleFiveHour: "The 5-hour window resets at {time}."
   usage.titleWeek: "The weekly window resets at {when}."
   usage.titleStale:
-    one: "Stale: no report for {count} minute, or no terminal session runs."
-    other: "Stale: no report for {count} minutes, or no terminal session runs."
+    one: "Stale: not refreshed for more than {count} minute."
+    other: "Stale: not refreshed for more than {count} minutes."
 
   # The to-do mark set by hand (T on a row).
   todo.onceTag: "to do"

@@ -14,7 +14,7 @@ import {
   type WeeklyReset,
 } from '../shared/excluded-sessions.js'
 import type { StoredExclusions } from './excluded-sessions.js'
-import { DEFAULT_HOTKEY, DEFAULT_SETTINGS, SETTINGS, isHotkeyValue, isLanguageValue, isSettingKey } from '../shared/settings.js'
+import { DEFAULT_HOTKEY, DEFAULT_SETTINGS, SETTINGS, isHotkeyValue, isLanguageValue, isPlanUsageMinutes, isSettingKey } from '../shared/settings.js'
 import type { SettingKey, SettingValues } from '../shared/settings.js'
 
 export type StoredValues = Omit<SettingValues, 'autostart'>
@@ -71,6 +71,8 @@ const DEFAULT_VALUES: StoredValues = {
   notifyOnRequest: DEFAULT_SETTINGS.notifyOnRequest,
   notifyOnFinish: DEFAULT_SETTINGS.notifyOnFinish,
   checkForUpdates: DEFAULT_SETTINGS.checkForUpdates,
+  readPlanUsage: DEFAULT_SETTINGS.readPlanUsage,
+  planUsageMinutes: DEFAULT_SETTINGS.planUsageMinutes,
   hotkey: DEFAULT_SETTINGS.hotkey,
   language: DEFAULT_SETTINGS.language,
 }
@@ -193,6 +195,8 @@ export async function loadConfig(dir: string): Promise<StoredConfig> {
       notifyOnRequest,
       notifyOnFinish,
       checkForUpdates,
+      readPlanUsage,
+      planUsageMinutes,
       language,
       confirmed,
       skippedVersion,
@@ -210,6 +214,8 @@ export async function loadConfig(dir: string): Promise<StoredConfig> {
         notifyOnRequest: booleanOr(notifyOnRequest, DEFAULT_VALUES.notifyOnRequest),
         notifyOnFinish: booleanOr(notifyOnFinish, DEFAULT_VALUES.notifyOnFinish),
         checkForUpdates: booleanOr(checkForUpdates, DEFAULT_VALUES.checkForUpdates),
+        readPlanUsage: booleanOr(readPlanUsage, DEFAULT_VALUES.readPlanUsage),
+        planUsageMinutes: isPlanUsageMinutes(planUsageMinutes) ? planUsageMinutes : DEFAULT_VALUES.planUsageMinutes,
         language: isLanguageValue(language) ? language : DEFAULT_VALUES.language,
       },
       confirmed: confirmedKeys(confirmed),

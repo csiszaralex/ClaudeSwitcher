@@ -1,5 +1,5 @@
 import { createWin32ProcessProbe } from '@claudeswitcher/core'
-import { startDaemon } from '@claudeswitcher/daemon'
+import { runUsageCommand, startDaemon } from '@claudeswitcher/daemon'
 import { createNativeProcessProbe } from '../main/process-probe.js'
 import { forwardConsole, runDaemonHost, type HostPort } from './host.js'
 
@@ -43,7 +43,7 @@ process.on('unhandledRejection', (reason) => {
 
 runDaemonHost({
   port,
-  startDaemon,
+  startDaemon: (options) => startDaemon({ ...options, runUsageCommand }),
   // The native probe first; PowerShell only when koffi cannot be loaded, as before the move.
   createProbe: () => {
     const native = createNativeProcessProbe()

@@ -1,4 +1,4 @@
-import type { BackgroundTaskView, PlanUsage, PlanUsageWindow, SessionView, SubagentView } from '@claudeswitcher/core'
+import type { BackgroundTaskView, HeldPlanUsage, PlanUsageWindow, SessionView, SubagentView } from '@claudeswitcher/core'
 import type { DaemonState, PendingDecisionView } from '@claudeswitcher/daemon'
 import { isDecisionKind, isRecord } from '@claudeswitcher/core/browser'
 
@@ -119,12 +119,12 @@ function readUsageWindow(value: unknown): PlanUsageWindow | undefined {
 }
 
 /**
- * The state's plan usage (`DaemonState.usage`), checked: a finite `reportedAt` and the windows that
+ * The state's plan usage (`DaemonState.usage`), checked: a finite `reportedAt` and `staleAfterMs`, and the windows that
  * read (`readUsageWindow`). `undefined` when it is absent or malformed, or has no window left: the
  * status bar then shows no usage, and the sessions are unaffected.
  */
-function readPlanUsage(value: unknown): PlanUsage | undefined {
-  if (!isRecord(value) || !isFiniteNumber(value['reportedAt'])) return undefined
+function readPlanUsage(value: unknown): HeldPlanUsage | undefined {
+  if (!isRecord(value) || !isFiniteNumber(value['reportedAt']) || !isFiniteNumber(value['staleAfterMs'])) return undefined
   const fiveHour = readUsageWindow(value['fiveHour'])
   const sevenDay = readUsageWindow(value['sevenDay'])
   if (fiveHour === undefined && sevenDay === undefined) return undefined
@@ -132,6 +132,7 @@ function readPlanUsage(value: unknown): PlanUsage | undefined {
     ...(fiveHour === undefined ? {} : { fiveHour }),
     ...(sevenDay === undefined ? {} : { sevenDay }),
     reportedAt: value['reportedAt'],
+    staleAfterMs: value['staleAfterMs'],
   }
 }
 
@@ -182,7 +183,7 @@ export function sanitizeState(payload: unknown): DaemonState | undefined {
     ),
     // The daemon always sends it; its absence does not drop the sessions either, it means "no pending decision".
     decisions: Array.isArray(decisions) ? decisions.filter(isDecision) : [],
-    // Optional: the plan usage from the statusLine. A malformed one is dropped alone.
+    // Optional: the plan usage. A malformed one is dropped alone.
     ...(usage === undefined ? {} : { usage }),
   }
 }

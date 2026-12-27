@@ -60,6 +60,26 @@ describe('the setup window', () => {
   })
 })
 
+describe('how often the plan usage is read', () => {
+  it('is chosen from a list and saved, and cannot be changed while the reading is off', async () => {
+    const saved: unknown[] = []
+    await renderSetup(setupState(), {
+      save: (request) => {
+        saved.push(request)
+        return Promise.resolve({ ok: false, reason: 'invented' })
+      },
+    })
+    const select = screen.getByLabelText<HTMLSelectElement>('A lekérés gyakorisága')
+    expect([...select.options].map((option) => option.textContent)).toEqual([2, 5, 10, 15, 30, 60].map((minutes) => `${String(minutes)} percenként`))
+    expect(select.value).toBe('5')
+    await userEvent.selectOptions(select, '30')
+    await userEvent.click(screen.getByLabelText('A csomag keretének lekérése'))
+    expect(select.disabled).toBe(true)
+    await userEvent.click(screen.getByText('Mentés'))
+    expect(saved).toMatchObject([{ values: { readPlanUsage: false, planUsageMinutes: 30 } }])
+  })
+})
+
 /** The tab buttons' names, and which one is selected. */
 function tabs(): { names: string[]; selected: string | undefined } {
   const buttons = screen.queryAllByRole('tab')

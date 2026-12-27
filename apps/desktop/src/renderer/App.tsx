@@ -242,7 +242,7 @@ export function App({
   // The plan usage from the statusLine of terminal sessions for the status bar, stale or not, and
   // whether the overlay gets its red border (plan-usage.ts), on the same clock: a reset or the stale
   // time takes effect without a new state.
-  const usageNote = planUsageNote(usage, sessions, now)
+  const usageNote = planUsageNote(usage, now)
   const limitReached = atUsageLimit(usage, sessions, now)
 
   // The latest state for the async handlers (show, the step after a decision, the search's typing).

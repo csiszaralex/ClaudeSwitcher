@@ -22,6 +22,7 @@ describe('readMainToHost', () => {
       autoAccept: [SESSION],
       appRules: RULES,
       language: LANGUAGE,
+      usagePollMs: 300_000,
       finishes: FINISHES,
       running: RUNNING,
     }
@@ -36,6 +37,7 @@ describe('readMainToHost', () => {
     expect(readMainToHost({ kind: 'auto-accept', sessions: [] })).toEqual({ kind: 'auto-accept', sessions: [] })
     expect(readMainToHost({ kind: 'app-rules', projects: RULES })).toEqual({ kind: 'app-rules', projects: RULES })
     expect(readMainToHost({ kind: 'language', language: LANGUAGE })).toEqual({ kind: 'language', language: LANGUAGE })
+    expect(readMainToHost({ kind: 'usage-poll', ms: 0 })).toEqual({ kind: 'usage-poll', ms: 0 })
     expect(readMainToHost({ kind: 'stop' })).toEqual({ kind: 'stop' })
   })
 
@@ -47,7 +49,7 @@ describe('readMainToHost', () => {
   })
 
   it('refuses malformed messages', () => {
-    const valid = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [], appRules: [], language: LANGUAGE, finishes: [], running: [] }
+    const valid = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [], appRules: [], language: LANGUAGE, usagePollMs: 300_000, finishes: [], running: [] }
     for (const raw of [
       undefined,
       null,
@@ -76,6 +78,10 @@ describe('readMainToHost', () => {
       { ...valid, language: undefined },
       { ...valid, language: { ...LANGUAGE, messages: { key: 5 } } },
       { kind: 'language' },
+      { ...valid, usagePollMs: undefined },
+      { ...valid, usagePollMs: -1 },
+      { kind: 'usage-poll' },
+      { kind: 'usage-poll', ms: '5' },
       { kind: 'language', language: { code: 'en', messages: {} } },
     ]) {
       expect(readMainToHost(raw)).toBeUndefined()
@@ -93,7 +99,7 @@ describe('readMainToHost: the app rules', () => {
     ]
     const kept = [...RULES, { folder: 'P:\\proj\\beta', rules: ['Bash(git push *)'] }]
     for (const message of [
-      { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [], appRules: projects, language: LANGUAGE, finishes: [], running: [] },
+      { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [], appRules: projects, language: LANGUAGE, usagePollMs: 300_000, finishes: [], running: [] },
       { kind: 'app-rules', projects },
     ]) {
       const lines: string[] = []
@@ -109,7 +115,7 @@ describe('readMainToHost: the app rules', () => {
 })
 
 describe('readMainToHost: the kept finishes and running ids', () => {
-  const start = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [], appRules: [], language: LANGUAGE }
+  const start = { kind: 'start', claudeDir: 'p:\\home\\.claude', port: 47821, token: TOKEN, autoAccept: [], appRules: [], language: LANGUAGE, usagePollMs: 0 }
   const dropped = (index: number): string =>
     `dropped kept finish ${String(index)} of the start: not an object with a non-empty sessionId and a finite stoppedAt`
 
