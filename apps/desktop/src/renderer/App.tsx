@@ -1004,7 +1004,7 @@ export function App({
       <Fragment key={row.sessionId}>
         <li
           ref={isSelected ? selectedRow : null}
-          className={`session ${row.status} ${place === 'list' ? '' : 'excluded'} ${row.muted && !waitsForUser ? 'muted' : ''} ${isSelected ? 'selected' : ''}`}
+          className={`session ${row.status} ${place === 'list' ? '' : 'excluded'} ${row.muted && !waitsForUser ? 'muted-row' : ''} ${isSelected ? 'selected' : ''}`}
           onClick={() => {
             selectByUser(row.sessionId)
           }}
