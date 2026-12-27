@@ -65,6 +65,7 @@ import { activeDecision, buildRows, panelRequest, pendingBadge, rowFolder, waits
 import type { TaskStopReply } from '../shared/overlay-channels.js'
 import { pendingRowText } from '../shared/row-text.js'
 import { requestSource, type RequestSource, type SessionHost } from '../shared/request-source.js'
+import { isMuteKey } from './mute-mark.js'
 import { moveSelection, nextAfterDecision, resolveSelectedIndex, selectOnShow, trackArrivals, type Pull } from './selection.js'
 import { isSearchChord, isSearchKey } from './session-search.js'
 import { isRulesKey, isSettingsChord } from './settings-keys.js'
@@ -198,7 +199,7 @@ export function App({
   // All rows: the sessions, plus a row of its own for each pending request whose session the
   // snapshot does not know yet, in the list's order (rows.ts), the ones back from a timed exclusion
   // with the due mark right after the requests (list-cleanup.ts `dueTimes`).
-  const allRows = buildRows(sessions, decisions, seenFinishes, dueTimes(exclusion))
+  const allRows = buildRows(sessions, decisions, seenFinishes, dueTimes(exclusion), exclusion.muted)
   // What the list shows (list-cleanup.ts `listView`): the rows not in the excluded group, or while
   // the search is open its matches among them and then its matches in the group, in the same order;
   // then, while the search is closed, the group's header and, while it is open, its rows. The
@@ -886,6 +887,16 @@ export function App({
         }
         return
       }
+      // N mutes the selected row's session or takes the mute off (mute-mark.ts), behind the same guard
+      // as T. The new state is explicit too. A row without a session and the group's header do nothing.
+      if (isMuteKey(event)) {
+        event.preventDefault()
+        const row = selectedRowView
+        if (row?.session !== undefined && letterAllowed(event)) {
+          trackExcluded(window.claudeswitcher.setMuted(row.sessionId, !exclusion.muted.has(row.sessionId)))
+        }
+        return
+      }
       // R opens the setup window on the rules tab, on the selected row's project (settings-keys.ts),
       // behind the same guard as T. Main finds the folder from the session id. A row without a
       // session and the group's header do nothing.
@@ -970,6 +981,8 @@ export function App({
    */
   function renderRow(row: (typeof allRows)[number], place: RowPlace): JSX.Element {
     const pending = activeDecision(row.decisions)
+    // A muted row is dimmed (mute-mark.ts), but not while it waits for the user.
+    const waitsForUser = row.decisions.length > 0 || row.status === 'waiting'
     const marker = row.marker
     const badge = pendingBadge(row.decisions)
     // The source tag shows only on a row with a request and only when it stands out (shared/request-source.ts).
@@ -991,7 +1004,7 @@ export function App({
       <Fragment key={row.sessionId}>
         <li
           ref={isSelected ? selectedRow : null}
-          className={`session ${row.status} ${place === 'list' ? '' : 'excluded'} ${isSelected ? 'selected' : ''}`}
+          className={`session ${row.status} ${place === 'list' ? '' : 'excluded'} ${row.muted && !waitsForUser ? 'muted' : ''} ${isSelected ? 'selected' : ''}`}
           onClick={() => {
             selectByUser(row.sessionId)
           }}

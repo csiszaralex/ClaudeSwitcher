@@ -47,6 +47,8 @@ export interface OverlaySetup {
   due?: readonly DueEntry[]
   /** The sessions with a to-do mark set by hand (T): sticky or one-shot. */
   todo?: readonly { sessionId: string; sticky: boolean }[]
+  /** The sessions muted by hand (N). */
+  muted?: readonly string[]
   /** The weekly reset from `config.json`. */
   weeklyReset?: WeeklyReset
   /** The peek's reply (`OVERLAY_CHANNELS.conversation`); an empty history by default. */
@@ -76,6 +78,7 @@ interface FakeExclusion {
   due: Map<string, number>
   /** Session id to whether its to-do mark is sticky, in the order they were marked. */
   todo: Map<string, { sticky: boolean; markedAt: number }>
+  muted: Set<string>
   weeklyReset: WeeklyReset | undefined
   push: Set<(raw: unknown) => void>
 }
@@ -92,13 +95,14 @@ function fakeExclusion(setup: OverlaySetup): FakeExclusion {
     returned: new Set(setup.returned ?? []),
     due: new Map((setup.due ?? []).map((entry) => [entry.sessionId, entry.until])),
     todo: new Map((setup.todo ?? []).map((entry) => [entry.sessionId, { sticky: entry.sticky, markedAt: START - 60_000 }])),
+    muted: new Set(setup.muted ?? []),
     weeklyReset: setup.weeklyReset,
     push: new Set(),
   }
 }
 
 /** The excluded sessions in their wire format (`ExcludedReply`). */
-function excludedReply({ excluded, until, returned, due, todo, weeklyReset }: FakeExclusion): ExcludedReply {
+function excludedReply({ excluded, until, returned, due, todo, muted, weeklyReset }: FakeExclusion): ExcludedReply {
   return {
     excluded: [...excluded].map(([sessionId, whileRunning]) => {
       const time = until.get(sessionId)
@@ -108,6 +112,7 @@ function excludedReply({ excluded, until, returned, due, todo, weeklyReset }: Fa
     due: [...due].map(([sessionId, time]) => ({ sessionId, until: time })),
     // The renderer does not read `markedAt`: only the main process ends a one-shot mark.
     todo: [...todo].map(([sessionId, { sticky, markedAt }]) => ({ sessionId, sticky, markedAt })),
+    muted: [...muted],
     ...(weeklyReset === undefined ? {} : { weeklyReset }),
   }
 }
@@ -134,7 +139,7 @@ function fakeApi(
   connectionPush: Set<(raw: unknown) => void>,
 ): FakeApi {
   const seen = new Map<string, SeenFinish>()
-  const { excluded, until, returned, due, todo } = exclusion
+  const { excluded, until, returned, due, todo, muted } = exclusion
   const autoAccept = new Map((setup.autoAccept ?? []).map((entry) => [entry.sessionId, { ...entry }]))
   const autoAcceptReply = (): AutoAcceptEntry[] => [...autoAccept.values()].map((entry) => ({ ...entry }))
   const listed = (sessionId: string): SessionView | undefined => state.sessions.find((s) => s.sessionId === sessionId)
@@ -198,6 +203,11 @@ function fakeApi(
     setTodo: vi.fn((sessionId: string, next: TodoState) => {
       if (next === 'none') todo.delete(sessionId)
       else if (listed(sessionId) !== undefined || todo.has(sessionId)) todo.set(sessionId, { sticky: next === 'sticky', markedAt: Date.now() })
+      return Promise.resolve(excludedReply(exclusion))
+    }),
+    setMuted: vi.fn((sessionId: string, next: boolean) => {
+      if (!next) muted.delete(sessionId)
+      else if (listed(sessionId) !== undefined) muted.add(sessionId)
       return Promise.resolve(excludedReply(exclusion))
     }),
     onExcludedChanged: vi.fn((callback: (raw: unknown) => void) => {
@@ -376,6 +386,8 @@ export async function renderOverlay(setup: OverlaySetup = {}): Promise<RenderedO
       for (const entry of reply.due) exclusion.due.set(entry.sessionId, entry.until)
       exclusion.todo.clear()
       for (const entry of reply.todo) exclusion.todo.set(entry.sessionId, { sticky: entry.sticky, markedAt: entry.markedAt })
+      exclusion.muted.clear()
+      for (const id of reply.muted) exclusion.muted.add(id)
       act(() => {
         for (const callback of exclusion.push) callback(excludedReply(exclusion))
       })

@@ -11,12 +11,13 @@ const NONE_EXCLUDED: ExclusionState = {
   until: new Map(),
   due: new Map(),
   todo: new Map(),
+  muted: new Set(),
   weeklyReset: undefined,
 }
 
 /**
  * The excluded sessions from the IPC reply and the push (`OVERLAY_CHANNELS.excludedSessions`,
- * `setExcluded`, `setExcludedUntil`, `clearDue`, `setTodo`, `excludedChanged`): a
+ * `setExcluded`, `setExcludedUntil`, `clearDue`, `setTodo`, `setMuted`, `excludedChanged`): a
  * `shared/excluded-sessions.ts` `ExcludedReply`. Never throws: an item that is not an entry, a due
  * mark, a to-do mark or a session id drops out (`readExcludedEntries`, `readDueEntries`,
  * `readTodoEntries`, `readSessionIds`), a malformed weekly reset counts as not
@@ -35,6 +36,7 @@ export function readExcludedSessions(raw: unknown): ExclusionState {
     until,
     due: new Map(readDueEntries(raw['due']).map((entry) => [entry.sessionId, entry.until])),
     todo: new Map(readTodoEntries(raw['todo']).map((entry) => [entry.sessionId, { mark: entry.sticky ? 'sticky' : 'once', markedAt: entry.markedAt }])),
+    muted: new Set(readSessionIds(raw['muted'])),
     weeklyReset: readWeeklyReset(raw['weeklyReset']),
   }
 }

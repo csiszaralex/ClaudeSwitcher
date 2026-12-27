@@ -4,6 +4,7 @@ import { ACTION_BUTTONS } from './decision-actions.js'
 import { EXCLUDED_TEXT } from './list-cleanup.js'
 import { searchKeysLabel } from './session-search.js'
 import { RULES_KEY } from './settings-keys.js'
+import { MUTE_KEY } from './mute-mark.js'
 import { TODO_KEY } from './todo-mark.js'
 
 /**
@@ -66,6 +67,7 @@ export function keyHelpGroups(): KeyHelpGroup[] {
         line(t('help.list.doneKeys'), t('help.list.done', { due: EXCLUDED_TEXT.dueTag })),
         line(t('help.list.timedKeys'), t('help.list.timed')),
         line(TODO_KEY.toUpperCase(), t('help.list.todo')),
+        line(MUTE_KEY.toUpperCase(), t('help.list.mute')),
         line(t('help.list.groupKeys'), t('help.list.group')),
         line(t('help.list.tasksKeys'), t('help.list.tasks')),
         line(t('help.list.autoKeys'), t('help.list.auto', { seconds: AUTO_ACCEPT_HOLD_MS / 1000 })),

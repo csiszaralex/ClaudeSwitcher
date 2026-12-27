@@ -637,6 +637,7 @@ async function startApp(): Promise<void> {
     initial: stored.excludedSessions,
     initialDue: stored.dueSessions,
     initialTodo: stored.todoSessions,
+    initialMuted: stored.mutedSessions,
     weeklyReset: stored.weeklyReset,
     persist: (exclusions) => {
       void saveExcludedSessions(userData, exclusions)
@@ -713,6 +714,11 @@ async function startApp(): Promise<void> {
     // IPC input, checked here and in `setTodo`, which takes only a `TodoState` and marks only a
     // session the daemon lists now. T on a row: the mark is stored at once.
     if (typeof sessionId === 'string') excludedSessions.setTodo(sessionId, state, running.state().sessions, Date.now())
+    return excludedSessions.reply()
+  })
+  handleFrom(RENDERER, OVERLAY_CHANNELS.setMuted, (sessionId: unknown, muted: unknown) => {
+    // IPC input, checked here and in `setMuted`. N on a row: stored at once.
+    if (typeof sessionId === 'string') excludedSessions.setMuted(sessionId, muted, running.state().sessions)
     return excludedSessions.reply()
   })
   handleFrom(RENDERER, OVERLAY_CHANNELS.autoAccept, () => allowCount.entries())
@@ -1314,7 +1320,7 @@ async function startApp(): Promise<void> {
     const ruleCounts = allowCount.observe('app-rule', state, now)
     if (ruleCounts.restarted.length > 0 || ruleCounts.gone.length > 0) pushAutoAccept()
     const excluded = excludedSessions.quietFinishes(state.sessions)
-    tray.setState(trayState({ ...state, acknowledged: finishesSeen, excluded, now }))
+    tray.setState(trayState({ ...state, acknowledged: finishesSeen, excluded, muted: excludedSessions.muted(), now }))
     // The finish marks to keep, from this tick's state and the seen marks: a change since the last
     // write is written within KEPT_FINISHES_WRITE_DELAY_MS (`kept-finishes.ts`).
     keptFinishes.observe(keptFinishesOf(state.sessions, finishesSeen, carried))

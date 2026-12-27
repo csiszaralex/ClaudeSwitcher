@@ -154,6 +154,7 @@ export interface MessageParams {
   'help.list.jumpKeys': undefined
   'help.list.move': undefined
   'help.list.moveKeys': undefined
+  'help.list.mute': undefined
   'help.list.peek': undefined
   'help.list.peekKeys': undefined
   'help.list.rules': undefined
@@ -277,6 +278,8 @@ export interface MessageParams {
   'marker.waiting': undefined
   'marker.waits-on': undefined
   'marker.working': undefined
+  'mute.tag': undefined
+  'mute.title': undefined
   'overlay.crashed': { error: string | number }
   'overlay.crashedRetries': { error: string | number }
   'peek.decideHere': undefined

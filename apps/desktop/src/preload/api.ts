@@ -49,6 +49,8 @@ export interface ClaudeSwitcherApi {
   clearDue: (sessionId: string) => Promise<unknown>
   /** Sets the session's to-do mark (`TodoState`); answers like `excludedSessions`. */
   setTodo: (sessionId: string, state: TodoState) => Promise<unknown>
+  /** Mutes the session (`true`) or takes the mute off; answers like `excludedSessions`. */
+  setMuted: (sessionId: string, muted: boolean) => Promise<unknown>
   /**
    * Subscribes to the main process's push of the excluded sessions (answered like
    * `excludedSessions`); the returned function unsubscribes. As with `onShown`, the callback gets

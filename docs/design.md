@@ -1469,6 +1469,13 @@ the list; the ids are stored in `config.json`. The decisions:
   app never writes it; the saves of the settings and of the excluded sessions rewrite only their
   own keys, so it stays.
 
+**The mute mark** (the owner, 2026-12-27: his orchestrator session only passes messages between other
+agents; he wants to see its state at the bottom of the list, without its ✓ coming up or turning the
+tray green). N on a row (`renderer/mute-mark.ts`). Not a kind of exclusion: an excluded row is out of
+sight in a closed group and, excluded while at rest, comes back when it runs, while a muted one stays
+in sight and never moves for its own work. A request still brings it up, so it never blocks unseen.
+Like a sticky to-do mark it ends only by its key, also after the session was gone for days.
+
 **The to-do mark set by hand** (the owner, 2026-12-03: "A teendőt én egy új gombra tenném ami
 váltogatja (akár 3 állapot között: semmi, teendő ami köv. enterre vagy új promptre lekerül, teendő
 ami nem kerül le)"). T on a row cycles its session through none, a one-shot mark and a sticky mark

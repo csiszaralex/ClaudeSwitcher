@@ -84,6 +84,12 @@ export const OVERLAY_CHANNELS = {
    */
   setTodo: 'session:set-todo',
   /**
+   * Mutes a session or takes the mute off (N on its row): the arguments are the session id and
+   * `muted`, explicit as `setTodo`'s state. The main process checks both (`setMuted`). Answers like
+   * `excludedSessions`.
+   */
+  setMuted: 'session:set-muted',
+  /**
    * Pushed by the main process whenever the excluded, the returned, the due or the to-do sessions
    * change without a request of the overlay (a session that came back because it started running or
    * because its time passed, a mark the first jump or a new prompt ended, a session gone), with the

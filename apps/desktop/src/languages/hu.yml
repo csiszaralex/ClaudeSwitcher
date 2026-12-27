@@ -333,6 +333,9 @@ messages:
   todo.onceTitle: "Teendőnek jelölted. A következő ugrás a sessionhöz vagy a következő promptod után eltűnik. T: tartós jelölés. Ha egy korábbi megnyitáskor jelölted, a T leveszi."
   todo.stickyTag: "teendő 📌"
   todo.stickyTitle: "Tartós teendőnek jelölted: csak a T veszi le, az ugrás és az új prompt nem."
+  # The mute mark (N on a row).
+  mute.tag: "néma"
+  mute.title: "Elnémítottad: a lista alján marad, a befejezése nem ugrik fel, nem értesít és nem színezi a tálcát. Az engedélykérése igen. N: visszakapcsolás."
 
   # The excluded sessions and the time bar of a timed exclusion.
   excluded.group:
@@ -430,6 +433,7 @@ messages:
   help.list.timedKeys: "Shift+Delete, Shift+Backspace"
   help.list.timed: "kizárás egy időpontig"
   help.list.todo: "teendő jelölés: egyszeri, tartós, nincs"
+  help.list.mute: "némítás: a session a lista alján marad, és nem jelez, ha végzett"
   help.list.groupKeys: "← →"
   help.list.group: "a kizárt csoport nyitása, zárása"
   help.list.tasksKeys: "→"

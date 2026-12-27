@@ -78,6 +78,7 @@ describe('doneKeyAction', () => {
     until: new Map(),
     due: new Map(due),
     todo: new Map(),
+    muted: new Set(),
     weeklyReset: undefined,
   })
 
@@ -240,6 +241,7 @@ describe('the excluded group', () => {
       until: new Map(until),
       due: new Map(due),
       todo: new Map(todo.map(([id, mark]): [string, TodoView] => [id, { mark, markedAt: 0 }])),
+      muted: new Set<string>(),
       weeklyReset: undefined,
     })
     // An invented moment in local time, and a time three days later, both at a known clock time.

@@ -28,13 +28,14 @@ interface LiveSession extends LinkedSession {
 }
 
 /**
- * What `config.json` keeps of the excluded list and the marks: its `excludedSessions`, `dueSessions`
- * and `todoSessions` keys.
+ * What `config.json` keeps of the excluded list and the marks: its `excludedSessions`, `dueSessions`,
+ * `todoSessions` and `mutedSessions` keys.
  */
 export interface StoredExclusions {
   excluded: readonly ExcludedEntry[]
   due: readonly DueEntry[]
   todo: readonly TodoEntry[]
+  muted: readonly string[]
 }
 
 export interface ExcludedSessionsOptions {
@@ -44,6 +45,8 @@ export interface ExcludedSessionsOptions {
   initialDue: readonly DueEntry[]
   /** The to-do marks stored in `config.json` (`main/config.ts` `StoredConfig.todoSessions`). */
   initialTodo: readonly TodoEntry[]
+  /** The muted sessions stored in `config.json` (`main/config.ts` `StoredConfig.mutedSessions`). */
+  initialMuted: readonly string[]
   /** The weekly reset from `config.json` (`main/config.ts` `StoredConfig.weeklyReset`), passed on to the overlay. */
   weeklyReset: WeeklyReset | undefined
   /**
@@ -63,7 +66,7 @@ export interface ExcludedSessions {
   reply(): ExcludedReply
   /**
    * The sessions whose finish stays quiet in the tray and the toasts (`main/tray-state.ts`,
-   * `main/notifier.ts`): every excluded session, and a due one whose last finish (`stoppedAt`) is
+   * `main/notifier.ts`): every excluded and every muted session, and a due one whose last finish (`stoppedAt`) is
    * not later than its time, so the return itself colours nothing. A finish after the time counts
    * as any session's.
    */
@@ -104,6 +107,15 @@ export interface ExcludedSessions {
    * when the mark changed.
    */
   setTodo(sessionId: string, state: unknown, sessions: readonly LiveSession[], now: number): boolean
+  /**
+   * Mutes a session (N on its row) or takes the mute off: only one of the live `sessions` can be
+   * muted, any mute can be taken off. No rule ends it but the key, as a sticky to-do mark: the
+   * session's window may stay closed for days. `muted` is IPC input, hence `unknown`: anything but a
+   * boolean changes nothing. True when the mute changed.
+   */
+  setMuted(sessionId: string, muted: unknown, sessions: readonly LiveSession[]): boolean
+  /** The muted sessions, for the tray (`main/tray-state.ts`). */
+  muted(): ReadonlySet<string>
   /**
    * From the live `sessions` at `now`, called with every tray tick: turns each exclusion whose time
    * has passed into a due mark, live or not, whatever the list says (an empty or partial list is no
@@ -177,6 +189,7 @@ export function createExcludedSessions(options: ExcludedSessionsOptions): Exclud
   const due = new Map<string, number>(options.initialDue.map((entry) => [entry.sessionId, entry.until]))
   // Session id to its to-do mark, in the order they were marked.
   const todo = new Map<string, TodoEntry>(options.initialTodo.map((entry) => [entry.sessionId, { ...entry }]))
+  const muted = new Set<string>(options.initialMuted)
   // Since when each excluded, returned, due or to-do session has been missing from a non-empty live list.
   const missingSince = new Map<string, number>()
 
@@ -190,7 +203,7 @@ export function createExcludedSessions(options: ExcludedSessionsOptions): Exclud
   const keepsTodo = (id: string): boolean => todo.get(id)?.sticky === true
   const todoEntries = (): TodoEntry[] => [...todo.values()].map((entry) => ({ ...entry }))
   const persist = (): void => {
-    options.persist({ excluded: entries(), due: dueEntries(), todo: todoEntries() })
+    options.persist({ excluded: entries(), due: dueEntries(), todo: todoEntries(), muted: [...muted] })
   }
   /** Whether the id, missing from the live list now, has been missing long enough to be dropped. */
   const goneFor = (id: string, now: number): boolean => {
@@ -210,10 +223,11 @@ export function createExcludedSessions(options: ExcludedSessionsOptions): Exclud
       returned: [...returned],
       due: dueEntries(),
       todo: todoEntries(),
+      muted: [...muted],
       ...(options.weeklyReset === undefined ? {} : { weeklyReset: { ...options.weeklyReset } }),
     }),
     quietFinishes(sessions) {
-      const quiet = new Set(excluded.keys())
+      const quiet = new Set([...excluded.keys(), ...muted])
       for (const session of sessions) {
         const until = due.get(session.sessionId)
         if (until !== undefined && (session.stoppedAt === undefined || session.stoppedAt <= until)) quiet.add(session.sessionId)
@@ -285,6 +299,15 @@ export function createExcludedSessions(options: ExcludedSessionsOptions): Exclud
       persist()
       return true
     },
+    setMuted(sessionId, next, sessions) {
+      if (typeof next !== 'boolean' || muted.has(sessionId) === next) return false
+      if (next && !sessions.some((s) => s.sessionId === sessionId)) return false
+      if (next) muted.add(sessionId)
+      else muted.delete(sessionId)
+      persist()
+      return true
+    },
+    muted: () => muted,
     observe(sessions, now) {
       let stored = false
       let marksChanged = false

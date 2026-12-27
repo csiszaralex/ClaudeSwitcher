@@ -145,6 +145,20 @@ describe('buildRows order', () => {
     expect(ids(buildRows(sessions, [], seen))).toEqual(['failed', 'done', 'working', 'failed-seen', 'seen'])
   })
 
+  it('keeps the muted rows at the bottom by name, whatever they do, except one that waits on a request', () => {
+    const sessions = [
+      session('m-done', 'idle', undefined, { stoppedAt: 60 }),
+      session('m-busy', 'working'),
+      session('m-asks', 'waiting', 45),
+      session('idle', 'idle'),
+      session('done', 'idle', undefined, { stoppedAt: 70 }),
+    ]
+    const muted = new Set(['m-done', 'm-busy', 'm-asks'])
+    const rows = buildRows(sessions, [decision('d', 'm-asks', 45)], NONE_SEEN, new Map([['m-done', 1]]), muted)
+    expect(ids(rows)).toEqual(['m-asks', 'done', 'idle', 'm-busy', 'm-done'])
+    expect(rows.at(-1)?.marker.tone).toBe('done')
+  })
+
   describe('the rows back from a timed exclusion with the due mark', () => {
     // The due times (`list-cleanup.ts` `dueTimes`), invented epoch ms.
     const seenStop = new Map([['seen', { stoppedAt: 50, cleared: false }]])

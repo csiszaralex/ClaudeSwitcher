@@ -340,6 +340,9 @@ messages:
   todo.onceTitle: "You marked it as a to-do. It goes after the next jump to the session or your next prompt in it. T: a lasting mark. If you set it at an earlier opening, T takes it off."
   todo.stickyTag: "to do 📌"
   todo.stickyTitle: "You marked it as a lasting to-do: only T takes it off, not a jump or a new prompt."
+  # The mute mark (N on a row).
+  mute.tag: "muted"
+  mute.title: "You muted it: it stays at the bottom of the list, and its finish does not come up, notify or colour the tray. Its permission requests do. N: unmute."
 
   # The excluded sessions and the time bar of a timed exclusion.
   excluded.group:
@@ -438,6 +441,7 @@ messages:
   help.list.timedKeys: "Shift+Delete, Shift+Backspace"
   help.list.timed: "move out until a time"
   help.list.todo: "to-do mark: one-shot, lasting, none"
+  help.list.mute: "mute: the session stays at the bottom and does not signal a finish"
   help.list.groupKeys: "← →"
   help.list.group: "open or close the excluded group"
   help.list.tasksKeys: "→"

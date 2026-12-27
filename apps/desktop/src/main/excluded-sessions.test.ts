@@ -26,6 +26,7 @@ function setup(initial: ExcludedEntry[] = [], initialDue: DueEntry[] = [], weekl
     initial,
     initialDue,
     initialTodo,
+    initialMuted: [],
     weeklyReset,
     persist: (stored) => {
       saved.push(stored.excluded.map((entry) => ({ ...entry })))
@@ -40,7 +41,7 @@ function setup(initial: ExcludedEntry[] = [], initialDue: DueEntry[] = [], weekl
 describe('createExcludedSessions: exclude and include', () => {
   it('starts with the stored entries and no returned session', () => {
     const { excluded, saved } = setup([idle(ALPHA), running(BETA)])
-    expect(excluded.reply()).toEqual({ excluded: [idle(ALPHA), running(BETA)], returned: [], due: [], todo: [] })
+    expect(excluded.reply()).toEqual({ excluded: [idle(ALPHA), running(BETA)], returned: [], due: [], todo: [], muted: [] })
     expect(excluded.quietFinishes([]).has(BETA)).toBe(true)
     expect(saved).toEqual([])
   })
@@ -107,7 +108,7 @@ describe('createExcludedSessions: back in the list when it starts running', () =
     const { excluded, saved, logged } = setup([idle(ALPHA), idle(BETA)])
     expect(excluded.observe(live(ALPHA, BETA), 0)).toBe(false)
     expect(excluded.observe([as(ALPHA, 'working'), as(BETA, 'idle')], 1000)).toBe(true)
-    expect(excluded.reply()).toEqual({ excluded: [idle(BETA)], returned: [ALPHA], due: [], todo: [] })
+    expect(excluded.reply()).toEqual({ excluded: [idle(BETA)], returned: [ALPHA], due: [], todo: [], muted: [] })
     expect(excluded.quietFinishes([as(ALPHA, 'working')]).has(ALPHA)).toBe(false)
     expect(saved).toEqual([[idle(BETA)]])
     expect(logged).toEqual([`[claudeswitcher] excluded session ${ALPHA} started running: back in the list`])
@@ -118,7 +119,7 @@ describe('createExcludedSessions: back in the list when it starts running', () =
   it('brings back a session excluded while idle once it starts waiting', () => {
     const { excluded } = setup([idle(ALPHA)])
     expect(excluded.observe([as(ALPHA, 'waiting')], 0)).toBe(true)
-    expect(excluded.reply()).toEqual({ excluded: [], returned: [ALPHA], due: [], todo: [] })
+    expect(excluded.reply()).toEqual({ excluded: [], returned: [ALPHA], due: [], todo: [], muted: [] })
   })
 
   it('never brings back a session excluded while working or waiting, also after an idle phase and a new run', () => {
@@ -128,7 +129,7 @@ describe('createExcludedSessions: back in the list when it starts running', () =
     for (const [status, at] of [['working', 0], ['idle', 1000], ['waiting', 2000], ['idle', 3000], ['working', 4000]] as const) {
       expect(excluded.observe([as(ALPHA, status), as(BETA, status)], at)).toBe(false)
     }
-    expect(excluded.reply()).toEqual({ excluded: [running(ALPHA), running(BETA)], returned: [], due: [], todo: [] })
+    expect(excluded.reply()).toEqual({ excluded: [running(ALPHA), running(BETA)], returned: [], due: [], todo: [], muted: [] })
     expect(saved).toHaveLength(2)
     expect(logged).toEqual([])
   })
@@ -139,14 +140,14 @@ describe('createExcludedSessions: back in the list when it starts running', () =
     expect(excluded.acknowledgeReturn(ALPHA)).toBe(true)
     expect(excluded.acknowledgeReturn(ALPHA)).toBe(false)
     expect(excluded.acknowledgeReturn(BETA)).toBe(false)
-    expect(excluded.reply()).toEqual({ excluded: [], returned: [], due: [], todo: [] })
+    expect(excluded.reply()).toEqual({ excluded: [], returned: [], due: [], todo: [], muted: [] })
   })
 
   it('ends the mark when the session is excluded again, now as excluded while running', () => {
     const { excluded } = setup([idle(ALPHA)])
     excluded.observe([as(ALPHA, 'working')], 0)
     expect(excluded.exclude(ALPHA, [as(ALPHA, 'working')])).toBe(true)
-    expect(excluded.reply()).toEqual({ excluded: [running(ALPHA)], returned: [], due: [], todo: [] })
+    expect(excluded.reply()).toEqual({ excluded: [running(ALPHA)], returned: [], due: [], todo: [], muted: [] })
     expect(excluded.observe([as(ALPHA, 'working')], 1000)).toBe(false)
   })
 
@@ -261,7 +262,7 @@ describe('createExcludedSessions: excluded until a time', () => {
     const { excluded, saved, savedDue, logged } = setup([idleUntil(ALPHA, T), idle(BETA)])
     expect(excluded.observe(live(ALPHA, BETA), T - 1)).toBe(false)
     expect(excluded.observe(live(ALPHA, BETA), T)).toBe(true)
-    expect(excluded.reply()).toEqual({ excluded: [idle(BETA)], returned: [], due: [{ sessionId: ALPHA, until: T }], todo: [] })
+    expect(excluded.reply()).toEqual({ excluded: [idle(BETA)], returned: [], due: [{ sessionId: ALPHA, until: T }], todo: [], muted: [] })
     expect(saved).toEqual([[idle(BETA)]])
     expect(savedDue).toEqual([[{ sessionId: ALPHA, until: T }]])
     expect(logged).toEqual([`[claudeswitcher] the exclusion time of session ${ALPHA} passed: back in the list, marked`])
@@ -286,7 +287,7 @@ describe('createExcludedSessions: excluded until a time', () => {
     expect(excluded.reply().due).toEqual([{ sessionId: ALPHA, until: T }])
 
     const restarted = setup([], savedDue.at(-1) ?? [])
-    expect(restarted.excluded.reply()).toEqual({ excluded: [], returned: [], due: [{ sessionId: ALPHA, until: T }], todo: [] })
+    expect(restarted.excluded.reply()).toEqual({ excluded: [], returned: [], due: [{ sessionId: ALPHA, until: T }], todo: [], muted: [] })
   })
 
   it('is not dropped by the gone rule before its time; the mark is, after it, by the same rule', () => {
@@ -310,7 +311,7 @@ describe('createExcludedSessions: excluded until a time', () => {
   it('excluded while idle and running before the time: back at once as returned, its time dropped', () => {
     const { excluded } = setup([idleUntil(ALPHA, T)])
     expect(excluded.observe([as(ALPHA, 'working')], T - 1000)).toBe(true)
-    expect(excluded.reply()).toEqual({ excluded: [], returned: [ALPHA], due: [], todo: [] })
+    expect(excluded.reply()).toEqual({ excluded: [], returned: [ALPHA], due: [], todo: [], muted: [] })
     expect(excluded.observe([as(ALPHA, 'idle')], T)).toBe(false)
     expect(excluded.reply().due).toEqual([])
   })
@@ -321,7 +322,7 @@ describe('createExcludedSessions: excluded until a time', () => {
     expect(excluded.observe([as(ALPHA, 'waiting')], T - 1)).toBe(false)
     expect(excluded.reply().excluded).toEqual([{ sessionId: ALPHA, whileRunning: true, until: T }])
     expect(excluded.observe([as(ALPHA, 'working')], T)).toBe(true)
-    expect(excluded.reply()).toEqual({ excluded: [], returned: [], due: [{ sessionId: ALPHA, until: T }], todo: [] })
+    expect(excluded.reply()).toEqual({ excluded: [], returned: [], due: [{ sessionId: ALPHA, until: T }], todo: [], muted: [] })
   })
 
   it('ends the mark on the jump, on Backspace, and when excluded again with or without a time, and stores it', () => {
@@ -338,11 +339,11 @@ describe('createExcludedSessions: excluded until a time', () => {
 
     const deleted = setup([], mark)
     expect(deleted.excluded.exclude(ALPHA, live(ALPHA))).toBe(true)
-    expect(deleted.excluded.reply()).toEqual({ excluded: [idle(ALPHA)], returned: [], due: [], todo: [] })
+    expect(deleted.excluded.reply()).toEqual({ excluded: [idle(ALPHA)], returned: [], due: [], todo: [], muted: [] })
 
     const timed = setup([], mark)
     expect(timed.excluded.excludeUntil(ALPHA, T + 10, live(ALPHA), T)).toBe(true)
-    expect(timed.excluded.reply()).toEqual({ excluded: [idleUntil(ALPHA, T + 10)], returned: [], due: [], todo: [] })
+    expect(timed.excluded.reply()).toEqual({ excluded: [idleUntil(ALPHA, T + 10)], returned: [], due: [], todo: [], muted: [] })
   })
 
   it('Backspace ends only the due mark, not a returned one', () => {
@@ -451,28 +452,57 @@ describe('createExcludedSessions: the to-do mark set by hand', () => {
     const { excluded } = setup([], [{ sessionId: ALPHA, until: T }], undefined, [once(ALPHA)])
     expect(excluded.observe(live(BETA), 0)).toBe(false)
     expect(excluded.observe(live(BETA), EXCLUDED_GONE_AFTER_MS)).toBe(true)
-    expect(excluded.reply()).toEqual({ excluded: [], returned: [], due: [], todo: [] })
+    expect(excluded.reply()).toEqual({ excluded: [], returned: [], due: [], todo: [], muted: [] })
 
     const pinned = setup([], [{ sessionId: ALPHA, until: T }], undefined, [sticky(ALPHA)])
     expect(pinned.excluded.observe(live(BETA), 0)).toBe(false)
     expect(pinned.excluded.observe(live(BETA), EXCLUDED_GONE_AFTER_MS)).toBe(true)
-    expect(pinned.excluded.reply()).toEqual({ excluded: [], returned: [], due: [], todo: [sticky(ALPHA)] })
+    expect(pinned.excluded.reply()).toEqual({ excluded: [], returned: [], due: [], todo: [sticky(ALPHA)], muted: [] })
   })
 
   it('drops a one-shot mark of an excluded session with its id, keeps a sticky one, and keeps both while a timed exclusion waits for its time', () => {
     const plain = setup([idle(ALPHA)], [], undefined, [once(ALPHA)])
     expect(plain.excluded.observe(live(BETA), 0)).toBe(false)
     expect(plain.excluded.observe(live(BETA), EXCLUDED_GONE_AFTER_MS)).toBe(true)
-    expect(plain.excluded.reply()).toEqual({ excluded: [], returned: [], due: [], todo: [] })
+    expect(plain.excluded.reply()).toEqual({ excluded: [], returned: [], due: [], todo: [], muted: [] })
 
     const pinned = setup([idle(ALPHA)], [], undefined, [sticky(ALPHA)])
     expect(pinned.excluded.observe(live(BETA), 0)).toBe(false)
     expect(pinned.excluded.observe(live(BETA), EXCLUDED_GONE_AFTER_MS)).toBe(true)
-    expect(pinned.excluded.reply()).toEqual({ excluded: [], returned: [], due: [], todo: [sticky(ALPHA)] })
+    expect(pinned.excluded.reply()).toEqual({ excluded: [], returned: [], due: [], todo: [sticky(ALPHA)], muted: [] })
 
     const timed = setup([idleUntil(ALPHA, 10 * EXCLUDED_GONE_AFTER_MS)], [], undefined, [sticky(ALPHA)])
     expect(timed.excluded.observe(live(BETA), 0)).toBe(false)
     expect(timed.excluded.observe(live(BETA), 2 * EXCLUDED_GONE_AFTER_MS)).toBe(false)
     expect(timed.excluded.reply().todo).toEqual([sticky(ALPHA)])
+  })
+})
+
+describe('createExcludedSessions: the muted sessions', () => {
+  it('mutes a live session until the key takes it off, quiets its finish, and stores it', () => {
+    const stored: (readonly string[])[] = []
+    const excluded = createExcludedSessions({
+      initial: [],
+      initialDue: [],
+      initialTodo: [],
+      initialMuted: [BETA],
+      weeklyReset: undefined,
+      persist: ({ muted }) => stored.push(muted),
+      log: () => undefined,
+    })
+    expect(excluded.setMuted(ALPHA, true, live(ALPHA))).toBe(true)
+    expect(excluded.setMuted(ALPHA, true, live(ALPHA))).toBe(false)
+    expect(excluded.setMuted(GAMMA, true, live(ALPHA))).toBe(false)
+    expect(excluded.setMuted(ALPHA, 'false', live(ALPHA))).toBe(false)
+    expect(excluded.reply().muted).toEqual([BETA, ALPHA])
+    expect([...excluded.quietFinishes([])]).toEqual([BETA, ALPHA])
+    // Running again, a jump and a long absence leave it muted.
+    excluded.observe([as(ALPHA, 'working')], 1_000)
+    excluded.acknowledgeReturn(ALPHA)
+    excluded.observe(live(GAMMA), 2_000)
+    excluded.observe(live(GAMMA), 2_000 + EXCLUDED_GONE_AFTER_MS)
+    expect([...excluded.muted()]).toEqual([BETA, ALPHA])
+    expect(excluded.setMuted(ALPHA, false, [])).toBe(true)
+    expect(stored).toEqual([[BETA, ALPHA], [BETA]])
   })
 })
