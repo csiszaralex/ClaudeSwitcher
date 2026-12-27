@@ -77,6 +77,12 @@ describe('trayLook', () => {
     expect(trayLook(state({ waitingCount: 1, wait: 'released' }), false)).toEqual({ fill: TRAY_COLORS.released })
   })
 
+  it('turns lemon for a turn an API error ended, under what the app can decide, with the ring of a finish', () => {
+    expect(trayLook(state({ failedCount: 1, workingCount: 1 }), false)).toEqual({ fill: TRAY_COLORS.released })
+    expect(trayLook(state({ failedCount: 1, finishedCount: 1 }), false)).toEqual({ fill: TRAY_COLORS.released, ring: TRAY_COLORS.done })
+    expect(trayLook(state({ failedCount: 1, waitingCount: 1, wait: 'yes-no' }), false)).toEqual({ fill: TRAY_COLORS.yesNo })
+  })
+
   it('turns green for an unseen finish while nothing waits', () => {
     expect(trayLook(state({ finishedCount: 1 }), false)).toEqual({ fill: TRAY_COLORS.done })
   })

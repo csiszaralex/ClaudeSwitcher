@@ -8,14 +8,14 @@ const session = (
   sessionId: string,
   status: Status,
   waitingSince?: number,
-  extra: { stoppedAt?: number; lastEventAt?: number; name?: string; usageLimit?: { kind?: string } } = {},
+  extra: { stoppedAt?: number; lastEventAt?: number; name?: string; usageLimit?: { kind?: string }; apiError?: true } = {},
 ) => ({
   sessionId,
   status,
   name: extra.name ?? `name-${sessionId}`,
   waitingSince,
   stoppedAt: extra.stoppedAt,
-  activity: { lastEventAt: extra.lastEventAt, usageLimit: extra.usageLimit },
+  activity: { lastEventAt: extra.lastEventAt, usageLimit: extra.usageLimit, apiError: extra.apiError },
 })
 
 const decision = (
@@ -128,6 +128,21 @@ describe('buildRows order', () => {
     const rows = buildRows(sessions, decisions, new Map([['seen', { stoppedAt: 50, cleared: false }]]))
     expect(rows.map((r) => r.marker.tone)).toEqual(['waiting', 'choice', 'released', 'done', 'limit', 'working', 'seen', 'idle'])
     expect(ids(rows)).toEqual(['yesno', 'choice', 'released', 'done', 'limit', 'working', 'seen', 'idle'])
+  })
+
+  it('puts the turns an API error ended above the green ✓ rows, and the seen ones among the blue ones', () => {
+    const sessions = [
+      session('done', 'idle', undefined, { stoppedAt: 10 }),
+      session('failed', 'idle', undefined, { stoppedAt: 60, apiError: true }),
+      session('seen', 'idle', undefined, { stoppedAt: 20 }),
+      session('failed-seen', 'idle', undefined, { stoppedAt: 30, apiError: true }),
+      session('working', 'working'),
+    ]
+    const seen = new Map([
+      ['seen', { stoppedAt: 20, cleared: false }],
+      ['failed-seen', { stoppedAt: 30, cleared: false }],
+    ])
+    expect(ids(buildRows(sessions, [], seen))).toEqual(['failed', 'done', 'working', 'failed-seen', 'seen'])
   })
 
   describe('the rows back from a timed exclusion with the due mark', () => {

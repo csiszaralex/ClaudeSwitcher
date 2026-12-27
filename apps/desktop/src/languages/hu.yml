@@ -165,6 +165,8 @@ messages:
   tray.tooltip.released: "az app elengedte"
   tray.tooltip.finished:
     other: "{count} végzett"
+  tray.tooltip.failed:
+    other: "{count} hiba miatt leállt"
   tray.tooltip.working:
     other: "{count} dolgozik"
 
@@ -199,6 +201,7 @@ messages:
   toast.request: "{name} engedélyt kér"
   toast.requestUnnamed: "Egy session engedélyt kér"
   toast.finished: "{name} végzett"
+  toast.failed: "{name} hiba miatt leállt"
 
   # The in-app update: the tray item, the popup and the boxes of a manual check.
   update.checkNow: "Frissítés keresése most"
@@ -234,6 +237,8 @@ messages:
   marker.waits-on: "Végzett, de vár a sessionökre, amelyeket megkért"
   marker.done: "Épp végzett"
   marker.seen: "Végzett, már megnyitottad"
+  marker.failed: "Hiba miatt leállt"
+  marker.failed-seen: "Hiba miatt leállt, már megnyitottad"
   marker.limit: "Használati limit miatt állt meg"
   marker.idle: "Tétlen"
   marker.released: "Az app elengedte ({seconds} mp). {where}"

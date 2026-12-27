@@ -180,6 +180,20 @@ describe('the list keys', () => {
   })
 })
 
+describe('a turn an API error ended', () => {
+  it('shows ⚠, is selected on show, and Delete takes the mark off', async () => {
+    const stoppedAt = START - 60_000
+    const failed = session(2, 'beta', { stoppedAt, activity: { apiError: true, lastAssistantText: 'API Error: 500' } })
+    const { api, user, show } = await renderOverlay({ sessions: [session(1, 'alpha', { stoppedAt: stoppedAt - 1 }), failed] })
+    await show()
+    expect(row('beta').querySelector('.marker')?.textContent).toBe('⚠')
+    expect(selectedName()).toBe('beta')
+    await user.keyboard('{Delete}')
+    expect(api.clearFinish.mock.calls).toEqual([[sessionId(2)]])
+    expect(api.setExcluded).not.toHaveBeenCalled()
+  })
+})
+
 describe('the waiting time', () => {
   it('takes a place only on a row that waits', async () => {
     await renderOverlay({ sessions: [session(1, 'alpha', { status: 'waiting', waitingSince: START - 60_000 }), session(2, 'beta')] })

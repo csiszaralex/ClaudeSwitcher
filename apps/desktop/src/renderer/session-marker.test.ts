@@ -112,6 +112,14 @@ describe('statusMarker', () => {
     expect(statusMarker({ ...limited, stoppedAt: undefined }, [], NONE_SEEN, []).tone).toBe('limit')
   })
 
+  it('shows a turn an API error ended as failed, seen or not, and a cleared one as idle', () => {
+    const failed = { ...session('idle', 1), activity: { apiError: true } }
+    expect(statusMarker(failed, [], NONE_SEEN, [])).toMatchObject({ tone: 'failed', glyph: '⚠' })
+    expect(statusMarker(failed, [], new Map([[SESSION_ID, { stoppedAt: 1, cleared: false }]]), []).tone).toBe('failed-seen')
+    expect(statusMarker(failed, [], new Map([[SESSION_ID, { stoppedAt: 1, cleared: true }]]), []).tone).toBe('idle')
+    expect(statusMarker({ ...failed, status: 'working' }, [], NONE_SEEN, []).tone).toBe('working')
+  })
+
   it('puts a request, a wait and work above the usage limit', () => {
     const activity = { usageLimit: { kind: 'five_hour' } }
     expect(statusMarker({ ...session('idle'), activity }, [{ released: false, kind: 'tool' as const }], NONE_SEEN, []).tone).toBe('waiting')

@@ -38,6 +38,16 @@ export function hasFinished(view: FinishView, sessions: readonly LinkedSession[]
 }
 
 /**
+ * Whether an API error ended the session's last turn (core `SessionActivity.apiError`), while it is
+ * idle. Such a turn finishes too (its `StopFailure` sets `stoppedAt`), so it is seen and cleared as
+ * any finish (`finishState`); the list, the tray and the toast only show it as failed, not as done.
+ * The daemon's message is not checked field by field, hence `unknown`.
+ */
+export function turnFailed(view: { status: SessionStatus; activity?: { apiError?: unknown } | undefined }): boolean {
+  return view.status === 'idle' && view.activity?.apiError === true
+}
+
+/**
  * A finish the user has seen (`acknowledgeFinish`): its `stoppedAt`, and whether they also cleared
  * its ✓ (`clearFinish`).
  */

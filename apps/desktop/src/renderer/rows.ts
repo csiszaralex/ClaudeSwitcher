@@ -31,6 +31,7 @@ interface SessionLike {
     | {
         lastEventAt?: number | undefined
         usageLimit?: unknown
+        apiError?: unknown
         promptedBy?: readonly PromptSender[] | undefined
         tabTitle?: unknown
       }
@@ -134,15 +135,19 @@ const GROUP_RANK: Readonly<Record<RowGroup, number>> = {
   // Back from a timed exclusion with the due mark (the owner, 2026-12-03: "Ami visszajön teendővel
   // az a lista tetején legyen a jóváhagyandók alatt"): right below the requests, above everything else.
   due: 3,
-  done: 4,
+  // A turn an API error ended waits for the user to send it again: above the finishes.
+  failed: 4,
+  done: 5,
   // A session the usage limit stopped: its turn ended too, so right after the unseen finishes (the
   // green ✓), above the working ones, the ones waiting on others and the seen finishes.
-  limit: 5,
-  working: 6,
+  limit: 6,
+  working: 7,
   // Not done yet: the sessions it prompted still work. Next to the working ones, after them.
-  'waits-on': 7,
-  seen: 8,
-  idle: 9,
+  'waits-on': 8,
+  // The seen finishes, failed or not, as one group by their last activity.
+  'failed-seen': 9,
+  seen: 9,
+  idle: 10,
 }
 
 /** The tones of a request (yes/no, choice, released): a request outranks the due mark (`rowGroup`). */
@@ -205,7 +210,7 @@ function lastTouched(row: Row<SessionLike, DecisionLike>): number {
  * (`compareWaitStart`: nearest to the release, and the overlay preselects it); in the working group
  * none (so by name), because a working session's `activity.lastEventAt` moves with every new
  * transcript event and the rows would swap places every few seconds; in the unseen finishes (the
- * green ✓) the earliest touched first, so the finish waiting longest for the user is on top, where
+ * green ✓, and the red ⚠) the earliest touched first, so the finish waiting longest for the user is on top, where
  * the overlay preselects it when nothing else waits (`selection.ts` `selectOnShow`); in the due
  * group the earliest passed time first (`Row.dueAt`): the one left waiting longest, as among the
  * unseen finishes, and an order no activity of the sessions moves; in any other group the most
@@ -215,7 +220,7 @@ function compareWithinGroup(a: Row<SessionLike, DecisionLike>, b: Row<SessionLik
   if (group === 'due') return (a.dueAt ?? 0) - (b.dueAt ?? 0)
   if (WAITING_TONES.has(a.marker.tone)) return compareWaitStart(a, b)
   if (a.marker.tone === 'working') return 0
-  if (a.marker.tone === 'done') return lastTouched(a) - lastTouched(b)
+  if (a.marker.tone === 'done' || a.marker.tone === 'failed') return lastTouched(a) - lastTouched(b)
   return lastTouched(b) - lastTouched(a)
 }
 

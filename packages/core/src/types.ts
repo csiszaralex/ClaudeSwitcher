@@ -89,6 +89,12 @@ export interface SessionActivity {
    */
   usageLimit?: UsageLimit | undefined
   /**
+   * `true` when an API error ended the session's last turn (no connection, an overloaded server, a
+   * failed login): Claude Code's synthetic error record that is no usage limit. Cleared as
+   * `usageLimit` is. The record's text is `lastAssistantText`.
+   */
+  apiError?: true | undefined
+  /**
    * The title the session's tab shows in the VS Code extension: the latest custom title, else the
    * latest AI title (`tab-title.ts`), from the transcript tail. Absent while the tail has no title
    * record.

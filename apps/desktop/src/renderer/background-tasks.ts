@@ -23,10 +23,10 @@ import type { MarkerTone } from './session-marker.js'
  */
 
 /**
- * The marker tones whose rows show the tag: the rows whose own turn is over (✓ green or blue, ○,
+ * The marker tones whose rows show the tag: the rows whose own turn is over (✓ green or blue, ⚠, ○,
  * ◷). The others already say the session is not done, and a ● row's tags compete with its request.
  */
-const TAG_TONES: ReadonlySet<MarkerTone> = new Set<MarkerTone>(['done', 'seen', 'idle', 'limit'])
+const TAG_TONES: ReadonlySet<MarkerTone> = new Set<MarkerTone>(['done', 'seen', 'failed', 'failed-seen', 'idle', 'limit'])
 
 /** The view's and the tag's texts, each read in the active language when it is used. */
 export const TASKS_TEXT = {

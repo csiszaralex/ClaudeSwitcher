@@ -93,11 +93,16 @@ export function readActivityFromLines(lines: readonly string[], earlierLines: re
         // Claude Code's synthetic limit record. Its English text ("You've hit your 5-hour limit …")
         // must not become the row's text: the renderer shows the limit in its own words.
         activity.usageLimit = limit
+        activity.apiError = undefined
         continue
       }
       // Any other error record (a server or an authentication error) keeps its text, as before: it
       // says what went wrong. A real answer means the session got through again.
-      if (!isApiErrorRecord(rec)) activity.usageLimit = undefined
+      if (isApiErrorRecord(rec)) activity.apiError = true
+      else {
+        activity.usageLimit = undefined
+        activity.apiError = undefined
+      }
       for (const block of blocks(rec)) {
         if (block.type === 'text' && typeof block.text === 'string' && block.text.trim() !== '') {
           activity.lastAssistantText = block.text.trim()
@@ -111,6 +116,7 @@ export function readActivityFromLines(lines: readonly string[], earlierLines: re
     } else if (rec['type'] === 'user') {
       // A user record after the limit is a new prompt (or a tool result): the session goes on.
       activity.usageLimit = undefined
+      activity.apiError = undefined
       // A tool_result ends the running tool.
       if (blocks(rec).some((b) => b.type === 'tool_result')) {
         activity.runningTool = undefined

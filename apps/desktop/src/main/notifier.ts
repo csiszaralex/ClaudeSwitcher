@@ -3,7 +3,7 @@ import { t } from '../shared/i18n.js'
 import type { LinkedSession } from '../shared/prompt-links.js'
 import { requestSource } from '../shared/request-source.js'
 import { clip, pendingRowText } from '../shared/row-text.js'
-import { waitsOn } from '../shared/session-finished.js'
+import { turnFailed, waitsOn } from '../shared/session-finished.js'
 import { sessionName } from '../shared/session-name.js'
 
 /** The part of a session the notifier reads; the daemon's `SessionView` fits it. */
@@ -15,7 +15,7 @@ export interface NotifierSession extends LinkedSession {
   entrypoint?: string | undefined
   /** The time of the session's last `Stop`, while it has shown no new activity (`SessionView.stoppedAt`). */
   stoppedAt?: number | undefined
-  activity?: (LinkedSession['activity'] & { lastAssistantText?: string | undefined; tabTitle?: string | undefined }) | undefined
+  activity?: (LinkedSession['activity'] & { lastAssistantText?: string | undefined; tabTitle?: string | undefined; apiError?: unknown }) | undefined
 }
 
 /** The part of a pending request the notifier reads; the daemon's `PendingDecisionView` fits it. */
@@ -44,7 +44,16 @@ export interface NotifierInput {
    * notify nothing. Their requests notify as any session's.
    */
   excluded: ReadonlySet<string>
+  /** The current time (ms, `Date.now()`), for `FINISH_SETTLE_MS`. */
+  now: number
 }
+
+/**
+ * A finish notifies only this long after its `stoppedAt`: the `Stop` hook arrives first, and the scan
+ * it starts reads the turn's last answer, or the error that ended it, a moment later (a scan takes
+ * about 0.1 s). The tick is one second, so the toast comes at most one tick later.
+ */
+export const FINISH_SETTLE_MS = 500
 
 /** One toast to show. A click opens the list with `sessionId` selected. */
 export interface Notice {
@@ -70,12 +79,15 @@ function requestNotice(decision: NotifierDecision, session: NotifierSession | un
   }
 }
 
-/** The toast of a session that finished its turn: its shown name (`sessionName`), the start of its last answer. */
+/**
+ * The toast of a session that finished its turn, or whose turn an API error ended (`turnFailed`): its
+ * shown name (`sessionName`), the start of its last answer, or of the error's text.
+ */
 function finishedNotice(session: NotifierSession): Notice {
   return {
     kind: 'finished',
     sessionId: session.sessionId,
-    title: t('toast.finished', { name: sessionName(session) }),
+    title: t(turnFailed(session) ? 'toast.failed' : 'toast.finished', { name: sessionName(session) }),
     body: clip(session.activity?.lastAssistantText ?? ''),
   }
 }
@@ -110,7 +122,7 @@ export function createNotifier(startedAt: number): { observe: (input: NotifierIn
   const lastStoppedAt = new Map<string, number>()
 
   return {
-    observe({ state, settings, overlayVisible, excluded }) {
+    observe({ state, settings, overlayVisible, excluded, now }) {
       const bySession = new Map(state.sessions.map((session) => [session.sessionId, session]))
 
       const requests: Notice[] = []
@@ -125,6 +137,7 @@ export function createNotifier(startedAt: number): { observe: (input: NotifierIn
       for (const session of state.sessions) {
         const { stoppedAt } = session
         if (stoppedAt === undefined || waitsOn(session, state.sessions).length > 0) continue
+        if (started && now - stoppedAt < FINISH_SETTLE_MS) continue
         const fresh = started && stoppedAt >= startedAt && lastStoppedAt.get(session.sessionId) !== stoppedAt
         if (fresh && !excluded.has(session.sessionId)) finished.push(finishedNotice(session))
         lastStoppedAt.set(session.sessionId, stoppedAt)
