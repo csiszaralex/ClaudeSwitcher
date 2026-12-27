@@ -770,7 +770,7 @@ HTTP hook configuration (unchanged):
 The default timeout is 600 s. Since the native prompt stays after the timeout too, the timeout
 limits only how long the app can decide, not how long the user can.
 
-### 3.5 Limits: the statusLine of terminal sessions
+### 3.5 Limits: `/usage` and the statusLine of terminal sessions
 
 > **History.** The first limit display (the monitor milestone) installed a statusLine into the
 > global `~/.claude/settings.json` that ran a Node script of the repo by an absolute path. The VS
@@ -781,7 +781,8 @@ limits only how long the app can decide, not how long the user can.
 > recognise and remove the old statusLine marked with `--claudeswitcher` and
 > `env.CLAUDESWITCHER_PORT` (`claude-integration.ts`).
 
-The only source of the plan's usage is the statusLine command's stdin JSON. As documented:
+Two sources give the plan's usage: the statusLine command's stdin JSON, and since 2026-12-27 the
+app's own question, `claude -p "/usage"` (below). The statusLine's JSON, as documented:
 
 ```json
 "rate_limits": {
@@ -800,8 +801,38 @@ soon as its `resets_at` has passed.
 **Measured (monitor milestone acceptance test): the VS Code extension does not run the statusLine
 command.** A `claude-vscode` session received the installed `env` variables, yet not a single
 report arrived; the script, called directly, reached the daemon without an error. There is no
-other local source (`~/.claude` and the transcripts of six projects were searched). So the plan
-usage can come only from terminal sessions.
+other local source (`~/.claude` and the transcripts of six projects were searched). So without a
+terminal session the usage has to be asked for.
+
+#### The plan usage from `claude -p "/usage"` (measured 2026-12-27, Claude Code 2.1.358)
+
+`/usage` runs headless. With `--output-format json --no-session-persistence --setting-sources ""`,
+with and without `--strict-mcp-config`, every run answered:
+
+- **The cost.** `total_cost_usd` 0 and `num_turns` 0, in 3.5 to 5 s; one run used 4.7 s of processor
+  time. With the standard input left open it first waits 3 s for it.
+- **The answer** is text in the JSON's `result` (with `is_error`, `local_command: "usage"`), one line
+  per window, then a part about what used the plan. With invented numbers:
+  `Current session: 12% used · resets Dec 27, 3:10am (Europe/Budapest)`,
+  `Current week (all models): 34% used · resets Dec 31, 7am (Europe/Budapest)`, and a third line for
+  one model's own weekly window. The reset has no year, and no minutes when they are 0.
+- **The traces.** While it runs it has a registry file `~/.claude/sessions/<pid>.json` under the pid of
+  the started process, like a session's (`kind` `interactive`); it is gone after the end, and no
+  project folder is left behind.
+
+Not measured: the text at or above 100 %, before the first use of a window, and what an offline run
+answers.
+
+**How the app uses it.** Core `usage-command.ts` has the arguments and reads the text
+(`planUsageOfCommand`); a line that reads otherwise gives nothing. The daemon asks
+(`usage-poll.ts`) after a scan that found a live session, when neither the held usage nor the last
+try is younger than the period, one run at a time and at most
+30 s long. It ends a running one when it stops. The scan leaves out the registry file of the run
+(`isOwnPid`), so it never shows as a session. Two settings steer it: `readPlanUsage` (on by default)
+and `planUsageMinutes` (5 by default, 2 to 60, `PLAN_USAGE_MINUTES`); main sends the daemon host the
+period they give (`usagePollMsOf`, 0 for off) with its start and on every change. The latest report wins, whichever source gave it. A
+failed run keeps the last value, which greys with time, and the log gets a line only when the outcome
+changes.
 
 #### The plan usage from the statusLine (measured 2026-12-01, Claude Code 2.1.332)
 
@@ -868,8 +899,8 @@ does not find Git Bash.
 - **The status bar** (`renderer/plan-usage.ts` `planUsageNote`): `5 óra: 7% (0:40) · hét: 1%`,
   the reset time said in words in its tooltip; a window whose reset passed is left out, and nothing
   shows before the first report.
-- **Stale** (`planUsageStale`): when no report came for `PLAN_USAGE_STALE_MS` (10 minutes), or no
-  session with the `cli` entrypoint runs. The value stays, grey, with `(régi adat)`.
+- **Stale** (`planUsageStale`): when no report came for the usage's `staleAfterMs`, which the
+  daemon sets: two periods of its own question, at least 10 minutes (`USAGE_STALE_MIN_MS`). The value stays, grey, with `(régi adat)`.
 - **The red border** (`atUsageLimit`): while a live window is at 100 % or more, or a session stopped
   at its usage limit (the transcript's record, "The usage limit record" in §3.3) whose `resetsAt` is
   ahead. Both rules run on the overlay's one-second clock, so the border goes at the reset time

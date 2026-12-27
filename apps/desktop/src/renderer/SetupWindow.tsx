@@ -4,6 +4,7 @@ import { errorMessage } from '../shared/error-message.js'
 import { hotkeyLabel } from '../shared/hotkey-status.js'
 import { t } from '../shared/i18n.js'
 import {
+  PLAN_USAGE_MINUTES,
   SETTINGS,
   SYSTEM_LANGUAGE,
   isInstalledOnly,
@@ -287,7 +288,30 @@ export function SetupWindow({ api }: { api: SetupApi }): JSX.Element {
         </div>
       )
     }
-    if (key === 'hotkey' || key === 'language') return undefined
+    if (setting.kind === 'minutes') {
+      return (
+        <div className="setup-row" key={key}>
+          <label className="setup-label" htmlFor="setup-usage-minutes">
+            {settingLabel(key)}
+          </label>
+          <select
+            id="setup-usage-minutes"
+            value={form.values.planUsageMinutes}
+            disabled={!form.values.readPlanUsage}
+            onChange={(event) => {
+              change('planUsageMinutes', Number(event.target.value))
+            }}
+          >
+            {PLAN_USAGE_MINUTES.map((minutes) => (
+              <option key={minutes} value={minutes}>
+                {t('setup.everyMinutes', { minutes })}
+              </option>
+            ))}
+          </select>
+        </div>
+      )
+    }
+    if (key === 'planUsageMinutes' || key === 'hotkey' || key === 'language') return undefined
     const unavailable = isInstalledOnly(key) && !state.installed
     return (
       <label className="setup-row" key={key}>

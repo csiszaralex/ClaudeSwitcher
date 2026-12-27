@@ -59,7 +59,7 @@ import { t, type Language } from '../shared/i18n.js'
 import { acknowledgeFinish, clearFinish, seenFinishesReply, type SeenFinish } from '../shared/session-finished.js'
 import { OVERLAY_CHANNELS, type ConversationReply, type TaskOutputReply, type TaskStopReply } from '../shared/overlay-channels.js'
 import { isSetupTab, SETUP_CHANNELS, type InstallReply } from '../shared/setup-channels.js'
-import { settingsToAsk } from '../shared/settings.js'
+import { settingsToAsk, usagePollMsOf } from '../shared/settings.js'
 import { hotkeyLogText } from './hotkey.js'
 import { createHotkeyController } from './hotkey-controller.js'
 import {
@@ -582,6 +582,7 @@ async function startApp(): Promise<void> {
     fork: () => forkDaemonHost(DAEMON_HOST_ENTRY),
     start: { claudeDir: resolveClaudeDir(), port: DAEMON_PORT, token },
     language: languages.current(),
+    usagePollMs: usagePollMsOf(settings.snapshot().values),
     appRules: appRules.list(),
     // Every start, a restart's too, gets what the file would hold now: for the first, the file as
     // read; for a restart, the finishes the lost host showed and what its start still carried.
@@ -1133,6 +1134,7 @@ async function startApp(): Promise<void> {
     applyLanguage()
     // Live, without a restart: off stops the checks, on checks now.
     updates?.setEnabled(snapshot.values.checkForUpdates)
+    running.setUsagePoll(usagePollMsOf(snapshot.values))
   })
 
   // Every setup handler first checks that the setup page sent it (`handleFrom`).

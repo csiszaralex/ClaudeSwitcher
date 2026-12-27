@@ -92,6 +92,7 @@ function harness(overrides: Partial<DaemonClientOptions> = {}) {
     },
     start: START,
     language: ENGLISH,
+    usagePollMs: 300_000,
     appRules: [],
     kept: () => ({ finishes: [], running: [] }),
     onFinishesSettled: vi.fn(),
@@ -147,7 +148,7 @@ describe('startDaemonClient: the start', () => {
   it('sends the start options and the empty auto-accept set, and resolves with the port and the probe', async () => {
     const h = harness()
     const client = await started(h)
-    expect(h.hosts[0]!.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [], appRules: [], language: ENGLISH, finishes: [], running: [] })
+    expect(h.hosts[0]!.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [], appRules: [], language: ENGLISH, usagePollMs: 300_000, finishes: [], running: [] })
     expect(client.port).toBe(47821)
     expect(client.probe).toBe('native')
     expect(client.pid()).toBe(1000)
@@ -312,7 +313,7 @@ describe('startDaemonClient: the app rules', () => {
   it('starts the host with the given rules, and sends every change to the running host', async () => {
     const h = harness({ appRules: ALPHA_RULES })
     const client = await started(h)
-    expect(h.hosts[0]!.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [], appRules: ALPHA_RULES, language: ENGLISH, finishes: [], running: [] })
+    expect(h.hosts[0]!.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [], appRules: ALPHA_RULES, language: ENGLISH, usagePollMs: 300_000, finishes: [], running: [] })
     client.setAppRules([])
     expect(lastPosted(h.hosts[0]!, 'app-rules')).toEqual({ kind: 'app-rules', projects: [] })
   })
@@ -333,6 +334,17 @@ describe('startDaemonClient: the language', () => {
     const client = await started(h)
     client.setLanguage(HUNGARIAN)
     expect(lastPosted(h.hosts[0]!, 'language')).toEqual({ kind: 'language', language: HUNGARIAN })
+  })
+})
+
+describe('startDaemonClient: how often the plan usage is asked for', () => {
+  it('sends a changed period to the running host, and nothing for the same one', async () => {
+    const h = harness()
+    const client = await started(h)
+    client.setUsagePoll(300_000)
+    expect(h.hosts[0]!.posted.map((message) => message.kind)).not.toContain('usage-poll')
+    client.setUsagePoll(0)
+    expect(lastPosted(h.hosts[0]!, 'usage-poll')).toEqual({ kind: 'usage-poll', ms: 0 })
   })
 })
 
@@ -413,7 +425,7 @@ describe('startDaemonClient: a lost host', () => {
     await vi.advanceTimersByTimeAsync(1)
     expect(h.hosts).toHaveLength(2)
     const restarted = h.hosts[1]!
-    expect(restarted.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [ALPHA], appRules: ALPHA_RULES, language: HUNGARIAN, finishes: [], running: [] })
+    expect(restarted.posted[0]).toEqual({ kind: 'start', ...START, autoAccept: [ALPHA], appRules: ALPHA_RULES, language: HUNGARIAN, usagePollMs: 300_000, finishes: [], running: [] })
 
     // Up only after the restarted host scanned once.
     restarted.send({ kind: 'started', port: 47821, probe: 'native' })

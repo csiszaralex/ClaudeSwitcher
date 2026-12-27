@@ -56,6 +56,13 @@ describe('scanSessions', () => {
     expect([...droppedRecords].sort()).toEqual(['200.json', 'broken.json'])
   })
 
+  it('leaves out the registry file of a Claude Code the daemon started itself', async () => {
+    const dir = await fixture()
+    const { sessions, droppedRecords } = await scanSessions(dir, aliveProbe, undefined, undefined, undefined, (pid) => pid === 100)
+    expect(sessions).toEqual([])
+    expect(droppedRecords).toEqual(['broken.json'])
+  })
+
   it('reads the sender of a turn that outgrew the transcript tail', async () => {
     // An invented delivery in the measured shape (design doc "Cross-session messages"), then more
     // than the 256 KB tail of tool results in the same turn.

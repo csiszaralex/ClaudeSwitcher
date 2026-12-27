@@ -26,7 +26,7 @@ export interface HostPort {
 }
 
 /** The part of the running daemon the host uses; `startDaemon`'s `Daemon` fits it. */
-export type HostDaemon = Pick<Daemon, 'port' | 'subscribe' | 'refresh' | 'decide' | 'lastHookAt' | 'stop'>
+export type HostDaemon = Pick<Daemon, 'port' | 'subscribe' | 'refresh' | 'decide' | 'lastHookAt' | 'setUsagePoll' | 'stop'>
 
 /** `Omit` over each member of a union, so each keeps its own fields. */
 type OmitEach<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
@@ -121,7 +121,8 @@ export interface HostDeps {
 /**
  * The daemon host: runs the daemon on main's `start` and answers main's messages (`MainToHost`),
  * keeping the GUI language main sends (`start`, `language`) for the statusLine's line and the
- * auto-accept set and app rules for its decider (`start`, `auto-accept`, `app-rules`),
+ * auto-accept set and app rules for its decider (`start`, `auto-accept`, `app-rules`), passing on
+ * how often the plan usage is asked for (`start`, `usage-poll`),
  * forwarding the daemon's updates, timings, diagnostic events and its decider's outcomes
  * (`HostToMain`), and after a scan the time of the last hook when it changed (`last-hook`). The
  * start's kept finishes and running ids go to the daemon, which reports once when it holds none of
@@ -138,11 +139,14 @@ export function runDaemonHost(deps: HostDeps): void {
   let daemon: HostDaemon | undefined
   let starting: Promise<void> | undefined
   let stopping = false
+  /** What main sent last, so a change during the daemon's start is not lost. */
+  let usagePollMs = 0
 
   async function start(message: StartMessage): Promise<void> {
     auto.setSessions(message.autoAccept)
     auto.setProjects(message.appRules)
     setLanguage(message.language)
+    usagePollMs = message.usagePollMs
     try {
       const { probe, kind } = deps.createProbe()
       const running = await deps.startDaemon({
@@ -159,6 +163,7 @@ export function runDaemonHost(deps: HostDeps): void {
         },
         // The statusLine's line in the GUI language this process got from main (`setLanguage`).
         statusLineText: (report) => statusLineText(report),
+        usagePollMs,
         keptFinishes: message.finishes,
         runningAtQuit: message.running,
         // Posted at once, also when the daemon reports it inside `startDaemon` (a start without
@@ -169,6 +174,7 @@ export function runDaemonHost(deps: HostDeps): void {
         },
       })
       daemon = running
+      if (usagePollMs !== message.usagePollMs) running.setUsagePoll(usagePollMs)
       // At most one message per scan, only when a hook came since the last one.
       let postedHookAt: number | undefined
       running.subscribe((update) => {
@@ -237,6 +243,10 @@ export function runDaemonHost(deps: HostDeps): void {
         return
       case 'language':
         setLanguage(message.language)
+        return
+      case 'usage-poll':
+        usagePollMs = message.ms
+        daemon?.setUsagePoll(message.ms)
         return
       case 'stop':
         void stop()

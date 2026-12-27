@@ -16,7 +16,7 @@ import {
 } from './setup-view.js'
 import type { SetupState } from '../shared/setup-state.js'
 
-const VALUES: SettingValues = { autostart: true, hideAfterLastDecision: true, jumpToTab: true, notifyOnRequest: true, notifyOnFinish: false, checkForUpdates: true, hotkey: 'Shift+Alt+Space', language: 'system' }
+const VALUES: SettingValues = { autostart: true, hideAfterLastDecision: true, jumpToTab: true, notifyOnRequest: true, notifyOnFinish: false, checkForUpdates: true, readPlanUsage: true, planUsageMinutes: 5, hotkey: 'Shift+Alt+Space', language: 'system' }
 
 function state(overrides: Partial<SetupState> = {}): SetupState {
   return {
@@ -60,6 +60,8 @@ describe('mergeExternal', () => {
       notifyOnRequest: true,
       notifyOnFinish: false,
       checkForUpdates: true,
+      readPlanUsage: true,
+      planUsageMinutes: 5,
       hotkey: 'F9',
       language: 'system',
     })

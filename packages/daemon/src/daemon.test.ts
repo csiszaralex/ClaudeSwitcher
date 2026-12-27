@@ -739,6 +739,36 @@ describe('startDaemon: the statusLine report', () => {
     expect(daemon.state().usage?.sevenDay).toEqual({ usedPercentage: 2, resetsAt: WEEK_RESET_S * 1000 })
   })
 
+  it("asks with runUsageCommand after a scan, keeps the answer as the usage, and keeps the run's own session out", async () => {
+    let answer: (stdout: string) => void = () => undefined
+    const output = new Promise<string>((resolve) => {
+      answer = resolve
+    })
+    // The fixture's one session is pid 100: the first scan lists it, so the run starts, and the run
+    // then claims that pid.
+    const runUsageCommand = vi.fn(() => ({ pid: 100, output }))
+    running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0, runUsageCommand, usagePollMs: 300_000 })
+    const daemon = running
+    await daemon.refresh()
+    expect(daemon.state().sessions).toHaveLength(1)
+    await daemon.refresh()
+    expect(daemon.state().sessions).toHaveLength(0)
+
+    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    answer(JSON.stringify({ is_error: false, result: 'Current session: 12% used · resets Dec 27, 3:10am (UTC)' }))
+    await vi.waitFor(() => {
+      expect(daemon.state().usage).toBeDefined()
+    })
+    expect(daemon.state().usage?.fiveHour?.usedPercentage).toBe(12)
+    expect(runUsageCommand).toHaveBeenCalledTimes(1)
+    // Stale after two polls, and at least 10 minutes; a new period counts for the held usage at once.
+    expect(daemon.state().usage?.staleAfterMs).toBe(600_000)
+    daemon.setUsagePoll(1_800_000)
+    expect(daemon.state().usage?.staleAfterMs).toBe(3_600_000)
+    daemon.setUsagePoll(0)
+    expect(daemon.state().usage?.staleAfterMs).toBe(600_000)
+  })
+
   it('answers the model alone without statusLineText', async () => {
     running = await startDaemon({ claudeDir: await fixture(), probe: aliveProbe, pollMs: 0 })
     const res = await postHook(running, '/statusline', report({ five_hour: { used_percentage: 7, resets_at: FIVE_HOUR_RESET_S } }))

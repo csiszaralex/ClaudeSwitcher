@@ -9,6 +9,8 @@ messages:
   setting.notifyOnRequest: "Értesítés engedélykérésnél"
   setting.notifyOnFinish: "Értesítés, ha egy session végzett"
   setting.checkForUpdates: "Frissítések keresése"
+  setting.readPlanUsage: "A csomag keretének lekérése"
+  setting.planUsageMinutes: "A lekérés gyakorisága"
   setting.hotkey: "Gyorsbillentyű"
   setting.language: "Nyelv"
   setting.installedOnly: "csak a telepített appban"
@@ -48,7 +50,7 @@ messages:
 
   # The statusLine of terminal sessions: the setup window's checkbox, its notes and its results.
   statusLine.label: "Keret kijelzése terminálos sessionökből"
-  statusLine.hint: "Csak a terminálban futó sessionök jelentik a keretet, a VS Code-bővítmény nem futtatja a statusLine-t. A terminál alsó sorában ezután az app sora látszik, a Claude Code saját billentyűtippjei helyett."
+  statusLine.hint: "A keretet a terminálban futó sessionök alsó sorában is mutatja. Az overlayhez ez nem kell, ha a csomag keretének lekérése be van kapcsolva. A terminál alsó sorában ezután az app sora látszik, a Claude Code saját billentyűtippjei helyett."
   statusLine.needsIntegration: "Előbb telepítsd az integrációt: a parancs az ő tokenjével jelent."
   statusLine.foreign: "A settings.json fájlban már van egy másik statusLine, ezt az app nem írja felül. Ha itt szeretnéd látni a keretet, előbb töröld kézzel."
   statusLine.installed: "A keret kijelzése bekapcsolva. Az újonnan indított terminálos sessionökben látszik."
@@ -83,6 +85,7 @@ messages:
   setup.save: "Mentés"
   setup.malformedReply: "A ClaudeSwitcher érvénytelen választ adott."
   setup.invalidRequest: "Érvénytelen kérés."
+  setup.everyMinutes: "{minutes} percenként"
   setup.language.system: "A rendszer nyelve"
   setup.language.missing: "{code} (a fájlja nincs meg)"
   setup.language.openFolder: "Nyelvi mappa megnyitása"
@@ -318,15 +321,15 @@ messages:
   limit.status.other: "használati limit {when}-ig"
   limit.statusTitle: "Egy munkamenet elérte a használati limitet"
 
-  # The plan usage in the status bar, from the statusLine of terminal sessions.
+  # The plan usage in the status bar, from Claude Code's /usage or a terminal session's statusLine.
   usage.fiveHour: "5 óra: {percent}% ({time})"
   usage.sevenDay: "hét: {percent}%"
   usage.stale: "{usage} (régi adat)"
-  usage.title: "A csomag kerete egy terminálos session statusLine-jából, utolsó jelentés: {time}."
+  usage.title: "A csomag kerete, utoljára lekérve: {time}."
   usage.titleFiveHour: "Az 5 órás keret {time}-kor nullázódik."
   usage.titleWeek: "A heti keret {when}-kor nullázódik."
   usage.titleStale:
-    other: "Régi adat: {count} perce nem jött jelentés, vagy nem fut terminálos session."
+    other: "Régi adat: több mint {count} perce nem frissült."
 
   # The to-do mark set by hand (T on a row).
   todo.onceTag: "teendő"

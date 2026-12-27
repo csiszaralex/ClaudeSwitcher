@@ -24,6 +24,8 @@ export type SettingKey =
   | 'notifyOnRequest'
   | 'notifyOnFinish'
   | 'checkForUpdates'
+  | 'readPlanUsage'
+  | 'planUsageMinutes'
   | 'hotkey'
   | 'language'
 
@@ -40,6 +42,10 @@ export interface SettingValues {
   notifyOnFinish: boolean
   /** The installed app looks for a new release and downloads it (`main/updater.ts`). */
   checkForUpdates: boolean
+  /** The app asks Claude Code for the plan's usage in the background (daemon `usage-poll.ts`). */
+  readPlanUsage: boolean
+  /** How often it asks, in minutes, one of `PLAN_USAGE_MINUTES`; kept while `readPlanUsage` is off. */
+  planUsageMinutes: number
   /** Electron accelerator, e.g. `Shift+Alt+Space`. */
   hotkey: string
   /**
@@ -50,11 +56,11 @@ export interface SettingValues {
   language: string
 }
 
-export type BooleanSettingKey = Exclude<SettingKey, 'hotkey' | 'language'>
+export type BooleanSettingKey = Exclude<SettingKey, 'planUsageMinutes' | 'hotkey' | 'language'>
 
 export interface SettingDefinition {
   key: SettingKey
-  kind: 'boolean' | 'hotkey' | 'language'
+  kind: 'boolean' | 'minutes' | 'hotkey' | 'language'
 }
 
 /** Window order. A setting's label is its `setting.<key>` message (`settingLabel`). */
@@ -65,6 +71,8 @@ export const SETTINGS: readonly SettingDefinition[] = [
   { key: 'notifyOnRequest', kind: 'boolean' },
   { key: 'notifyOnFinish', kind: 'boolean' },
   { key: 'checkForUpdates', kind: 'boolean' },
+  { key: 'readPlanUsage', kind: 'boolean' },
+  { key: 'planUsageMinutes', kind: 'minutes' },
   { key: 'hotkey', kind: 'hotkey' },
   { key: 'language', kind: 'language' },
 ]
@@ -72,6 +80,22 @@ export const SETTINGS: readonly SettingDefinition[] = [
 /** A setting's label in the active language; the tray and the setup window both show it. */
 export function settingLabel(key: SettingKey): string {
   return t(`setting.${key}`)
+}
+
+/**
+ * The periods the setup window offers for the plan usage. One run takes about 4.7 s of processor
+ * time (design doc, "The plan usage from `claude -p "/usage"`"), so there is none below 2 minutes.
+ */
+export const PLAN_USAGE_MINUTES: readonly number[] = [2, 5, 10, 15, 30, 60]
+
+/** A usable `planUsageMinutes` value: one of `PLAN_USAGE_MINUTES`. */
+export function isPlanUsageMinutes(value: unknown): value is number {
+  return typeof value === 'number' && PLAN_USAGE_MINUTES.includes(value)
+}
+
+/** How often the daemon asks for the plan usage with these settings, in ms; 0 is never. */
+export function usagePollMsOf(values: Pick<SettingValues, 'readPlanUsage' | 'planUsageMinutes'>): number {
+  return values.readPlanUsage ? values.planUsageMinutes * 60_000 : 0
 }
 
 /** The `language` value that follows the system's preferred languages. */
@@ -100,6 +124,8 @@ export const DEFAULT_SETTINGS: SettingValues = {
   notifyOnRequest: true,
   notifyOnFinish: false,
   checkForUpdates: true,
+  readPlanUsage: true,
+  planUsageMinutes: 5,
   hotkey: DEFAULT_HOTKEY,
   language: SYSTEM_LANGUAGE,
 }
@@ -113,9 +139,10 @@ const INSTALLED_ONLY_SETTINGS: ReadonlySet<SettingKey> = new Set<SettingKey>(['a
 
 /**
  * The settings the setup window never asks by itself: the language follows the system until the user
- * picks one, so an update that adds it does not open the window.
+ * picks one, and the plan usage's period only details `readPlanUsage`, so an update that adds one
+ * does not open the window.
  */
-const NEVER_ASKED: ReadonlySet<SettingKey> = new Set<SettingKey>(['language'])
+const NEVER_ASKED: ReadonlySet<SettingKey> = new Set<SettingKey>(['language', 'planUsageMinutes'])
 
 /** True when `key` is read-only unless the app runs as the installed app. */
 export function isInstalledOnly(key: SettingKey): boolean {
@@ -133,23 +160,46 @@ export function isHotkeyValue(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== ''
 }
 
-/** Exactly the setting values: no missing key, no extra key, a non-blank hotkey. */
+/** Exactly the setting values: no missing key, no extra key, each value usable. */
 export function parseSettingValues(raw: unknown): SettingValues | undefined {
   if (!isRecord(raw)) return undefined
   if (Object.keys(raw).length !== SETTINGS.length) return undefined
-  const { autostart, hideAfterLastDecision, jumpToTab, notifyOnRequest, notifyOnFinish, checkForUpdates, hotkey, language } = raw
+  const {
+    autostart,
+    hideAfterLastDecision,
+    jumpToTab,
+    notifyOnRequest,
+    notifyOnFinish,
+    checkForUpdates,
+    readPlanUsage,
+    planUsageMinutes,
+    hotkey,
+    language,
+  } = raw
   if (
     typeof autostart !== 'boolean' ||
     typeof hideAfterLastDecision !== 'boolean' ||
     typeof jumpToTab !== 'boolean' ||
     typeof notifyOnRequest !== 'boolean' ||
     typeof notifyOnFinish !== 'boolean' ||
-    typeof checkForUpdates !== 'boolean'
+    typeof checkForUpdates !== 'boolean' ||
+    typeof readPlanUsage !== 'boolean'
   ) {
     return undefined
   }
-  if (!isHotkeyValue(hotkey) || !isLanguageValue(language)) return undefined
-  return { autostart, hideAfterLastDecision, jumpToTab, notifyOnRequest, notifyOnFinish, checkForUpdates, hotkey, language }
+  if (!isPlanUsageMinutes(planUsageMinutes) || !isHotkeyValue(hotkey) || !isLanguageValue(language)) return undefined
+  return {
+    autostart,
+    hideAfterLastDecision,
+    jumpToTab,
+    notifyOnRequest,
+    notifyOnFinish,
+    checkForUpdates,
+    readPlanUsage,
+    planUsageMinutes,
+    hotkey,
+    language,
+  }
 }
 
 /** The settings the user has not confirmed yet, in window order; never one of `NEVER_ASKED`. */
@@ -186,6 +236,12 @@ export function pickSettings(values: SettingValues, keys: Iterable<SettingKey>):
         break
       case 'checkForUpdates':
         picked.checkForUpdates = values.checkForUpdates
+        break
+      case 'readPlanUsage':
+        picked.readPlanUsage = values.readPlanUsage
+        break
+      case 'planUsageMinutes':
+        picked.planUsageMinutes = values.planUsageMinutes
         break
       case 'hotkey':
         picked.hotkey = values.hotkey

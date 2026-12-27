@@ -49,11 +49,12 @@ async function listDir(dir: string): Promise<string[]> {
 /**
  * The session records of the registry, and the names of the files that were there but gave no
  * record (not JSON, or a field core requires is missing: `parseSessionRecord`). A file deleted
- * between the listing and the read (a session that just ended) is neither.
+ * between the listing and the read (a session that just ended) is neither, and so is one of a pid
+ * `isOwnPid` claims.
  */
-async function readRecords(claudeDir: string): Promise<{ records: SessionRecord[]; dropped: string[] }> {
+async function readRecords(claudeDir: string, isOwnPid: (pid: number) => boolean): Promise<{ records: SessionRecord[]; dropped: string[] }> {
   const dir = sessionsDir(claudeDir)
-  const names = (await listDir(dir)).filter((n) => n.endsWith('.json'))
+  const names = (await listDir(dir)).filter((n) => n.endsWith('.json') && !isOwnPid(Number(path.basename(n, '.json'))))
   const read = await Promise.all(
     names.map(async (name): Promise<{ name: string; record: SessionRecord | null } | undefined> => {
       let text: string
@@ -260,6 +261,8 @@ const nothingRead = (): SessionReading => ({ activity: {}, subagents: [], tasks:
  * tasks count from the registry record's `startedAt`, the start of the session's current process.
  * The subagent listing is read on every scan either way: a subagent writes its own file, so the main
  * transcript's size and time say nothing about it.
+ * @param isOwnPid whether a pid is a Claude Code the daemon itself started (`usage-poll.ts`): its
+ * registry file (`<pid>.json`) is left out, since it is not a session of the user.
  */
 export async function scanSessions(
   claudeDir: string,
@@ -267,6 +270,7 @@ export async function scanSessions(
   now: number = Date.now(),
   heldAgents: ReadonlySet<string> = new Set(),
   transcripts: TranscriptReader = uncachedTranscripts,
+  isOwnPid: (pid: number) => boolean = () => false,
 ): Promise<{
   sessions: LiveSession[]
   /** The registry files that gave no record (`readRecords`), by name (`<pid>.json`). */
@@ -279,7 +283,7 @@ export async function scanSessions(
 }> {
   // The probe's synchronous answers come from its latest snapshot, so it is refreshed first, in
   // parallel with the file reads. The refresh does not block and never rejects.
-  const [{ records, dropped }, locks] = await Promise.all([readRecords(claudeDir), readLocks(claudeDir), probe.refresh()])
+  const [{ records, dropped }, locks] = await Promise.all([readRecords(claudeDir, isOwnPid), readLocks(claudeDir), probe.refresh()])
   const sessions = resolveLiveSessions(records, locks, probe)
 
   const entries = await Promise.all(
