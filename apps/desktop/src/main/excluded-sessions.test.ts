@@ -61,6 +61,21 @@ describe('createExcludedSessions: exclude and include', () => {
     expect(saved.at(-1)).toEqual([running(ALPHA), running(BETA), idle(GAMMA)])
   })
 
+  it('counts a session that waits on the ones it prompted as running, with a time too', () => {
+    const pipe = '\\\\.\\pipe\\cs-test-alpha'
+    const sender = { ...as(ALPHA, 'idle'), stoppedAt: 5, messagingSocketPath: pipe }
+    const recipient = (status: SessionStatus) => ({ ...as(BETA, status), activity: { promptedBy: [{ pipe }] } })
+    const { excluded } = setup()
+    excluded.exclude(ALPHA, [sender, recipient('working')])
+    expect(excluded.reply().excluded).toEqual([running(ALPHA)])
+    excluded.include(ALPHA)
+    excluded.excludeUntil(ALPHA, 1_000, [sender, recipient('working')], 10)
+    expect(excluded.reply().excluded).toEqual([{ ...running(ALPHA), until: 1_000 }])
+    excluded.include(ALPHA)
+    excluded.exclude(ALPHA, [sender, recipient('idle')])
+    expect(excluded.reply().excluded).toEqual([idle(ALPHA)])
+  })
+
   it('does not exclude a session the daemon does not list now: a row without a session, or one that ended meanwhile', () => {
     const { excluded, saved } = setup()
     expect(excluded.exclude(GAMMA, live(ALPHA))).toBe(false)
