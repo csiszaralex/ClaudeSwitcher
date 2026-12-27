@@ -1,7 +1,7 @@
 import { PERMISSION_RELEASE_AFTER_MS, type DecisionKind, type SessionStatus } from '@claudeswitcher/core'
 import { t } from '../shared/i18n.js'
 import type { LinkedSession } from '../shared/prompt-links.js'
-import { finishState, waitsOn, type SeenFinishes } from '../shared/session-finished.js'
+import { finishState, turnFailed, waitsOn, type SeenFinishes } from '../shared/session-finished.js'
 import { sessionState, type SessionState } from '../shared/session-state.js'
 
 /**
@@ -19,6 +19,7 @@ export interface TraySession extends LinkedSession {
   status: SessionStatus
   /** The time of the session's last `Stop`, while it has shown no new activity (`SessionView.stoppedAt`). */
   stoppedAt?: number | undefined
+  activity?: (LinkedSession['activity'] & { apiError?: unknown }) | undefined
 }
 
 /** The part of a pending request the tray reads; the daemon's `PendingDecisionView` fits it. */
@@ -69,9 +70,11 @@ export interface TrayState {
   /**
    * The sessions whose finish the user has not seen yet (`finishState` `unseen`): the list's green ✓
    * rows, and its usage limit rows not opened since (the exception in `finishState`). Not an
-   * excluded session's (`TrayInput.excluded`).
+   * excluded session's (`TrayInput.excluded`), and not a failed turn's (`failedCount`).
    */
   finishedCount: number
+  /** The unseen finishes an API error ended (`turnFailed`): the list's red ⚠ rows. Not an excluded session's. */
+  failedCount: number
   /**
    * The sessions that work (`sessionState` `working`), and those that wait on the sessions they
    * prompted (`waits-on`): the list's ◐ and ◌ rows.
@@ -89,6 +92,7 @@ export const IDLE_TRAY_STATE: TrayState = {
   waitingCount: 0,
   wait: 'none',
   finishedCount: 0,
+  failedCount: 0,
   workingCount: 0,
   flash: false,
 }
@@ -136,27 +140,30 @@ export function trayState(input: TrayInput): TrayState {
   const wait = states.map(waitOf).reduce<TrayWait>((a, b) => (WAIT_RANK[b] > WAIT_RANK[a] ? b : a), 'none')
   // A session that waits on the sessions it prompted is not done: the icon shows it as working.
   const workingCount = states.filter((state) => state === 'working' || state === 'waits-on').length
-  const finishedCount = input.sessions.filter(
+  const unseen = input.sessions.filter(
     (session) =>
       !input.excluded.has(session.sessionId) && finishState(session, input.acknowledged, input.sessions) === 'unseen',
-  ).length
+  )
+  const failedCount = unseen.filter(turnFailed).length
+  const finishedCount = unseen.length - failedCount
   const flash = input.decisions.some(
     (decision) => !decision.released && input.now - decision.createdAt > PERMISSION_WARN_AFTER_MS,
   )
-  return { waitingCount, wait, finishedCount, workingCount, flash }
+  return { waitingCount, wait, finishedCount, failedCount, workingCount, flash }
 }
 
 const APP_NAME = 'ClaudeSwitcher'
 
 /**
  * The tray icon's tooltip: the app name, then what waits (with the word for a burgundy or a lemon
- * icon), then what finished, then what works.
+ * icon), then what an error stopped, what finished, then what works.
  */
 export function trayTooltip(state: TrayState): string {
   const parts: string[] = []
   if (state.waitingCount > 0) parts.push(t('tray.tooltip.waiting', { count: state.waitingCount }))
   if (state.wait === 'choice') parts.push(t('tray.tooltip.choice'))
   if (state.wait === 'released') parts.push(t('tray.tooltip.released'))
+  if (state.failedCount > 0) parts.push(t('tray.tooltip.failed', { count: state.failedCount }))
   if (state.finishedCount > 0) parts.push(t('tray.tooltip.finished', { count: state.finishedCount }))
   if (state.workingCount > 0) parts.push(t('tray.tooltip.working', { count: state.workingCount }))
   return parts.length === 0 ? APP_NAME : t('tray.tooltip', { app: APP_NAME, parts: parts.join(', ') })

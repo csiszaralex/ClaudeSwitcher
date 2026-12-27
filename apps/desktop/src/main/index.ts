@@ -1357,6 +1357,7 @@ async function startApp(): Promise<void> {
         settings: { notifyOnRequest, notifyOnFinish },
         overlayVisible: overlay.isVisible(),
         excluded,
+        now,
       })) {
         showToast(notice)
       }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createNotifier, type NotifierDecision, type NotifierInput, type NotifierSession, type NotifierState } from './notifier.js'
+import { createNotifier, FINISH_SETTLE_MS, type NotifierDecision, type NotifierInput, type NotifierSession, type NotifierState } from './notifier.js'
 
 const BOTH = { notifyOnRequest: true, notifyOnFinish: true }
 const REQUESTS_ONLY = { notifyOnRequest: true, notifyOnFinish: false }
@@ -29,6 +29,7 @@ const tick = (next: NotifierState, rest: Partial<Omit<NotifierInput, 'state'>> =
   settings: BOTH,
   overlayVisible: false,
   excluded: new Set(),
+  now: Number.MAX_SAFE_INTEGER,
   ...rest,
 })
 
@@ -119,6 +120,18 @@ describe('createNotifier: excluded sessions', () => {
 })
 
 describe('createNotifier: finished sessions', () => {
+  it('says a turn an API error ended stopped by an error, once the scan had time to read it', () => {
+    const notifier = createNotifier(0)
+    notifier.observe(tick(state([session('a')])))
+    const stopped = session('a', { stoppedAt: 5_000 })
+    const failed = session('a', { stoppedAt: 5_000, activity: { lastAssistantText: 'API Error: 500', apiError: true } })
+    expect(notifier.observe(tick(state([stopped]), { now: 5_000 + FINISH_SETTLE_MS - 1 }))).toEqual([])
+    expect(notifier.observe(tick(state([failed]), { now: 5_000 + FINISH_SETTLE_MS }))).toEqual([
+      { kind: 'finished', sessionId: 'a', title: 'proj-a hiba miatt leállt', body: 'API Error: 500' },
+    ])
+    expect(notifier.observe(tick(state([failed])))).toEqual([])
+  })
+
   it('notifies once per new stoppedAt, with the start of the last answer', () => {
     const notifier = createNotifier(0)
     notifier.observe(tick(state([session('a')])))

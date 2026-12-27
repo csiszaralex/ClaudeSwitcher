@@ -72,6 +72,7 @@ const ACTIVITY_FIELDS = {
   toolDetail: true,
   lastEventAt: true,
   usageLimit: true,
+  apiError: true,
   tabTitle: true,
   promptedBy: true,
   lastOwnPromptAt: true,
@@ -248,7 +249,8 @@ async function claudeDir(): Promise<string> {
       }),
     ].join('\n') + '\n',
   )
-  // The waiting session: the user's own prompt, a running tool, and a subagent with its own.
+  // The waiting session: the user's own prompt, a running tool, an API error, and a subagent with its
+  // own tool. Real sessions do not mix them so: here every field of the activity must be sent once.
   const toolUse = (command: string, at: string): string =>
     line({ type: 'assistant', timestamp: at, message: { content: [{ type: 'tool_use', name: 'Bash', input: { command } }] } })
   const ownPrompt = line({
@@ -257,8 +259,15 @@ async function claudeDir(): Promise<string> {
     message: { role: 'user', content: 'Futtasd a teszteket.' },
     origin: { kind: 'human' },
   })
+  const apiError = line({
+    type: 'assistant',
+    timestamp: '2026-11-21T09:03:30.000Z',
+    isApiErrorMessage: true,
+    error: 'server_error',
+    message: { model: '<synthetic>', content: [{ type: 'text', text: 'API Error: 500' }] },
+  })
   const transcript = path.join(project, `${WAITING}.jsonl`)
-  await writeFile(transcript, [ownPrompt, toolUse('pnpm test', '2026-11-21T09:03:00.000Z')].join('\n') + '\n')
+  await writeFile(transcript, [ownPrompt, toolUse('pnpm test', '2026-11-21T09:03:00.000Z'), apiError].join('\n') + '\n')
   const subagents = subagentsDirOf(transcript)
   await mkdir(subagents, { recursive: true })
   await writeFile(path.join(subagents, `agent-${SUBAGENT}.jsonl`), toolUse('pnpm lint', '2026-11-21T09:04:00.000Z') + '\n')

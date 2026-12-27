@@ -123,6 +123,16 @@ describe('trayState: working sessions', () => {
 })
 
 describe('trayState: finished sessions', () => {
+  it('counts a turn an API error ended apart from the finished ones, until seen', () => {
+    const failed: TraySession = { ...finished(5_000), activity: { apiError: true } }
+    expect(trayState(input([failed], []))).toEqual({ ...IDLE_TRAY_STATE, failedCount: 1 })
+    const acknowledged = new Map<string, SeenFinish>()
+    acknowledgeFinish(acknowledged, failed, [])
+    expect(trayState(input([failed], [], acknowledged))).toEqual(IDLE_TRAY_STATE)
+    expect(trayState(input([failed], [], undefined, new Set([failed.sessionId])))).toEqual(IDLE_TRAY_STATE)
+    expect(trayTooltip({ ...IDLE_TRAY_STATE, failedCount: 1, finishedCount: 2 })).toBe('ClaudeSwitcher: 1 hiba miatt leállt, 2 végzett')
+  })
+
   it('counts a finished session nobody has seen', () => {
     expect(trayState(input([finished(5_000), idle], []))).toEqual({ ...IDLE_TRAY_STATE, finishedCount: 1 })
   })

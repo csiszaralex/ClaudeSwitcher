@@ -82,6 +82,8 @@ body {
 .marker.tone-waits-on { color: var(--waits-on); }
 .marker.tone-done { color: var(--success); }
 .marker.tone-seen { color: var(--info); }
+.marker.tone-failed { color: var(--danger); }
+.marker.tone-failed-seen { color: var(--text-soft); }
 .marker.tone-limit { color: var(--limit); }
 .marker.tone-idle { color: var(--text-faint); }
 

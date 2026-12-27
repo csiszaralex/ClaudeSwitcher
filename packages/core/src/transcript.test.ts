@@ -220,6 +220,16 @@ describe('readActivityFromLines: the usage limit', () => {
     expect(a.usageLimit).toBeUndefined()
   })
 
+  it('marks a turn an API error ended, until the next prompt, answer or limit', () => {
+    const apiError = line({ quotaLimits: undefined, apiErrorParams: undefined, apiError: 'connection_failed', error: 'server_error' })
+    const prompt = JSON.stringify({ type: 'user', message: { role: 'user', content: 'tovább' } })
+    expect(readActivityFromLines([assistantText, apiError]).apiError).toBe(true)
+    expect(readActivityFromLines([apiError, prompt]).apiError).toBeUndefined()
+    expect(readActivityFromLines([apiError, assistantText]).apiError).toBeUndefined()
+    expect(readActivityFromLines([apiError, line()]).apiError).toBeUndefined()
+    expect(readActivityFromLines([line()]).apiError).toBeUndefined()
+  })
+
   it('reads the weekly limit, and a record with quotaLimits only', () => {
     // The 2.1.268 records carry no apiError and no apiErrorParams.
     const weekly = { ...info, rateLimitType: 'seven_day' }

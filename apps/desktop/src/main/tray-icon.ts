@@ -13,7 +13,7 @@ export const TRAY_COLORS = {
   yesNo: '#d97757',
   /** A request that asks for a choice (a question or a plan): `--choice`. */
   choice: '#b8406a',
-  /** Only requests the app has released: `--warning`, the list's ◆. */
+  /** Only requests the app has released, or a turn an API error ended: `--warning`, the list's ◆. */
   released: '#e3b341',
   /** A session finished and the user has not seen it yet: `--success`, the list's ✓. */
   done: '#8fbf7a',
@@ -45,7 +45,7 @@ const FLASH_LOOK: TrayLook = { fill: TRAY_COLORS.flash, mark: true }
 function waitColor(state: TrayState): string | undefined {
   switch (state.wait) {
     case 'none':
-      return undefined
+      return state.failedCount > 0 ? TRAY_COLORS.released : undefined
     case 'yes-no':
       return TRAY_COLORS.yesNo
     case 'choice':
@@ -57,7 +57,8 @@ function waitColor(state: TrayState): string | undefined {
 
 /**
  * The icon for a tray state. The centre, the first match winning: what waits (a request the app can
- * decide, else one it has released), a finish nobody has seen yet (green), a session at work (blue),
+ * decide, else one it has released, or a turn an API error ended, lemon both: the session itself needs
+ * the user), a finish nobody has seen yet (green), a session at work (blue),
  * else idle grey. An unseen finish puts a green ring around a waiting centre, a released one
  * included: it waits for the user too, and the finish must not disappear behind it. A working session
  * gets no ring: it needs nothing from the user. While the state flashes, every frame with `flashOn`

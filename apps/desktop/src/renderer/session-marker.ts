@@ -4,7 +4,7 @@ import { capitalized } from '../shared/text-case.js'
 import { t } from '../shared/i18n.js'
 import { sessionHost, type SessionHost } from '../shared/request-source.js'
 import type { LinkedSession } from '../shared/prompt-links.js'
-import { finishState, waitsOn, type SeenFinishes } from '../shared/session-finished.js'
+import { finishState, turnFailed, waitsOn, type SeenFinishes } from '../shared/session-finished.js'
 import { sessionState } from '../shared/session-state.js'
 import { sessionUsageLimit } from './usage-limit.js'
 
@@ -13,7 +13,8 @@ import { sessionUsageLimit } from './usage-limit.js'
  * is a yes/no request (or a Notification wait), `choice` a request that asks for more
  * (`isChoiceKind`): the same dot in another color. `done` is a finish the user has not seen yet,
  * `seen` one they have (`finishState`): the same ✓ in another color. `limit` is a session whose turn
- * ended at the account's usage limit (`sessionUsageLimit`). `waits-on` is a session whose turn
+ * ended at the account's usage limit (`sessionUsageLimit`). `failed` is an unseen finish an API error
+ * ended (`turnFailed`), `failed-seen` the same once seen. `waits-on` is a session whose turn
  * ended while sessions it prompted still work on its message (`waitsOn`).
  */
 export type MarkerTone =
@@ -24,6 +25,8 @@ export type MarkerTone =
   | 'waits-on'
   | 'done'
   | 'seen'
+  | 'failed'
+  | 'failed-seen'
   | 'limit'
   | 'idle'
 
@@ -45,6 +48,8 @@ const GLYPHS: Readonly<Record<MarkerTone, string>> = {
   done: '✓',
   // The same ✓: whether the finish was seen is told by the color and the tooltip, not the shape.
   seen: '✓',
+  failed: '⚠',
+  'failed-seen': '⚠',
   limit: '◷',
   idle: '○',
 }
@@ -105,7 +110,7 @@ function releasedMarker(remoteControl: boolean, host: SessionHost): StatusMarker
  * Then come the usage limit (`sessionUsageLimit`: a turn the limit
  * ended has a `stoppedAt` too, from the `StopFailure` hook, and the limit says more than the ✓), and
  * "just finished" (`finishState`, the rule the tray's done mark follows too): green while unseen,
- * blue once seen.
+ * blue once seen, or the ⚠ in its place when an API error ended the turn (`turnFailed`).
  */
 export function statusMarker(
   view: {
@@ -115,7 +120,7 @@ export function statusMarker(
     bridgeSessionId?: unknown
     entrypoint?: string | undefined
     messagingSocketPath?: string | undefined
-    activity?: { usageLimit?: unknown } | undefined
+    activity?: { usageLimit?: unknown; apiError?: unknown } | undefined
   },
   decisions: readonly { released: boolean; kind: DecisionKind }[],
   seen: SeenFinishes,
@@ -138,9 +143,9 @@ export function statusMarker(
   if (sessionUsageLimit(view) !== undefined) return marker('limit')
   switch (finishState(view, seen, sessions)) {
     case 'unseen':
-      return marker('done')
+      return marker(turnFailed(view) ? 'failed' : 'done')
     case 'seen':
-      return marker('seen')
+      return marker(turnFailed(view) ? 'failed-seen' : 'seen')
     case 'none':
       return marker('idle')
   }

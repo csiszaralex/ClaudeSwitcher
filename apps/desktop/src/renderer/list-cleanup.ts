@@ -57,11 +57,11 @@ export function isDoneKey(event: KeyLike): boolean {
 }
 
 /** The markers of a finish's ✓: green unseen, blue seen (`session-marker.ts`). */
-const FINISH_TONES: ReadonlySet<MarkerTone> = new Set<MarkerTone>(['done', 'seen'])
+const FINISH_TONES: ReadonlySet<MarkerTone> = new Set<MarkerTone>(['done', 'seen', 'failed', 'failed-seen'])
 
 /**
  * Whether the row shows a finish's ✓ that the done key clears: a row with a session whose marker is
- * the green or the blue ✓. Not a usage limit row (◷), whose turn finished too but which shows no ✓.
+ * the green or the blue ✓, or the ⚠ of a failed turn. Not a usage limit row (◷), whose turn finished too but which shows no ✓.
  */
 export function showsFinishMark(row: { session?: unknown; marker: { tone: MarkerTone } }): boolean {
   return row.session !== undefined && FINISH_TONES.has(row.marker.tone)

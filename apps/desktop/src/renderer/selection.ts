@@ -37,7 +37,7 @@ interface SessionLike {
    * only for a session without a held request the app can decide (`compareWaitStart`).
    */
   waitingSince?: number | undefined
-  /** The row's marker (rows.ts `Row.marker`): `selectOnShow` picks an unseen finish (`done`) by it. */
+  /** The row's marker (rows.ts `Row.marker`): `selectOnShow` picks an unseen finish (`failed`, `done`) by it. */
   marker?: { tone: string } | undefined
 }
 
@@ -99,12 +99,12 @@ function longestWaiting(
 }
 
 /**
- * The first unseen finish in list order (marker tone `done`, the green ✓ that has waited longest,
- * rows.ts `compareWithinGroup`): the next thing to look at when nothing waits. `selectOnShow` and
+ * The first unseen finish in list order (marker tone `failed`, the red ⚠, then `done`, the green ✓,
+ * in each the one that has waited longest, rows.ts `compareWithinGroup`): the next thing to look at when nothing waits. `selectOnShow` and
  * `nextAfterDecision` both pick it.
  */
 function firstUnseenFinish(sessions: readonly SessionLike[]): string | undefined {
-  return sessions.find((s) => s.marker?.tone === 'done')?.sessionId
+  return sessions.find((s) => s.marker?.tone === 'failed' || s.marker?.tone === 'done')?.sessionId
 }
 
 /**

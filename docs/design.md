@@ -270,6 +270,16 @@ The app reads it in core `usage-limit.ts` `usageLimitOf` (the field names) and `
 non-error `assistant` record). The limit record's text does not become the row's text; the text of
 the other error records still does.
 
+**The other error records** (added 2026-12-27; measured read-only in the owner's transcripts,
+2.1.274 to 2.1.358). They end the turn too, and `StopFailure` gave such a session the green ✓ when
+the owner's internet went down. Seen: `error: "server_error"` with `apiError: "connection_failed"`
+and no status ("Can't reach the API server …", "Connection lost mid-response …", "Connection refused
+…"), `server_error` with `apiErrorStatus: 529` ("Overloaded"), and `authentication_failed`, with or
+without a 403. The app does not tell them apart: an error record that is no usage limit sets
+`SessionActivity.apiError`, cleared as `usageLimit` is. The desktop's `turnFailed`
+(`shared/session-finished.ts`) then shows the finish as ⚠ instead of ✓, and the tray lemon instead of
+green, because the turn has to be sent again; seeing and clearing it work as for any finish.
+
 #### The model and the effort (measured 2026-12-01, Claude Code 2.1.259 to 2.1.332)
 
 Every `assistant` record of a transcript names the model that wrote it in `message.model`

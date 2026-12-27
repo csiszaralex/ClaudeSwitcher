@@ -168,6 +168,8 @@ messages:
   tray.tooltip.released: "the app let go of it"
   tray.tooltip.finished:
     other: "{count} finished"
+  tray.tooltip.failed:
+    other: "{count} stopped by an error"
   tray.tooltip.working:
     other: "{count} working"
 
@@ -205,6 +207,7 @@ messages:
   toast.request: "{name} asks for permission"
   toast.requestUnnamed: "A session asks for permission"
   toast.finished: "{name} finished"
+  toast.failed: "{name} stopped by an error"
 
   # The in-app update: the tray item, the popup and the boxes of a manual check.
   update.checkNow: "Check for an update now"
@@ -240,6 +243,8 @@ messages:
   marker.waits-on: "Finished, but waits on the sessions it asked"
   marker.done: "Just finished"
   marker.seen: "Finished, you have opened it"
+  marker.failed: "Stopped by an error"
+  marker.failed-seen: "Stopped by an error, you have opened it"
   marker.limit: "Stopped at the usage limit"
   marker.idle: "Idle"
   marker.released: "The app let go of it ({seconds} s). {where}"

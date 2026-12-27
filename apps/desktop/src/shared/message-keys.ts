@@ -265,6 +265,8 @@ export interface MessageParams {
   'list.noSession': undefined
   'marker.choice': undefined
   'marker.done': undefined
+  'marker.failed': undefined
+  'marker.failed-seen': undefined
   'marker.idle': undefined
   'marker.limit': undefined
   'marker.outsideApp': { where: string | number }
@@ -513,6 +515,7 @@ export interface MessageParams {
   'time.weekday.tuesday': undefined
   'time.weekday.wednesday': undefined
   'time.yesterday': undefined
+  'toast.failed': { name: string | number }
   'toast.finished': { name: string | number }
   'toast.request': { name: string | number }
   'toast.requestUnnamed': undefined
@@ -549,6 +552,7 @@ export interface MessageParams {
   'tray.status.versions': { versions: string | number }
   'tray.tooltip': { app: string | number; parts: string | number }
   'tray.tooltip.choice': undefined
+  'tray.tooltip.failed': { count: number }
   'tray.tooltip.finished': { count: number }
   'tray.tooltip.released': undefined
   'tray.tooltip.waiting': { count: number }

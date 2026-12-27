@@ -364,6 +364,7 @@ describe('createAutoAccept with the real daemon: an allowed request never notifi
         settings: { notifyOnRequest: true, notifyOnFinish: true },
         overlayVisible: false,
         excluded: new Set(),
+        now: Date.now(),
       })
       const tray = trayState({ ...state, acknowledged: new Map(), excluded: new Set(), now: Date.now() })
       return { notices, tray }
