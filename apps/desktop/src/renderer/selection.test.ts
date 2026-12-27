@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionStatus as Status } from '@claudeswitcher/core'
-import { TYPING_COOLDOWN_MS } from './key-guard.js'
 import {
   moveSelection,
   nextAfterDecision,
@@ -268,8 +267,7 @@ describe('nextAfterDecision: back to the row a request pulled the selection from
 })
 
 describe('selectOnArrival', () => {
-  const NOW = 100_000
-  const calm = { lastTypedAt: undefined, now: NOW }
+  const calm = { busy: false }
 
   it('jumps to a new decidable request when the selected row holds no decision', () => {
     const sessions = [view('a', 'idle'), view('b', 'waiting')]
@@ -297,11 +295,11 @@ describe('selectOnArrival', () => {
     expect(selectOnArrival({ sessions, decisions, known: new Set(['da']), selectedId: 'a', ...calm })).toBeUndefined()
   })
 
-  it('stays while the user typed within TYPING_COOLDOWN_MS, and jumps after it', () => {
+  it('stays while the user is busy', () => {
     const sessions = [view('a', 'idle'), view('b', 'waiting')]
     const input = { sessions, decisions: [pending('db', 'b')], known: new Set<string>(), selectedId: 'a' }
-    expect(selectOnArrival({ ...input, lastTypedAt: NOW - TYPING_COOLDOWN_MS + 1, now: NOW })).toBeUndefined()
-    expect(selectOnArrival({ ...input, lastTypedAt: NOW - TYPING_COOLDOWN_MS, now: NOW })).toBe('b')
+    expect(selectOnArrival({ ...input, busy: true })).toBeUndefined()
+    expect(selectOnArrival({ ...input, busy: false })).toBe('b')
   })
 
   it('never jumps to a released request', () => {
@@ -326,7 +324,7 @@ describe('selectOnArrival', () => {
 })
 
 describe('trackArrivals', () => {
-  const calm = { lastTypedAt: undefined, now: 100_000 }
+  const calm = { busy: false }
 
   it('jumps once per new request: the same state again does not move the selection', () => {
     const track = trackArrivals()
@@ -335,6 +333,34 @@ describe('trackArrivals', () => {
     expect(track({ sessions, decisions: [pending('db', 'b')], selectedId: 'a', ...calm })).toBe('b')
     // The user stepped back to `a`: the same request does not pull the selection away again.
     expect(track({ sessions, decisions: [pending('db', 'b')], selectedId: 'a', ...calm })).toBeUndefined()
+  })
+
+  it('jumps to a request that arrived while the user was busy, once they stop', () => {
+    const track = trackArrivals()
+    const sessions = [view('a', 'idle'), view('b', 'waiting')]
+    const state = { sessions, decisions: [pending('db', 'b')], selectedId: 'a' }
+    expect(track({ ...state, busy: true })).toBeUndefined()
+    expect(track({ ...state, busy: true })).toBeUndefined()
+    expect(track({ ...state, busy: false })).toBe('b')
+    expect(track({ ...state, busy: false })).toBeUndefined()
+  })
+
+  it('does not bring back an old request because the user is busy', () => {
+    const track = trackArrivals()
+    const sessions = [view('a', 'idle'), view('b', 'waiting')]
+    const state = { sessions, decisions: [pending('db', 'b')], selectedId: 'a' }
+    expect(track({ ...state, busy: false })).toBe('b')
+    expect(track({ ...state, busy: true })).toBeUndefined()
+    expect(track({ ...state, busy: false })).toBeUndefined()
+  })
+
+  it('does not jump later to a request the user has stepped onto and left while busy', () => {
+    const track = trackArrivals()
+    const sessions = [view('a', 'idle'), view('b', 'waiting')]
+    const decisions = [pending('db', 'b')]
+    expect(track({ sessions, decisions, selectedId: 'a', busy: true })).toBeUndefined()
+    expect(track({ sessions, decisions, selectedId: 'b', busy: true })).toBeUndefined()
+    expect(track({ sessions, decisions, selectedId: 'a', busy: false })).toBeUndefined()
   })
 
   it('does not jump later to a request that arrived while it had to stay', () => {

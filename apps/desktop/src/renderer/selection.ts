@@ -1,4 +1,3 @@
-import { recentlyTyped } from './key-guard.js'
 import { compareWaitStart } from './rows.js'
 
 /**
@@ -205,9 +204,8 @@ interface ArrivalState {
   decisions: readonly DecisionLike[]
   /** The id of the selected row, as the list resolves it (`resolveSelectedIndex`). */
   selectedId: string | undefined
-  /** See key-guard.ts `KeyHistory.lastTypedAt`. */
-  lastTypedAt: number | undefined
-  now: number
+  /** The user is doing something in the overlay (key-guard.ts `userActive`, or a view other than the list is open). */
+  busy: boolean
 }
 
 interface ArrivalInput extends ArrivalState {
@@ -219,8 +217,8 @@ interface ArrivalInput extends ArrivalState {
  * Where the selection jumps when a new request the app can decide has arrived; `undefined` if it stays.
  *
  * It jumps only if the selected row has no held decision (not even a released one: that is for the
- * user to read), and the user has not typed in the last `TYPING_COOLDOWN_MS`. An open form (deny,
- * rule, question, plan) exists only with a held decision, so the first condition covers it. The
+ * user to read), and the user is not `busy`. An open form (deny, rule, question, plan) exists only
+ * with a held decision, so the first condition covers it. The
  * target is never a released request. With several new requests the first row in list order wins.
  *
  * The jump cannot decide by accident: the new request's panel mounts again (App's `key={decision.id}`),
@@ -229,23 +227,29 @@ interface ArrivalInput extends ArrivalState {
 export function selectOnArrival(input: ArrivalInput): string | undefined {
   const arrived = new Set(input.decisions.filter((d) => !d.released && !input.known.has(d.id)).map((d) => d.sessionId))
   if (arrived.size === 0) return undefined
-  if (recentlyTyped(input.lastTypedAt, input.now)) return undefined
-  const selected = input.selectedId
-  if (selected !== undefined && input.decisions.some((d) => d.sessionId === selected)) return undefined
+  if (input.busy || holdsDecision(input)) return undefined
   return input.sessions.find((s) => arrived.has(s.sessionId))?.sessionId
+}
+
+/** Whether the selected row has a held decision, released or not. */
+function holdsDecision(state: ArrivalState): boolean {
+  return state.selectedId !== undefined && state.decisions.some((d) => d.sessionId === state.selectedId)
 }
 
 /**
  * `selectOnArrival` with a memory of the previous state: every call measures the new requests
- * against the ones seen so far and remembers the current ones. A request can pull the selection
- * only on arrival: if the selection had to stay then, it does not jump there later either; its row
- * in the list shows that it waits.
+ * against the ones seen so far. A request that arrives while the user is `busy` stays new, so it
+ * pulls the selection once they stop, if it can still be decided then. Otherwise a request can pull
+ * only on arrival: if the selection stayed because its row held a decision, it does not jump there
+ * later either; its row in the list shows that it waits.
  */
 export function trackArrivals(): (state: ArrivalState) => string | undefined {
   let known: ReadonlySet<string> = new Set()
   return (state) => {
     const next = selectOnArrival({ ...state, known })
-    known = new Set(state.decisions.map((d) => d.id))
+    const before = known
+    const postponed = state.busy && !holdsDecision(state)
+    known = new Set(state.decisions.map((d) => d.id).filter((id) => !postponed || before.has(id)))
     return next
   }
 }

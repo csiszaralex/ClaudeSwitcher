@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { pendingRowText } from '../shared/row-text.js'
 import { useBuiltInLanguage } from '../main/language-testing.js'
 import { ACTION_BUTTONS } from './decision-actions.js'
+import { ACTIVE_COOLDOWN_MS, PULL_GRACE_MS } from './key-guard.js'
 import { EXCLUDED_TEXT } from './list-cleanup.js'
 import { todoTag } from './todo-mark.js'
 import { parseUntil, UNTIL_TEXT } from './until-time.js'
@@ -633,6 +634,7 @@ describe('the selection after a decision', () => {
     const overlay = await renderOverlay({ sessions: LIST })
     await overlay.user.keyboard('{ArrowDown}')
     expect(selectedName()).toBe('beta')
+    vi.setSystemTime(Date.now() + ACTIVE_COOLDOWN_MS)
     overlay.sendState({ sessions: [LIST[0]!, LIST[1]!, waiting(3, 'gamma')], decisions: [pulling, ...more] })
     expect(selectedName()).toBe('gamma')
     overlay.armKeys()
@@ -644,6 +646,58 @@ describe('the selection after a decision', () => {
     await overlay.user.keyboard('a')
     await overlay.settle()
   }
+
+  it('leaves the selection while the user is doing something, and moves it once they stop', async () => {
+    const overlay = await renderOverlay({ sessions: LIST })
+    await overlay.user.keyboard('{ArrowDown}')
+    const state = { sessions: [LIST[0]!, LIST[1]!, waiting(3, 'gamma')], decisions: [pulling] }
+    overlay.sendState(state)
+    expect(selectedName()).toBe('beta')
+    vi.setSystemTime(Date.now() + ACTIVE_COOLDOWN_MS - 1)
+    fireEvent.pointerMove(document.body)
+    vi.setSystemTime(Date.now() + ACTIVE_COOLDOWN_MS - 1)
+    overlay.sendState({ ...state, decisions: [pulling] })
+    expect(selectedName()).toBe('beta')
+    vi.setSystemTime(Date.now() + 1)
+    overlay.sendState({ ...state, decisions: [pulling] })
+    expect(selectedName()).toBe('gamma')
+  })
+
+  it('leaves the selection while the peek is open, however long, and moves it after', async () => {
+    const overlay = await renderOverlay({ sessions: LIST })
+    await overlay.user.keyboard('{ArrowDown} ')
+    vi.setSystemTime(Date.now() + 10 * ACTIVE_COOLDOWN_MS)
+    overlay.sendState({ sessions: [LIST[0]!, LIST[1]!, waiting(3, 'gamma')], decisions: [pulling] })
+    await overlay.user.keyboard('{Escape}')
+    expect(selectedName()).toBe('beta')
+    vi.setSystemTime(Date.now() + ACTIVE_COOLDOWN_MS)
+    overlay.sendState({ sessions: [LIST[0]!, LIST[1]!, waiting(3, 'gamma')], decisions: [pulling] })
+    expect(selectedName()).toBe('gamma')
+  })
+
+  it.each([
+    [PULL_GRACE_MS - 1, 2, 'beta'],
+    [PULL_GRACE_MS, 3, 'gamma'],
+  ])('jumps on an Enter %i ms after the pull to the row meant', async (after, n, name) => {
+    const overlay = await renderOverlay({ sessions: LIST })
+    await overlay.user.keyboard('{ArrowDown}')
+    vi.setSystemTime(Date.now() + ACTIVE_COOLDOWN_MS)
+    overlay.sendState({ sessions: [LIST[0]!, LIST[1]!, waiting(3, 'gamma')], decisions: [pulling] })
+    expect(selectedName()).toBe('gamma')
+    vi.setSystemTime(Date.now() + after)
+    await overlay.user.keyboard('{Enter}')
+    expect(overlay.api.focusSession.mock.calls).toEqual([[sessionId(n)]])
+    expect(selectedName()).toBe(name)
+  })
+
+  it('excludes the row before the pull too, right after it', async () => {
+    const overlay = await renderOverlay({ sessions: LIST })
+    await overlay.user.keyboard('{ArrowDown}')
+    vi.setSystemTime(Date.now() + ACTIVE_COOLDOWN_MS)
+    overlay.sendState({ sessions: [LIST[0]!, LIST[1]!, waiting(3, 'gamma')], decisions: [pulling] })
+    await overlay.user.keyboard('{Delete}')
+    expect(overlay.api.setExcluded.mock.calls).toEqual([[sessionId(2), true]])
+  })
 
   it('goes back to the row a request pulled the selection from, once its request is decided', async () => {
     const overlay = await pulled()
@@ -1619,6 +1673,7 @@ describe('the to-do mark (T)', () => {
     const { api, user, armKeys, sendState } = await renderOverlay({ sessions: LIST })
     armKeys()
     await user.keyboard('{ArrowDown}')
+    vi.setSystemTime(Date.now() + ACTIVE_COOLDOWN_MS)
     sendState({ sessions: [LIST[0]!, LIST[1]!, session(3, 'gamma', { status: 'waiting' })], decisions: [bashRequest(3, 'pnpm test')] })
     expect(selectedName()).toBe('gamma')
     await user.keyboard('t')
