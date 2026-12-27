@@ -6,6 +6,7 @@ import {
   conversationFromLines,
   countTurnStarts,
   CONVERSATION_TURNS,
+  isCommandRecord,
   isOwnPrompt,
   mayBeConversation,
   type ConversationEntry,
@@ -116,7 +117,8 @@ export function readActivityFromLines(lines: readonly string[], earlierLines: re
     } else if (rec['type'] === 'user') {
       // A user record after the limit is a new prompt (or a tool result): the session goes on.
       activity.usageLimit = undefined
-      activity.apiError = undefined
+      // A slash command (`/login` after a failed login) does not make the failed turn a done one.
+      if (!isCommandRecord(rec)) activity.apiError = undefined
       // A tool_result ends the running tool.
       if (blocks(rec).some((b) => b.type === 'tool_result')) {
         activity.runningTool = undefined

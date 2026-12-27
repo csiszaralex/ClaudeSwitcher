@@ -230,6 +230,18 @@ describe('readActivityFromLines: the usage limit', () => {
     expect(readActivityFromLines([line()]).apiError).toBeUndefined()
   })
 
+  it('keeps the error through a slash command and its output, until the next real prompt', () => {
+    const apiError = line({ quotaLimits: undefined, apiErrorParams: undefined, apiError: 'authentication_failed', error: 'authentication_failed' })
+    const user = (content: string): string => JSON.stringify({ type: 'user', message: { role: 'user', content } })
+    const login = [
+      user('<local-command-caveat>Caveat: …</local-command-caveat>'),
+      user('<command-name>/login</command-name>\n<command-args></command-args>'),
+      user('<local-command-stdout>Login successful</local-command-stdout>'),
+    ]
+    expect(readActivityFromLines([apiError, ...login]).apiError).toBe(true)
+    expect(readActivityFromLines([apiError, ...login, user('tovább')]).apiError).toBeUndefined()
+  })
+
   it('reads the weekly limit, and a record with quotaLimits only', () => {
     // The 2.1.268 records carry no apiError and no apiErrorParams.
     const weekly = { ...info, rateLimitType: 'seven_day' }
