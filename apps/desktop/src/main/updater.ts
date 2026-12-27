@@ -118,6 +118,41 @@ export const CONSOLE_UPDATER_LOG: UpdaterLog = {
   },
 }
 
+/** Chromium's code of a failed request, as electron-updater's errors carry it (measured: `net::ERR_NAME_NOT_RESOLVED`). */
+const NETWORK_ERROR = /net::ERR_[A-Z_]+/
+
+/**
+ * `log` with one short line per network error of a check. Offline, one failed check reaches the log
+ * three times, each with a stack of Chromium's loader (measured in the log 2026-12-23): from
+ * electron-updater's own logger, from its `error` event and from the rejected promise. Such an error
+ * says only that the network was away, so it is a warning with its code, once until `checkStarts`.
+ * Any other error passes unchanged.
+ */
+function quietNetworkErrors(log: UpdaterLog): UpdaterLog & { readonly checkStarts: () => void } {
+  let logged: string | undefined
+  return {
+    info: (message) => {
+      log.info(message)
+    },
+    warn: (message) => {
+      log.warn(message)
+    },
+    error: (message) => {
+      const code = NETWORK_ERROR.exec(message instanceof Error ? message.message : String(message))?.[0]
+      if (code === undefined) {
+        log.error(message)
+        return
+      }
+      if (code === logged) return
+      logged = code
+      log.warn(`no connection (${code}); the next check tries again`)
+    },
+    checkStarts: () => {
+      logged = undefined
+    },
+  }
+}
+
 /** The part of electron-updater's `AppUpdater` (`NsisUpdater` on Windows) this module uses. */
 export interface Updater {
   autoDownload: boolean
@@ -178,7 +213,8 @@ export function createUpdateController(deps: {
   /** Runs `fn` every `ms`; returns the stop. `setInterval`, unref'd, unless a test replaces it. */
   every?: (fn: () => void, ms: number) => () => void
 }): UpdateController {
-  const { updater, log } = deps
+  const { updater } = deps
+  const log = quietNetworkErrors(deps.log)
   const every =
     deps.every ??
     ((fn: () => void, ms: number): (() => void) => {
@@ -344,6 +380,7 @@ export function createUpdateController(deps: {
 
   /** Runs `work` as the one running check; a rejection is logged and ends as `failed`. */
   function track(work: () => Promise<CheckOutcome>): Promise<CheckOutcome> {
+    log.checkStarts()
     const run: Promise<CheckOutcome> = work()
       .catch((error: unknown): CheckOutcome => {
         log.error(error)
