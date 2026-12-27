@@ -204,6 +204,17 @@ export function isOwnPrompt(rec: Record<string, unknown>): boolean {
   return rec['type'] !== RECORD.assistant && conversationEntriesOf(rec).some((entry) => entry.kind === 'prompt')
 }
 
+/**
+ * Whether a `user` record is only a slash command, its output or the caveat before it (`RECORD`).
+ * None of them answers what the model was asked before: a command that does prompt the model is
+ * followed by its answer.
+ */
+export function isCommandRecord(rec: Record<string, unknown>): boolean {
+  const message = rec[RECORD.message]
+  const content = isRecord(message) ? message[RECORD.content] : undefined
+  return typeof content === 'string' && (content.startsWith(`<${RECORD.commandName}>`) || content.startsWith('<local-command-'))
+}
+
 /** How many turns the lines start (`startsTurn`). */
 export function countTurnStarts(lines: readonly string[]): number {
   let count = 0
