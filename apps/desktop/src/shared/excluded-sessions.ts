@@ -14,7 +14,7 @@ import { isRecord } from '@claudeswitcher/core/browser'
 export interface ExcludedEntry {
   sessionId: string
   /**
-   * Excluded while its turn was in progress (its status was not `idle`): it stays out when it runs
+   * Excluded while its work was in progress (main `excluded-sessions.ts` `inProgress`): it stays out when it runs
    * again. Otherwise it comes back into the list once it starts running.
    */
   whileRunning: boolean

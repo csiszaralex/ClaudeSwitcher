@@ -1,5 +1,6 @@
-import type { SessionStatus } from '@claudeswitcher/core'
 import { isTodoState, type DueEntry, type ExcludedEntry, type ExcludedReply, type TodoEntry, type WeeklyReset } from '../shared/excluded-sessions.js'
+import type { LinkedSession } from '../shared/prompt-links.js'
+import { waitsOn } from '../shared/session-finished.js'
 
 /**
  * How long an excluded session must be missing from the daemon's live sessions, without a break,
@@ -12,17 +13,18 @@ import { isTodoState, type DueEntry, type ExcludedEntry, type ExcludedReply, typ
  */
 export const EXCLUDED_GONE_AFTER_MS = 10 * 60_000
 
-/** The part of a session the excluded list reads; the daemon's `SessionView` fits it. */
-interface LiveSession {
-  sessionId: string
-  status: SessionStatus
+/**
+ * The part of a session the excluded list reads; the daemon's `SessionView` fits it. The links
+ * (`LinkedSession`) tell whether it waits on the sessions it prompted (`inProgress`).
+ */
+interface LiveSession extends LinkedSession {
   /** The end of its last turn (epoch ms), for `quietFinishes`. */
   stoppedAt?: number | undefined
   /**
    * When the user last sent it a prompt of his own (core `SessionActivity.lastOwnPromptAt`), for a
    * one-shot to-do mark (`observe`).
    */
-  activity?: { lastOwnPromptAt?: number | undefined } | undefined
+  activity?: (LinkedSession['activity'] & { lastOwnPromptAt?: number | undefined }) | undefined
 }
 
 /**
@@ -70,8 +72,9 @@ export interface ExcludedSessions {
    * Excludes a session, but only one of the live `sessions` the caller read from the daemon now, so
    * a row without a session, or a session that ended since the key was pressed, is not excluded. It
    * remembers how: excluded while its turn is in progress (`status` not `idle`, so `working` or
-   * `waiting`), it stays out when it runs again (`whileRunning`); excluded while `idle`, it comes
-   * back once it starts running (`observe`). Ends the session's returned and due marks; its to-do
+   * `waiting`, or its turn ended but it waits on the sessions it prompted, `inProgress`), it stays
+   * out when it runs again (`whileRunning`); excluded while at rest, it comes back once it starts
+   * running (`observe`). Ends the session's returned and due marks; its to-do
    * mark stays. True when the list or a mark changed; excluding an excluded session again changes
    * nothing.
    */
@@ -123,6 +126,15 @@ interface Exclusion {
 /** The entry of the wire and the file, with `until` only when there is one. */
 function entryOf(sessionId: string, { whileRunning, until }: Exclusion): ExcludedEntry {
   return until === undefined ? { sessionId, whileRunning } : { sessionId, whileRunning, until }
+}
+
+/**
+ * Whether the session's work goes on, for `whileRunning`: it runs or waits, or it waits on the
+ * sessions it prompted (`waitsOn`, the list's ◌). An orchestrator's own turns are short, so its row
+ * is mostly ◌: excluded then, it must not come back at the next message (the owner, 2026-12-27).
+ */
+function inProgress(session: LiveSession, sessions: readonly LiveSession[]): boolean {
+  return session.status !== 'idle' || waitsOn(session, sessions).length > 0
 }
 
 /** Whether `until` is a time a session can be excluded until: a finite number after `now`. */
@@ -211,7 +223,7 @@ export function createExcludedSessions(options: ExcludedSessionsOptions): Exclud
     exclude(sessionId, sessions) {
       const session = sessions.find((s) => s.sessionId === sessionId)
       if (excluded.has(sessionId) || session === undefined) return false
-      excluded.set(sessionId, { whileRunning: session.status !== 'idle', until: undefined })
+      excluded.set(sessionId, { whileRunning: inProgress(session, sessions), until: undefined })
       // Its absence counts from here on, not from a mark's.
       returned.delete(sessionId)
       due.delete(sessionId)
@@ -228,7 +240,7 @@ export function createExcludedSessions(options: ExcludedSessionsOptions): Exclud
       } else {
         const session = sessions.find((s) => s.sessionId === sessionId)
         if (session === undefined) return false
-        excluded.set(sessionId, { whileRunning: session.status !== 'idle', until })
+        excluded.set(sessionId, { whileRunning: inProgress(session, sessions), until })
         returned.delete(sessionId)
         due.delete(sessionId)
       }
