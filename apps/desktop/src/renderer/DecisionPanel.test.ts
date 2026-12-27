@@ -55,7 +55,7 @@ function render(
       sourceAgent: agentLabel(activity),
       agentLabel: undefined,
       remoteControl: false,
-      keyHistory: { current: { shownArmedAt, lastTypedAt: undefined } },
+      keyHistory: { current: { shownArmedAt, lastTypedAt: undefined, lastActedAt: 0 } },
       questionFocus: { current: null },
       onDecided: () => undefined,
       onJump: () => undefined,

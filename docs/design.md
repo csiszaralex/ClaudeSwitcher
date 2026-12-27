@@ -1042,6 +1042,12 @@ is now `ACTION_BUTTONS`, read by `shortcutFor`):
   and its one use; only a sibling request still to decide keeps it. When nothing is left and
   nothing was pulled, the setting off now selects the first unseen finish in list order (the same
   pick as `selectOnShow`, `firstUnseenFinish`) instead of leaving the selection on the decided row.
+- added later (2026-12-27): the pull waits while the user is doing something (`key-guard.ts`
+  `userActive`, `ACTIVE_COOLDOWN_MS`; or a view other than the plain list is open), and comes once
+  they stop (`trackArrivals`). The owner watches the open overlay and wants the pull while he is
+  idle, so an A is enough, but it kept taking the row from under an Enter meant for a green ✓. For
+  the press already on its way there is a grace: within `PULL_GRACE_MS` after a pull Enter, Space
+  and Delete act on the row before it (App's `rowBeforePull`).
 
 ## 5. Data flow
 

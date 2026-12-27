@@ -13,6 +13,18 @@ export const SHORTCUT_ARM_MS = 400
 /** For this long after the last key typed into a text field the key letters have no effect. */
 export const TYPING_COOLDOWN_MS = 1500
 
+/**
+ * For this long after the user's last action in the overlay (a key, a click, the wheel, the mouse
+ * moving, or opening it) a new request does not move the selection (`userActive`).
+ */
+export const ACTIVE_COOLDOWN_MS = 3000
+
+/**
+ * For this long after a new request moved the selection, a key that acts on a row still acts on the
+ * row the selection was on before (App's `rowBeforePull`): the press was already on its way.
+ */
+export const PULL_GRACE_MS = 1000
+
 /** A keydown event as the guard sees it. */
 export interface ShortcutKey {
   /** The browser's auto-repeat (a held key). */
@@ -43,6 +55,8 @@ export interface KeyHistory {
   shownArmedAt: number
   /** See `ShortcutClock.lastTypedAt`. */
   lastTypedAt: number | undefined
+  /** The time of the user's last action in the overlay (`ACTIVE_COOLDOWN_MS`); 0 before the first. */
+  lastActedAt: number
 }
 
 /** The arming time for a panel or overlay that appeared at `now`. */
@@ -57,6 +71,11 @@ export function isArmed(armedAt: number, now: number): boolean {
 /** Whether the user typed into a text field in the last `TYPING_COOLDOWN_MS`. */
 export function recentlyTyped(lastTypedAt: number | undefined, now: number): boolean {
   return lastTypedAt !== undefined && now - lastTypedAt < TYPING_COOLDOWN_MS
+}
+
+/** Whether the user did something in the overlay in the last `ACTIVE_COOLDOWN_MS`. */
+export function userActive(lastActedAt: number, now: number): boolean {
+  return now - lastActedAt < ACTIVE_COOLDOWN_MS
 }
 
 /**

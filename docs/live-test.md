@@ -119,7 +119,7 @@ A kiinduló állapot: a teszt-A, a teszt-B és a teszt-CLI zöld ✓, a cs-spike
     ```text
     Először írj egy kb. 400 szavas novellát egy vonatútról. Utána futtasd pontosan ezt a parancsot, semmi mást: node -e "require('fs').writeFileSync('lt-3.txt', 'x')"
     ```
-    Azonnal nyisd meg a listát, jelöld ki a teszt-CLI-t, és várj, amíg megjön a kérés. Akkor nyomd meg az A-t. **Elvárt:** amikor a kérés megjön, a kijelölés a teszt-B-re ugrik. Az A után a kijelölés visszamegy a teszt-CLI-re, és a lista nyitva marad.
+    Azonnal nyisd meg a listát, jelöld ki a teszt-CLI-t, és várj, amíg megjön a kérés, közben ne nyúlj az egérhez és a billentyűzethez. Akkor nyomd meg az A-t. **Elvárt:** amikor a kérés megjön, a kijelölés a teszt-B-re ugrik. Az A után a kijelölés visszamegy a teszt-CLI-re, és a lista nyitva marad.
 34. **Teendő (kék rögtön az engedélyezés után):** a trayben kapcsold ki az **Elrejtés az utolsó döntés után** pontot. A teszt-B-ben küldd el, és állj félre:
     ```text
     Futtasd pontosan ezt a parancsot, és semmi mást ne fűzz hozzá: node -e "require('fs').writeFileSync('lt-4.txt', 'x')"

@@ -42,7 +42,7 @@ import {
   summarize,
   waitsOnText,
 } from './format.js'
-import { armUntil, shortcutAllowed, type KeyHistory } from './key-guard.js'
+import { armUntil, PULL_GRACE_MS, shortcutAllowed, userActive, type KeyHistory } from './key-guard.js'
 import {
   doneKeyAction,
   dueMarkOf,
@@ -260,15 +260,19 @@ export function App({
 
   // For the guard on the panel's key letters (key-guard.ts): when the overlay appeared, and when
   // the user last typed into a text field.
-  const keyHistory = useRef<KeyHistory>({ shownArmedAt: 0, lastTypedAt: undefined })
+  const keyHistory = useRef<KeyHistory>({ shownArmedAt: 0, lastTypedAt: undefined, lastActedAt: 0 })
   // The question form's focus while one shows (`QuestionForm`): Tab enters it, a show leaves it.
   const questionFocus = useRef<QuestionFocus | null>(null)
   // Only triggers a re-render on show: from it the panel dims the allowing buttons.
   const [, rerenderOnShow] = useState(0)
 
+  // Another view, the search, the time bar or a running hold: the user is doing something there.
+  const viewOpen =
+    peekId !== undefined || tasksView !== undefined || helpOpen || query !== undefined || untilBarId !== undefined || hold !== undefined
   // On a new request the app can decide, the selection jumps to it if the selected row has no
-  // decision and the user is not typing (selection.ts `selectOnArrival`). Runs only when the list
-  // of requests changed; `trackArrivals` keeps the requests of the previous state. The latest such
+  // decision and the user is not doing anything (selection.ts `selectOnArrival`). Runs when the list
+  // of requests changed, and on every tick of the clock (`now`), so a request that came while the
+  // user was busy pulls once they stop; `trackArrivals` keeps the requests already dealt with. The latest such
   // pull is remembered with the item the selection was on (selection.ts `Pull`), so the decision
   // of the pulling request can bring the selection back there (`afterDecision`). The user's own
   // move (`selectByUser`), a blur or a show forgets it.
@@ -277,19 +281,41 @@ export function App({
   // The arming time after a new request pulled the selection (`armUntil`), for the to-do key: a T
   // pressed just then was meant for the row before (todo-mark.ts).
   const pulledArmedAt = useRef(0)
+  // Until when a row's key still acts on the row before the pull (`rowBeforePull`).
+  const pullGraceUntil = useRef(0)
   useEffect(() => {
     const next = arrivals.current({
       sessions: keptRows(allRows, excluded),
       decisions,
       selectedId: selectedRowView?.sessionId,
-      lastTypedAt: keyHistory.current.lastTypedAt,
-      now: Date.now(),
+      busy: viewOpen || userActive(keyHistory.current.lastActedAt, Date.now()),
     })
     if (next === undefined) return
     if (selectedItem !== undefined && selectedItem !== next) pull.current = { from: selectedItem, to: next }
-    if (selectedItem !== next) pulledArmedAt.current = armUntil(Date.now())
+    if (selectedItem !== next) {
+      pulledArmedAt.current = armUntil(Date.now())
+      pullGraceUntil.current = Date.now() + PULL_GRACE_MS
+    }
     setSelectedId(next)
-  }, [decisions])
+  }, [decisions, now])
+
+  /**
+   * The item the selection was on when a new request moved it within the last `PULL_GRACE_MS`, while
+   * it is still listed; else `undefined`. A key pressed in that time was meant for that item: Enter,
+   * Space and Delete act on it, and the selection goes back there.
+   */
+  function rowBeforePull(): string | undefined {
+    const from = pull.current?.from
+    return from !== undefined && Date.now() < pullGraceUntil.current && ids.includes(from) ? from : undefined
+  }
+
+  /** The row a key acts on: the selected one, or right after a pull the one before it (`rowBeforePull`), selected again. */
+  function rowForKey(): typeof selectedRowView {
+    const before = rowBeforePull()
+    if (before === undefined) return selectedRowView
+    selectByUser(before)
+    return allRows.find((row) => row.sessionId === before)
+  }
 
   /**
    * The seen finishes the list held when the overlay last appeared, while the show's selection
@@ -336,6 +362,7 @@ export function App({
       window.claudeswitcher.onShown((preferred) => {
         const armedAt = armUntil(Date.now())
         keyHistory.current.shownArmedAt = armedAt
+        keyHistory.current.lastActedAt = Date.now()
         rerenderOnShow(armedAt)
         // The keys act on the list again on every show, not on a question form left focused.
         questionFocus.current?.leave()
@@ -365,6 +392,19 @@ export function App({
     window.addEventListener('keydown', onTyped, true)
     return () => {
       window.removeEventListener('keydown', onTyped, true)
+    }
+  }, [])
+
+  // The time of the user's last action, in the capture phase too, so a form that keeps its keys to
+  // itself counts as well. While they act, a new request does not move the selection.
+  useEffect(() => {
+    const events = ['keydown', 'pointerdown', 'pointermove', 'wheel'] as const
+    const onActed = (): void => {
+      keyHistory.current.lastActedAt = Date.now()
+    }
+    for (const name of events) window.addEventListener(name, onActed, { capture: true, passive: true })
+    return () => {
+      for (const name of events) window.removeEventListener(name, onActed, { capture: true })
     }
   }, [])
 
@@ -788,7 +828,7 @@ export function App({
       // returns above).
       if (isPeekKey(event)) {
         event.preventDefault()
-        const row = selectedRowView
+        const row = rowForKey()
         if (row?.session !== undefined) {
           if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
           setPeekId(row.sessionId)
@@ -824,7 +864,7 @@ export function App({
       // the reply asks the same again, which changes nothing.
       if (isDoneKey(event)) {
         event.preventDefault()
-        const row = selectedRowView
+        const row = rowForKey()
         const action = row === undefined ? undefined : doneKeyAction(row, exclusion)
         if (row === undefined || action === undefined) return
         if (action === 'clear') {
@@ -901,16 +941,20 @@ export function App({
         return
       }
       // In the search, Enter opens the selected match; without a match there is nothing to open. On
-      // the excluded group's header Enter opens or closes the group, and Tab does nothing. The jump
+      // the excluded group's header Enter opens or closes the group, and Tab does nothing. An Enter
+      // right after a new request moved the selection acts on the item before (`rowBeforePull`). The jump
       // goes on the key's release (`jumpOnRelease`), to the row selected at its press; the
       // auto-repeat of a held key does nothing.
       if (event.key === 'Enter' || event.key === 'Tab') {
         event.preventDefault()
-        if (headerSelected) {
+        const before = rowBeforePull()
+        if (before !== undefined) selectByUser(before)
+        const item = before ?? selectedItem
+        if (item === EXCLUDED_GROUP_ID) {
           if (event.key === 'Enter') setGroupOpen((open) => !open)
           return
         }
-        if (selectedItem !== undefined && !event.repeat) jumpOnRelease.arm(event.key, selectedItem)
+        if (item !== undefined && !event.repeat) jumpOnRelease.arm(event.key, item)
       }
     }
     window.addEventListener('keydown', onKey)
