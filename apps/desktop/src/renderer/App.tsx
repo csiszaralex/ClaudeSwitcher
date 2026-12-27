@@ -979,7 +979,7 @@ export function App({
     const agent = flagged ? agentLabel(row.session?.activity) : undefined
     const note = promptedByNote(row.promptedBy)
     const isSelected = !headerSelected && row.sessionId === selectedItem
-    // In the auto-accept mode: the green row and the `auto` tag with the mode's count.
+    // In the auto-accept mode: the green `auto` tag with the mode's count.
     const autoAllowed = autoAccept.modes.get(row.sessionId)
     // What an app rule allowed since the last own prompt: a neutral tag only, never the mode's look.
     const ruleAllows = autoAccept.rules.get(row.sessionId)
@@ -991,7 +991,7 @@ export function App({
       <Fragment key={row.sessionId}>
         <li
           ref={isSelected ? selectedRow : null}
-          className={`session ${row.status} ${place === 'list' ? '' : 'excluded'} ${isSelected ? 'selected' : ''} ${autoAllowed === undefined ? '' : 'auto-accept'}`}
+          className={`session ${row.status} ${place === 'list' ? '' : 'excluded'} ${isSelected ? 'selected' : ''}`}
           onClick={() => {
             selectByUser(row.sessionId)
           }}

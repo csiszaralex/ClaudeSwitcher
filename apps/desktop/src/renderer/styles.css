@@ -23,8 +23,6 @@
   --info: #7aa2c4; /* working marker, seen done marker, subagent description */
   --success: #8fbf7a; /* unseen done marker, added diff lines, an answered question's tab, a chosen option */
   --success-tint: #8fbf7a1a; /* added diff lines, a chosen option, the auto tag */
-  --auto-accept: #8fbf7a24; /* the row of a session in the auto-accept mode (--success, translucent) */
-  --auto-accept-selected: #8fbf7a40; /* the same row while selected */
   --link: #5fa8e8; /* Remote Control dot, setup link */
   --limit: #a98fd8; /* usage limit marker and status bar note */
   --waits-on: #6cb6b0; /* the marker of a session that waits on the sessions it prompted, and the prompted-by note */
@@ -69,10 +67,8 @@ body {
   cursor: pointer;
 }
 
-.session.selected { background: var(--raised); }
-/* A session in the auto-accept mode (auto-accept-hold.ts): a green row, a stronger green while selected. */
-.session.auto-accept { background: var(--auto-accept); }
-.session.auto-accept.selected { background: var(--auto-accept-selected); }
+/* Only the selection has a background and the bar on the left: no state of a row may look like it. */
+.session.selected, .excluded-header.selected { background: var(--raised); box-shadow: inset 3px 0 0 var(--accent); }
 /* The status marker (session-marker.ts): the shape differs besides the color, except between the
    yes/no and the choice dot, which tell the kind of the request. */
 .marker { cursor: default; }
@@ -167,7 +163,7 @@ body {
   color: var(--text-faint);
   cursor: pointer;
 }
-.excluded-header.selected { background: var(--raised); color: var(--text-dim); }
+.excluded-header.selected { color: var(--text-dim); }
 .excluded-toggle { width: 16px; }
 .session.excluded { opacity: 0.55; }
 .session.excluded.selected { opacity: 0.8; }

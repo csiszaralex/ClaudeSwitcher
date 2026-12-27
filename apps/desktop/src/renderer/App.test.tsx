@@ -43,6 +43,11 @@ function peek(): HTMLElement | null {
   return document.querySelector('section.peek')
 }
 
+/** Whether the row carries the green tag of the auto-accept mode. */
+function hasAutoTag(name: string): boolean {
+  return row(name).querySelector('.auto-tag') !== null
+}
+
 /** The excluded group's header, while it shows. */
 function header(): HTMLElement | null {
   return document.querySelector('li.excluded-header')
@@ -1133,7 +1138,7 @@ describe('the auto-accept hold (Shift+A)', () => {
   const summaryOf = (name: string): string => row(name).querySelector('.summary')?.textContent ?? ''
   const tagOf = (name: string): string | undefined => row(name).querySelector('.auto-tag')?.textContent ?? undefined
 
-  it('turns the selected session on after 3 s, with the seconds counting down, and the row turns green with its tag', async () => {
+  it('turns the selected session on after 3 s, with the seconds counting down, and the row gets its tag', async () => {
     const { api } = await renderOverlay({ sessions: LIST })
     fakeClock()
     down()
@@ -1146,23 +1151,23 @@ describe('the auto-accept hold (Shift+A)', () => {
     expect(api.setAutoAccept.mock.calls).toEqual([[sessionId(1), true]])
 
     await flush()
-    expect(row('alpha').classList.contains('auto-accept')).toBe(true)
+    expect(hasAutoTag('alpha')).toBe(true)
     expect(tagOf('alpha')).toBe('auto 0')
-    expect(row('beta').classList.contains('auto-accept')).toBe(false)
+    expect(hasAutoTag('beta')).toBe(false)
     expect(tagOf('beta')).toBeUndefined()
     expect(summaryOf('alpha')).not.toContain('Automatikus')
   })
 
   it('turns a session in the mode off at once, without a hold or a countdown, and a held key does nothing more', async () => {
     const { api } = await renderOverlay({ sessions: LIST, autoAccept: [{ sessionId: sessionId(1), allowed: 2 }] })
-    expect(row('alpha').classList.contains('auto-accept')).toBe(true)
+    expect(hasAutoTag('alpha')).toBe(true)
     expect(tagOf('alpha')).toBe('auto 2')
     fakeClock()
     down()
     expect(api.setAutoAccept.mock.calls).toEqual([[sessionId(1), false]])
     expect(summaryOf('alpha')).not.toContain('Automatikus')
     await flush()
-    expect(row('alpha').classList.contains('auto-accept')).toBe(false)
+    expect(hasAutoTag('alpha')).toBe(false)
     // Still held: the repeats neither turn it off again nor start the hold that would turn it on.
     for (let step = 0; step < 8; step += 1) {
       advance(500)
@@ -1297,7 +1302,7 @@ describe('the auto-accept hold (Shift+A)', () => {
     advance(3_000)
     expect(api.setAutoAccept.mock.calls).toEqual([[sessionId(1), true]])
     await flush()
-    expect(row('alpha').classList.contains('auto-accept')).toBe(true)
+    expect(hasAutoTag('alpha')).toBe(true)
     expect(tagOf('alpha')).toBe('auto 0')
   })
 })
@@ -1313,7 +1318,7 @@ describe('the app rule tag', () => {
     await renderOverlay({ sessions: LIST, autoAccept: [{ sessionId: sessionId(1), ruleAllowed: 2, lastRule: STATUS }] })
     expect(ruleTagOf('alpha')?.textContent).toBe('szabály 2')
     expect(ruleTagOf('alpha')?.title).toBe(`Az app ezzel a szabállyal engedélyezett: ${STATUS}`)
-    expect(row('alpha').classList.contains('auto-accept')).toBe(false)
+    expect(hasAutoTag('alpha')).toBe(false)
     expect(row('alpha').querySelector('.auto-tag')).toBeNull()
     expect(ruleTagOf('beta')).toBeNull()
   })
@@ -1325,7 +1330,7 @@ describe('the app rule tag', () => {
 
   it('shows both tags on a session in the mode with app rule allows', async () => {
     await renderOverlay({ sessions: LIST, autoAccept: [{ sessionId: sessionId(1), allowed: 3, ruleAllowed: 1, lastRule: LINT }] })
-    expect(row('alpha').classList.contains('auto-accept')).toBe(true)
+    expect(hasAutoTag('alpha')).toBe(true)
     expect(row('alpha').querySelector('.auto-tag')?.textContent).toBe('auto 3')
     expect(ruleTagOf('alpha')?.textContent).toBe('szabály 1')
     expect(ruleTagOf('alpha')?.title).toBe(`Az app ezzel a szabállyal engedélyezett: ${LINT}`)

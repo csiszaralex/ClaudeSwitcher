@@ -143,7 +143,7 @@ A kiinduló állapot: a teszt-A, a teszt-B és a teszt-CLI zöld ✓, a cs-spike
 
 ## F. Automatikus engedélyezés (Shift+A)
 
-39. **Teendő:** jelöld ki a teszt-B sorát, nyomd le a Shift+A-t, és egy másodperc után engedd fel. Aztán tartsd lenyomva 3 másodpercig. **Elvárt:** lenyomva a sor szövege helyén visszaszámlálás: „Automatikus engedélyezés bekapcsolása: még 3 mp, tartsd lenyomva”; a korai felengedés semmit nem változtat. A 3 másodperc után a sor zöld, rajta **auto 0** címke; a naplóban `[claudeswitcher] auto-accept: on for session …`.
+39. **Teendő:** jelöld ki a teszt-B sorát, nyomd le a Shift+A-t, és egy másodperc után engedd fel. Aztán tartsd lenyomva 3 másodpercig. **Elvárt:** lenyomva a sor szövege helyén visszaszámlálás: „Automatikus engedélyezés bekapcsolása: még 3 mp, tartsd lenyomva”; a korai felengedés semmit nem változtat. A 3 másodperc után a soron zöld **auto 0** címke, a sor háttere nem változik; a naplóban `[claudeswitcher] auto-accept: on for session …`.
 40. **Teendő:** a teszt-B-ben küldd el, és állj félre:
     ```text
     Futtasd két külön parancsként, egymás után, pontosan ezeket: node -e "require('fs').writeFileSync('lt-5.txt', 'x')" és node -e "require('fs').writeFileSync('lt-6.txt', 'x')"
@@ -151,7 +151,7 @@ A kiinduló állapot: a teszt-A, a teszt-B és a teszt-CLI zöld ✓, a cs-spike
     **Elvárt:** egyik kérés sem jelenik meg a listában, nincs toast, a tray nem narancs; mindkét fájl létrejön. A címke **auto 2**; a naplóban két sor: `[claudeswitcher] auto-accept: allowed Bash of session … (1 since the last own prompt)` és `(2 since the last own prompt)`, a parancs szövege nélkül.
 41. **Teendő:** a teszt-B-ben küldd el: `köszi`. **Elvárt:** néhány másodpercen belül a címke **auto 0**, akár nyitva van a lista, akár nem; a naplóban `auto-accept: a new own prompt of session …; the count starts again`.
 42. **Teendő:** a teszt-B-ben küldd el a 35. lépés kérdező promptját, és állj félre. **Elvárt:** a kérdést a mód nem engedi át: bordó ● a listában, a tray bordó. Válaszolj rá a listában.
-43. **Teendő:** jelöld ki a teszt-B-t, és nyomd meg egyszer a Shift+A-t, tartsd lenyomva 3 másodpercig. Aztán nyisd meg a keresést (`/`), és nyomd meg benne a Shift+A-t. **Elvárt:** az első nyomásra a mód azonnal kikapcsol (eltűnik a zöld és az `auto`), a nyomva tartás után sem kapcsol vissza; a naplóban `auto-accept: off for session …`. A keresőmezőben a Shift+A egy nagy A betű. Esc, Esc.
+43. **Teendő:** jelöld ki a teszt-B-t, és nyomd meg egyszer a Shift+A-t, tartsd lenyomva 3 másodpercig. Aztán nyisd meg a keresést (`/`), és nyomd meg benne a Shift+A-t. **Elvárt:** az első nyomásra a mód azonnal kikapcsol (eltűnik az `auto`), a nyomva tartás után sem kapcsol vissza; a naplóban `auto-accept: off for session …`. A keresőmezőben a Shift+A egy nagy A betű. Esc, Esc.
 
 ## G. Elengedett kérés (◆): az indítás
 
@@ -302,12 +302,12 @@ A teszt session ebben a részben a teszt-A.
 
 ### R2. Az app szabály dolgozik (L1, L3) és a sor címkéje
 
-89. **Teendő:** kérd: „Futtasd pontosan ezt, semmi mást: `git commit --allow-empty -m "app szabaly 2"`”. **Elvárt (L1):** nincs kérdés, nincs sor az overlayben, a commit létrejön. Az overlayben a session során szürke **szabály 1** címke, a sor nem zöld, nincs `auto` címke; a címke tooltipje „Az app ezzel a szabállyal engedélyezett: Bash(git commit *)”. A naplóban: `app rule: allowed Bash of session … by the Bash rule`, a szabály és a parancs szövege nélkül.
+89. **Teendő:** kérd: „Futtasd pontosan ezt, semmi mást: `git commit --allow-empty -m "app szabaly 2"`”. **Elvárt (L1):** nincs kérdés, nincs sor az overlayben, a commit létrejön. Az overlayben a session során szürke **szabály 1** címke, nincs `auto` címke; a címke tooltipje „Az app ezzel a szabállyal engedélyezett: Bash(git commit *)”. A naplóban: `app rule: allowed Bash of session … by the Bash rule`, a szabály és a parancs szövege nélkül.
 90. **Teendő:** küldj egy új promptot, amely két külön parancsot kér (minden saját prompt nullázza a számlálót, ezért a növekedést egyetlen promptban látod): „Két külön parancsként, egymás után futtasd: először `git commit --allow-empty -m "sima"`, aztán egy kétsoros üzenettel, heredoccal, `git commit -m "$(cat <<'EOF' … EOF )"` alakban (`--allow-empty`).” Ha az agent egy parancsba fűzi a kettőt vagy mást is hozzátesz, kérd újra, hogy külön és csak ezeket. **Elvárt (L3):** mindkettő sor nélkül átmegy, a címke **szabály 2** (a 89. lépés commitja egy korábbi prompté, azt a számláló nem viszi tovább). (Ha mégis megjelenik a kérés, másold ki a parancsot pontosan: az app nyelvtana szűkebb a Claude Code-énál.)
 91. **Teendő:** kérd: „Futtasd: `git commit --allow-empty -m "lanc" && git log --oneline -1`”. **Elvárt:** megjelenik a kérés az overlayben (a `git log` részre nincs app szabály, minden résznek illenie kell). Engedd A-val.
 92. **Teendő:** egy promptban kérd két külön parancsként: „Futtasd két külön parancsként: `cd /p/08_Apps/cs-spike && git commit --allow-empty -m "cd teszt"`, aztán `git commit --allow-empty -m "cd teszt 2"`.” **Elvárt:** mindkettő sor nélkül átmegy (a projekt saját mappájára mutató `cd` mentes), a címke **szabály 2**. (A 91. lépés kérdéses commitjára kapott A nem számít bele, és az új saját prompt a számlálót nulláról indította.)
 93. **Teendő:** küldj egy saját promptot (bármit, például „köszi”). **Elvárt:** néhány másodpercen belül (a beolvasás 3 másodpercenként fut) eltűnik a **szabály** címke, akár nyitva van az overlay, akár nem. Egy újabb prompt után, amely `git commit --allow-empty -m "app szabaly 3"`-t kér, újra **szabály 1**; ez akkor is így van, ha a commit a prompt után pár másodperccel jön, mert a prompt utáni engedélyt a beolvasás nem nullázza.
-94. **Teendő:** jelöld ki a sort, nyomd meg röviden a Shift+A-t. **Elvárt:** megjelenik a visszaszámláló, de semmi nem kapcsol ki (a sor nem volt módban). Most tartsd 3 másodpercig: a sor zöld lesz **auto 0** címkével, a **szabály 1** megmarad mellette. Egy rövid Shift+A: a mód azonnal kikapcsol (eltűnik a zöld és az `auto`), a **szabály** címke marad.
+94. **Teendő:** jelöld ki a sort, nyomd meg röviden a Shift+A-t. **Elvárt:** megjelenik a visszaszámláló, de semmi nem kapcsol ki (a sor nem volt módban). Most tartsd 3 másodpercig: a sor zöld **auto 0** címkét kap, a **szabály 1** megmarad mellette. Egy rövid Shift+A: a mód azonnal kikapcsol (eltűnik az `auto`), a **szabály** címke marad.
 
 ### R3. Kézi szerkesztés futás közben
 
