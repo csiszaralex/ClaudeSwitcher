@@ -261,6 +261,8 @@ messages:
     other: "{count} waiting"
   row.toolRuns: "{tool} running"
   row.toolDetail: "{tool} “{detail}”"
+  row.answer: "✓ answer"
+  row.answerTitle: "It answered you and you have not read it yet. Another session's message has started it again since. Space: the answer"
   row.waitsOn: "Waits on: {names}"
   row.otherName: "Also named: {name}"
 
@@ -505,6 +507,7 @@ messages:
   peek.loading: "Loading…"
   peek.empty: "No conversation to show."
   peek.unreadable: "The conversation could not be read."
+  peek.unreadAnswer: "It answered you this, not read yet:"
   peek.truncated: "… The text is cut here, it is too long."
   peek.keys: "Back: Space or Esc · Jump: Enter"
   peek.unknownSender: "Another session"

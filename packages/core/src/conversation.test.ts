@@ -46,7 +46,7 @@ describe('conversationFromLines', () => {
     expect(conversationFromLines(lines)).toEqual([
       { kind: 'prompt', text: 'Futtasd a teszteket.', images: 0, truncated: false },
       { kind: 'tool', name: 'Bash', detail: 'pnpm verify' },
-      { kind: 'answer', text: 'Minden zöld.', truncated: false },
+      { kind: 'answer', text: 'Minden zöld.', truncated: false, at: Date.parse(base.timestamp) },
     ])
   })
 
@@ -146,7 +146,7 @@ describe('conversationFromLines', () => {
   it('cuts a huge text at CONVERSATION_ENTRY_MAX and says so', () => {
     const huge = 'a'.repeat(CONVERSATION_ENTRY_MAX + 10)
     const [entry] = conversationFromLines([answer({ type: 'text', text: huge })])
-    expect(entry).toEqual({ kind: 'answer', text: 'a'.repeat(CONVERSATION_ENTRY_MAX), truncated: true })
+    expect(entry).toEqual({ kind: 'answer', text: 'a'.repeat(CONVERSATION_ENTRY_MAX), truncated: true, at: Date.parse(base.timestamp) })
   })
 
   it('keeps the last maxTurns turns, from the start of the oldest one kept', () => {

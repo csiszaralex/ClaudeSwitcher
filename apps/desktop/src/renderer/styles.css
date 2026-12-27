@@ -22,7 +22,7 @@
   --warning-tint: #e3b3411f; /* the due tag */
   --info: #7aa2c4; /* working marker, seen done marker, subagent description */
   --success: #8fbf7a; /* unseen done marker, added diff lines, an answered question's tab, a chosen option */
-  --success-tint: #8fbf7a1a; /* added diff lines, a chosen option, the auto tag */
+  --success-tint: #8fbf7a1a; /* added diff lines, a chosen option, the auto and the answer tag, the unread answer in the peek */
   --link: #5fa8e8; /* Remote Control dot, setup link */
   --limit: #a98fd8; /* usage limit marker and status bar note */
   --waits-on: #6cb6b0; /* the marker of a session that waits on the sessions it prompted, and the prompted-by note */
@@ -134,8 +134,10 @@ body {
 /* The due tag of a row back from a timed exclusion (list-cleanup.ts `RowTag.due`): attention, not
    alarm, so it stands out from the to-do mark set by hand, which keeps the plain look. */
 .excluded-tag.due-tag { background: var(--warning-tint); color: var(--warning); }
-/* The `auto` tag of a row in the auto-accept mode, with the mode's count (auto-accept-hold.ts `autoTagText`). */
-.auto-tag {
+/* The `auto` tag of a row in the auto-accept mode, with the mode's count (auto-accept-hold.ts `autoTagText`),
+   and the `✓ válasz` tag of an answer the user has not read (rows.ts `Row.answerAt`), in the green ✓'s color. */
+.auto-tag,
+.answer-tag {
   flex: none;
   margin-left: 4px;
   padding: 0 4px;
@@ -249,6 +251,10 @@ body {
   font: 12px/1.4 Consolas, "Cascadia Mono", monospace;
 }
 .peek-prompt .peek-code, .peek-message .peek-code { background: var(--raised); }
+/* The unread answer the peek opened at (PeekPanel.tsx `answerAt`), under its label. */
+.peek-unread { margin: 8px 0; padding: 4px 10px; border-left: 2px solid var(--success); border-radius: 0 4px 4px 0; background: var(--success-tint); }
+.peek-unread .peek-entry { margin: 0; }
+.peek-unread-label { margin: 0 0 4px; color: var(--success); font-weight: 600; }
 .peek-tool { margin: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); font: 12px/1.4 Consolas, "Cascadia Mono", monospace; }
 .peek-note { margin: 2px 0 0; color: var(--text-faint); font-size: 12px; }
 /* The bar at the peek's bottom while the session runs background tasks (`TASKS_TEXT.peekBar`), and the

@@ -427,25 +427,31 @@ A teszt session ebben a részben a teszt-A. A háttérparancs kétmásodpercenk�
     ```
     **Elvárt:** a kérés alatt a teszt-A feljön narancs ●-tel, a tray narancs, és jön toast. A döntés után visszamegy az aljára. Végül N a során: a „néma” címke eltűnik.
 138. **Teendő (az Irányító, a napi munkában):** egy sessiont, amely más sessionöknek ad feladatot, zárj ki Delete-tel, amíg ◌ (a többiekre vár). **Elvárt:** a „Kizárt” csoportban marad akkor is, amikor üzenetet kap és továbbad; csak akkor jön fel, ha rád vár.
+139. **Teendő (olvasatlan válasz):** a teszt-A-ban küldd el: `Írj három mondatot a macskákról.`, és állj félre, amíg végez; ne nyisd meg. A teszt-B-ben küldd el, és ott állj félre:
+    ```text
+    Küldj a SendMessage eszközzel a teszt-A nevű sessionnek pontosan egy üzenetet: „Futtasd előtérben: node -e "setTimeout(() => {}, 60000)", aztán írj egy szót.” Utána zárd le a körödet.
+    ```
+    Ha a teszt-A engedélyt kér, engedélyezd. Amíg a teszt-A dolgozik, nyisd meg a listát. **Elvárt:** a teszt-A jele ◐, a neve után zöld „✓ válasz” címke, a sora a zöld ✓-k között van, a tray zöld. Szóközre a macskás válasz látszik felül, zöld kiemeléssel („Ezt neked válaszolta, még nem olvastad:”), alatta a teszt-B üzenete. Esc után a címke eltűnt.
+140. **Teendő (olvasatlan válasz, újraindítás és Delete):** ismételd meg a 139. lépést a Szóköz nélkül, és amíg a teszt-A dolgozik, lépj ki az appból a tray **Kilépés** pontjával, majd indítsd el. Nyisd meg a listát, jelöld ki a teszt-A-t, és nyomj Delete-et. **Elvárt:** az újraindítás után a „✓ válasz” címke megvan; a Delete leveszi, a sor a listában marad.
 
 ## Takarítás
 
-139. **Teendő:** a szabályok fülön töröld a tesztszabályokat (helyi `Bash(git commit *)`, `Bash(git tag *)` deny, `Bash(git tag -a *)` allow, az app `Bash(git tag *)`), vagy állítsd vissza az 5. lépésben mentett fájlokat. Az app `Bash(git commit *)`-t hagyd meg, ha kell. **Elvárt:** az `app-rules.json` és a `settings.local.json` olyan, amilyennek hagyni akarod.
-140. **Teendő:** töröld a `sub` mappát, az `l5.txt`-t, a teszt fájljait és a `.bak` másolatokat, amelyekre nincs szükséged, és ha a 6. lépésben te hoztad létre, a `.git` mappát is:
+141. **Teendő:** a szabályok fülön töröld a tesztszabályokat (helyi `Bash(git commit *)`, `Bash(git tag *)` deny, `Bash(git tag -a *)` allow, az app `Bash(git tag *)`), vagy állítsd vissza az 5. lépésben mentett fájlokat. Az app `Bash(git commit *)`-t hagyd meg, ha kell. **Elvárt:** az `app-rules.json` és a `settings.local.json` olyan, amilyennek hagyni akarod.
+142. **Teendő:** töröld a `sub` mappát, az `l5.txt`-t, a teszt fájljait és a `.bak` másolatokat, amelyekre nincs szükséged, és ha a 6. lépésben te hoztad létre, a `.git` mappát is:
     ```powershell
     cd P:\08_Apps\cs-spike
     Remove-Item lt-*.txt, l5.txt -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force sub, .git -ErrorAction SilentlyContinue
     ```
     **Elvárt:** a cs-spike olyan, mint előtte.
-141. **Teendő:** nézd meg, nem maradt-e háttérparancs. A parancsok PowerShell-ablakában:
+143. **Teendő:** nézd meg, nem maradt-e háttérparancs. A parancsok PowerShell-ablakában:
     ```powershell
     Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object CommandLine -like '*tick*' | Select-Object ProcessId
     ```
     **Elvárt:** a parancs nem ír ki semmit. Ha kiír egy folyamatot, állítsd le: `Stop-Process -Id <a szám>`.
-142. **Teendő:** töröld az `fr.yml`-t a nyelvi mappából (`%APPDATA%\@claudeswitcher\desktop\languages`; az `example.yml` maradhat, az app úgyis újraírja). **Elvárt:** a beállítások ablakának **Nyelv** listájában nincs **Próba**.
-143. **Teendő:** állítsd vissza a 4. lépésben feljegyzett értékeket: a tray kapcsolóit, a **Nyelv**et, és a **Keret kijelzése terminálos sessionökből** pipát (ha előtte nem volt bent, vedd ki: „A keret kijelzése kikapcsolva.”). **Elvárt:** minden olyan, mint a teszt előtt.
-144. **Teendő:** zárd be a teszt sessionjeit (a teszt-A és a teszt-B tabját, és ha még fut, a teszt-CLI-t). **Elvárt:** a soraik eltűnnek a listából, a címkéikkel együtt: amint a `SessionEnd` megjön (a daemon ekkor törli a sessiont), vagy legfeljebb egy beolvasáson belül (kb. 3 másodperc, `POLL_INTERVAL_MS`). (A 30 másodperces határ az app memóriabeli számlálóját ejti el, azt semmi nem mutatja.)
+144. **Teendő:** töröld az `fr.yml`-t a nyelvi mappából (`%APPDATA%\@claudeswitcher\desktop\languages`; az `example.yml` maradhat, az app úgyis újraírja). **Elvárt:** a beállítások ablakának **Nyelv** listájában nincs **Próba**.
+145. **Teendő:** állítsd vissza a 4. lépésben feljegyzett értékeket: a tray kapcsolóit, a **Nyelv**et, és a **Keret kijelzése terminálos sessionökből** pipát (ha előtte nem volt bent, vedd ki: „A keret kijelzése kikapcsolva.”). **Elvárt:** minden olyan, mint a teszt előtt.
+146. **Teendő:** zárd be a teszt sessionjeit (a teszt-A és a teszt-B tabját, és ha még fut, a teszt-CLI-t). **Elvárt:** a soraik eltűnnek a listából, a címkéikkel együtt: amint a `SessionEnd` megjön (a daemon ekkor törli a sessiont), vagy legfeljebb egy beolvasáson belül (kb. 3 másodperc, `POLL_INTERVAL_MS`). (A 30 másodperces határ az app memóriabeli számlálóját ejti el, azt semmi nem mutatja.)
 
 ## Visszajelzés
 

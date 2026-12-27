@@ -183,6 +183,26 @@ describe('createTranscriptCache: the background task cursor', () => {
     expect(await ids(uncachedTranscripts.read(dir, 'sid-100', SINCE + 5_000))).toEqual([])
   })
 
+  it('adds the buried answer to the activity, from the first read and from appended lines alike', async () => {
+    const { dir, file } = await fixture()
+    const record = (minute: number, fields: Record<string, unknown>): string =>
+      JSON.stringify({ timestamp: new Date(SINCE + minute * 60_000).toISOString(), ...fields })
+    const lines = [
+      record(1, { type: 'user', message: { role: 'user', content: 'Futtasd a teszteket.' }, origin: { kind: 'human' } }),
+      record(2, { type: 'assistant', message: { model: 'claude-x', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Kész.' }] } }),
+    ]
+    const cache = createTranscriptCache()
+    await writeLines(file, lines)
+    expect((await cache.read(dir, 'sid-100', SINCE))?.activity.buriedAnswerAt).toBeUndefined()
+    const origin = { kind: 'peer', from: String.raw`uds:\\.\pipe\LOCAL\cc-msg-0a1b2c3d4e5f60718293a4b5c6d7e8f9`, name: 'Irányító', body: 'Nézd meg.' }
+    await writeLines(file, [...lines, record(3, { type: 'user', isMeta: true, message: { role: 'user', content: 'x' }, origin })])
+    const reading = await cache.read(dir, 'sid-100', SINCE)
+    expect(reading?.activity.buriedAnswerAt).toBe(SINCE + 120_000)
+    // Remembered with the unchanged transcript, and the same as one read of the whole file.
+    expect(await cache.read(dir, 'sid-100', SINCE)).toEqual(reading)
+    expect(await uncachedTranscripts.read(dir, 'sid-100', SINCE)).toEqual(reading)
+  })
+
   it('keeps the tasks of an unchanged transcript without reading it again', async () => {
     const { dir, file } = await fixture()
     await writeLines(file, started(TASK))

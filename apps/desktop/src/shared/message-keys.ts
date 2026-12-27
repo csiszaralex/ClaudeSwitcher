@@ -292,6 +292,7 @@ export interface MessageParams {
   'peek.title': { name: string | number }
   'peek.truncated': undefined
   'peek.unknownSender': undefined
+  'peek.unreadAnswer': undefined
   'peek.unreadable': undefined
   'plan.approveAt': { where: string | number }
   'plan.feedback': undefined
@@ -333,6 +334,8 @@ export interface MessageParams {
   'refusal.session-edits-need-edit': undefined
   'refusal.unknown-question': { subject: string | number }
   'refusal.unreadable-request': undefined
+  'row.answer': undefined
+  'row.answerTitle': undefined
   'row.otherName': { name: string | number }
   'row.pendingBadge': { count: number }
   'row.pendingCountTitle': undefined

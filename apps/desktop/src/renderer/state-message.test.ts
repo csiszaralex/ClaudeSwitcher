@@ -46,6 +46,12 @@ describe('sanitizeState sessions', () => {
     expect(sessionsOf(payload)).toEqual([good, { sessionId: 'f', activity: {} }])
   })
 
+  it('keeps a session with a finite time of its buried answer, and drops one with anything else', () => {
+    const good = { sessionId: 'a', activity: { buriedAnswerAt: 5 } }
+    const bad = ['5', null, Number.NaN].map((buriedAnswerAt, index) => ({ sessionId: `b${String(index)}`, activity: { buriedAnswerAt } }))
+    expect(sessionsOf({ sessions: [good, ...bad] })).toEqual([good])
+  })
+
   it('keeps a session with a string model and effort, and drops one whose model or effort is not a string', () => {
     const good = { sessionId: 'a', activity: { model: 'claude-opus-5-5', effort: 'medium' } }
     const onlyModel = { sessionId: 'b', activity: { model: 'claude-opus-5-5' } }

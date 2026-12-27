@@ -1,7 +1,6 @@
 import { open, readdir, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import { agentSettingsOf } from './agent-settings.js'
-import { createTaskTracker, mayConcernTasks, type BackgroundTask, type TaskTracker } from './background-tasks.js'
 import {
   conversationFromLines,
   countTurnStarts,
@@ -13,6 +12,7 @@ import {
 } from './conversation.js'
 import { createPromptTracker, isTurnEnd, mayConcernPrompts } from './cross-session.js'
 import { isRecord, parseRecordLine } from './guards.js'
+import { createProcessTracker, mayConcernProcess, type ProcessTracker } from './process-records.js'
 import { projectsDir } from './paths.js'
 import { toolDetail } from './tool-detail.js'
 import { shownTabTitle, titleRecordOf, type TitlesSeen } from './tab-title.js'
@@ -296,7 +296,7 @@ export async function readTranscriptActivity(
 }
 
 /**
- * How far back from a transcript's last complete line `readBackgroundTasks` reads at most. Measured
+ * How far back from a transcript's last complete line `readProcessRecords` reads at most. Measured
  * 2026-12-09 (spec `docs/superpowers/specs/2026-12-09-background-tasks-design.md` §2.4, §3.2): since
  * their process started, the live transcripts had grown by 9.3 MB at most (6.7 hours), and a
  * pre-filtered scan cost about 1.3 ms per MB. A process older than the window loses its oldest
@@ -328,37 +328,36 @@ function firstTimestamp(lines: readonly string[]): number | undefined {
   return undefined
 }
 
-/** What `readBackgroundTasks` read: the tracker to go on with, its running tasks, and where it stopped. */
-export interface BackgroundTaskRead {
-  /** The tracker that folded the lines read; feed it the lines `readAppendedTaskLines` gives from `offset`. */
-  tracker: TaskTracker
-  /** The tracker's running tasks after the lines read (`TaskTracker.running`). */
-  tasks: BackgroundTask[]
+/** What `readProcessRecords` read: the tracker to go on with, and where it stopped. */
+interface ProcessRead {
+  /** The tracker that folded the lines read; feed it the lines `readAppendedLines` gives from `offset`. */
+  tracker: ProcessTracker
   /** The byte just after the last complete line read: where the next read of appended lines starts. */
   offset: number
 }
 
 /**
- * The background tasks of the session's current process that still run, from its transcript
- * (`background-tasks.ts` `createTaskTracker(since)`, `since` the registry's `startedAt`). Reads back
- * from the last complete line in `LOOKBACK_CHUNK_BYTES` pieces, keeping only the lines that may
- * concern a task (`mayConcernTasks`), and stops after the first piece whose first line with a
+ * What the transcript tells of the session's current process: its running background tasks and its
+ * buried answer (`process-records.ts` `createProcessTracker(since)`, `since` the registry's
+ * `startedAt`). Reads back from the last complete line in `LOOKBACK_CHUNK_BYTES` pieces, keeping only
+ * the lines that may concern them (`mayConcernProcess`), and stops after the first piece whose first line with a
  * `timestamp` is older than `since` (no earlier line can start a task of this process), or at
  * `lookbackBytes`. That stop assumes the timestamps never go back, and they do: re-appended copies
  * of older records (final review, 2026-12-09, 174 transcripts: 6 872 records in 59 files more than
  * 60 s older than an earlier record of the same file, runs of 1.3 KB at the median, 16 MB at most).
  * Such a run older than `since`, inside this process's part and across a piece boundary, hides every
- * task started before it until the daemon restarts: fewer tasks, never a wrong one. In the data it
+ * task started before it until the daemon restarts: fewer tasks, never a wrong one, and a buried answer
+ * before the run is missed. In the data it
  * did no harm (the reader equalled a whole-file fold for all 13 registry records); see
  * `docs/design.md` "Background tasks". A partial last line is left for the next read. `undefined` when the file cannot
- * be read (an I/O error is logged, as `readTranscriptActivity` does); a caller takes that as no
- * tasks and nothing to go on from. Never throws.
+ * be read (an I/O error is logged, as `readTranscriptActivity` does); a caller takes that as
+ * neither and nothing to go on from. Never throws.
  */
-export async function readBackgroundTasks(
+export async function readProcessRecords(
   filePath: string,
   since: number,
   lookbackBytes: number = TASK_LOOKBACK_BYTES,
-): Promise<BackgroundTaskRead | undefined> {
+): Promise<ProcessRead | undefined> {
   let handle
   try {
     handle = await open(filePath, 'r')
@@ -368,15 +367,15 @@ export async function readBackgroundTasks(
   try {
     const { size } = await handle.stat()
     const offset = await lastLineEnd(handle, size, Math.max(0, size - lookbackBytes))
-    const lines = await linesBefore(handle, offset, Buffer.alloc(0), lookbackBytes - (size - offset), mayConcernTasks, (_, all) => {
+    const lines = await linesBefore(handle, offset, Buffer.alloc(0), lookbackBytes - (size - offset), mayConcernProcess, (_, all) => {
       const first = firstTimestamp(all)
       return first !== undefined && first < since
     })
-    const tracker = createTaskTracker(since)
+    const tracker = createProcessTracker(since)
     for (const line of lines) tracker.seeLine(line)
-    return { tracker, tasks: tracker.running(), offset }
+    return { tracker, offset }
   } catch (error) {
-    console.error(`[transcript] readBackgroundTasks failed for ${filePath}`, error)
+    console.error(`[transcript] readProcessRecords failed for ${filePath}`, error)
     return undefined
   } finally {
     await handle.close()
@@ -385,13 +384,13 @@ export async function readBackgroundTasks(
 
 /**
  * The complete lines from byte `from` to the file's last newline that may concern a background
- * task (`mayConcernTasks`), in file order, and `offset`, the byte just after the last of them (or
- * `from` when none is complete yet). For a tracker `readBackgroundTasks` started: folding these
+ * task or the buried answer (`mayConcernProcess`), in file order, and `offset`, the byte just after the last of them (or
+ * `from` when none is complete yet). For a tracker `readProcessRecords` started: folding these
  * lines into it gives what one read of the whole file gives. `undefined` when the file cannot be
  * read or is shorter than `from` (it was replaced: read it anew); an I/O error is logged. Never
  * throws.
  */
-export async function readAppendedTaskLines(
+export async function readAppendedLines(
   filePath: string,
   from: number,
 ): Promise<{ lines: string[]; offset: number } | undefined> {
@@ -420,13 +419,13 @@ export async function readAppendedTaskLines(
         continue
       }
       // A newline byte never occurs inside a multi-byte UTF-8 character, so the split is safe on bytes.
-      lines.push(...joined.subarray(0, newline).toString('utf8').split('\n').filter(mayConcernTasks))
+      lines.push(...joined.subarray(0, newline).toString('utf8').split('\n').filter(mayConcernProcess))
       carry = joined.subarray(newline + 1)
       offset = pos - carry.length
     }
     return { lines, offset }
   } catch (error) {
-    console.error(`[transcript] readAppendedTaskLines failed for ${filePath}`, error)
+    console.error(`[transcript] readAppendedLines failed for ${filePath}`, error)
     return undefined
   } finally {
     await handle.close()

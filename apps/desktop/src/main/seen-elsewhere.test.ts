@@ -300,3 +300,19 @@ describe('createSeenWatch', () => {
     expect(at(SEEN_DWELL_MS, onOne)).toBeUndefined()
   })
 })
+
+describe('an unread answer of a session that works again', () => {
+  const answered = session('1', 'CRM master', { status: 'working', stoppedAt: undefined, activity: { tabTitle: 'CRM master', buriedAnswerAt: STOPPED_AT } })
+
+  it('counts as seen when its tab stays in front', () => {
+    const seen = new Map<string, SeenFinish>()
+    const foreground = window(custom('alpha', 'CRM master'))
+    expect(watchesSeen([answered], seen)).toBe(true)
+    const watch = createSeenWatch()
+    expect(watch.observe({ foreground, sessions: [answered], seen, now: 0 })).toBeUndefined()
+    const match = watch.observe({ foreground, sessions: [answered], seen, now: SEEN_DWELL_MS })
+    expect(match?.sessionId).toBe(answered.sessionId)
+    acknowledgeFinish(seen, answered, [answered])
+    expect(watchesSeen([answered], seen)).toBe(false)
+  })
+})

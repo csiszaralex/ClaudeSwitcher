@@ -62,10 +62,11 @@ const FINISH_TONES: ReadonlySet<MarkerTone> = new Set<MarkerTone>(['done', 'seen
 
 /**
  * Whether the row shows a finish's ✓ that the done key clears: a row with a session whose marker is
- * the green or the blue ✓, or the ⚠ of a failed turn. Not a usage limit row (◷), whose turn finished too but which shows no ✓.
+ * the green or the blue ✓, or the ⚠ of a failed turn, or with an unread answer (rows.ts
+ * `Row.answerAt`), whose `✓ válasz` tag it takes off. Not a usage limit row (◷), whose turn finished too but which shows no ✓.
  */
-export function showsFinishMark(row: { session?: unknown; marker: { tone: MarkerTone } }): boolean {
-  return row.session !== undefined && FINISH_TONES.has(row.marker.tone)
+export function showsFinishMark(row: { session?: unknown; marker: { tone: MarkerTone }; answerAt?: number | undefined }): boolean {
+  return row.session !== undefined && (FINISH_TONES.has(row.marker.tone) || row.answerAt !== undefined)
 }
 
 /**
@@ -78,7 +79,7 @@ export function showsFinishMark(row: { session?: unknown; marker: { tone: Marker
  * unless it has the due mark. A row without a session: `undefined`, nothing happens.
  */
 export function doneKeyAction(
-  row: { sessionId: string; session?: unknown; marker: { tone: MarkerTone } },
+  row: { sessionId: string; session?: unknown; marker: { tone: MarkerTone }; answerAt?: number | undefined },
   exclusion: ExclusionState,
 ): 'clear' | 'exclude' | 'include' | undefined {
   if (row.session === undefined) return undefined

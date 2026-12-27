@@ -2,7 +2,7 @@ import path from 'node:path'
 import type { SessionStatus } from '@claudeswitcher/core'
 import { VSCODE_ENTRYPOINT } from '../shared/entrypoint.js'
 import type { LinkedSession } from '../shared/prompt-links.js'
-import { finishState, type SeenFinishes } from '../shared/session-finished.js'
+import { finishState, unreadAnswerAt, type SeenFinishes } from '../shared/session-finished.js'
 import type { ForegroundTitle } from './focus-window.js'
 
 /**
@@ -29,7 +29,7 @@ export interface SeenSession extends LinkedSession {
   entrypoint?: string | undefined
   windowPid?: number | undefined
   workspaceFolder?: string | undefined
-  activity: NonNullable<LinkedSession['activity']> & { tabTitle?: string | undefined }
+  activity: NonNullable<LinkedSession['activity']> & { tabTitle?: string | undefined; buriedAnswerAt?: number | undefined }
 }
 
 /**
@@ -103,13 +103,18 @@ function tabTitleIn(session: SeenSession): string | undefined {
   return session.activity.tabTitle
 }
 
+/** Whether the session has something the user has not seen: a finish (`finishState`) or an answer (`unreadAnswerAt`). */
+function hasUnseen(session: SeenSession, seen: SeenFinishes, sessions: readonly SeenSession[]): boolean {
+  return finishState(session, seen, sessions) === 'unseen' || unreadAnswerAt(session, seen) !== undefined
+}
+
 /**
- * Whether any finish could be seen this way now: an unseen finish (`finishState`) of an extension
+ * Whether any finish could be seen this way now: an unseen one (`hasUnseen`) of an extension
  * session with a window and a tab title. `main/index.ts` reads the foreground window only while this
  * holds. A session outside VS Code (a CLI in a terminal) never counts: not measured.
  */
 export function watchesSeen(sessions: readonly SeenSession[], seen: SeenFinishes): boolean {
-  return sessions.some((s) => tabTitleIn(s) !== undefined && finishState(s, seen, sessions) === 'unseen')
+  return sessions.some((s) => tabTitleIn(s) !== undefined && hasUnseen(s, seen, sessions))
 }
 
 /**
@@ -137,8 +142,8 @@ function sessionShownIn(foreground: ForegroundTitle, sessions: readonly SeenSess
 }
 
 /**
- * The session whose tab the foreground window shows now (`sessionShownIn`), if its finish is
- * unseen, else `undefined`. A working or seen session with the same title competes too, so the user
+ * The session whose tab the foreground window shows now (`sessionShownIn`), if its finish or
+ * answer is unseen (`hasUnseen`), else `undefined`. A working or seen session with the same title competes too, so the user
  * looking at it does not acknowledge another one.
  */
 export function sessionInFront(
@@ -147,7 +152,7 @@ export function sessionInFront(
   seen: SeenFinishes,
 ): SeenSession | undefined {
   const shown = sessionShownIn(foreground, sessions)
-  return shown !== undefined && finishState(shown, seen, sessions) === 'unseen' ? shown : undefined
+  return shown !== undefined && hasUnseen(shown, seen, sessions) ? shown : undefined
 }
 
 /**
@@ -213,7 +218,7 @@ export function createSeenWatch(dwellMs: number = SEEN_DWELL_MS): {
         current = undefined
         return undefined
       }
-      const key = `${String(foreground.hwnd)}\n${match.sessionId}\n${String(match.stoppedAt)}`
+      const key = `${String(foreground.hwnd)}\n${match.sessionId}\n${String(match.stoppedAt ?? match.activity.buriedAnswerAt)}`
       if (current?.key !== key) current = { key, since: now }
       if (now - current.since < dwellMs) return undefined
       current = undefined

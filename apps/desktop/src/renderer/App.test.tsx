@@ -365,6 +365,49 @@ describe('the peek', () => {
     expect(row('alpha').querySelector('.marker')?.className).toContain('tone-seen')
   })
 
+  it('tags an unread answer of a running session, opens the peek at it, and takes the tag off', async () => {
+    const at = Date.parse('2026-11-21T09:59:00.000Z')
+    const answered = session(1, 'alpha', { status: 'working', activity: { buriedAnswerAt: at } })
+    const { api, user, settle } = await renderOverlay({
+      sessions: [answered, session(2, 'beta')],
+      conversation: {
+        ok: true,
+        version: 'v1',
+        entries: [
+          { kind: 'answer', text: 'A tesztek zöldek.', truncated: false, at },
+          { kind: 'message', sender: { pipe: 'p' }, text: 'Nézd meg ezt is.', truncated: false },
+          { kind: 'answer', text: 'Megnéztem.', truncated: false, at: at + 5_000 },
+        ],
+      },
+    })
+    expect(row('alpha').querySelector('.marker')?.className).toContain('tone-working')
+    expect(row('alpha').querySelector('.answer-tag')?.textContent).toBe('✓ válasz')
+    expect(row('beta').querySelector('.answer-tag')).toBeNull()
+    // jsdom has no layout: the answer is 120 px below the top of the history, everything else at 0.
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return new DOMRect(0, this.className === 'peek-unread' ? 120 : 0, 0, 0)
+    })
+    await user.keyboard(' ')
+    await settle()
+    rect.mockRestore()
+    expect(document.querySelector('.peek-history')?.scrollTop).toBe(120)
+    expect(api.seeFinish.mock.calls).toEqual([[sessionId(1)]])
+    // The row has no unread answer any more, but the open peek still marks it.
+    expect(document.querySelector('.peek-unread .peek-answer')?.textContent).toBe('A tesztek zöldek.')
+    await user.keyboard('{Escape}')
+    expect(row('alpha').querySelector('.answer-tag')).toBeNull()
+  })
+
+  it('takes an unread answer off with Delete first, and only then excludes', async () => {
+    const answered = session(1, 'alpha', { status: 'working', activity: { buriedAnswerAt: 1_000 } })
+    const { api, user, settle } = await renderOverlay({ sessions: [answered, session(2, 'beta')] })
+    await user.keyboard('{Delete}')
+    await settle()
+    expect(api.clearFinish.mock.calls).toEqual([[sessionId(1)]])
+    expect(api.setExcluded).not.toHaveBeenCalled()
+    expect(row('alpha').querySelector('.answer-tag')).toBeNull()
+  })
+
   it('opens on Space, shows the pending request, decides nothing, and jumps on Enter', async () => {
     const { api, user, armKeys, settle } = await renderOverlay(setup())
     expect(selectedName()).toBe('alpha')

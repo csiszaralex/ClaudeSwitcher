@@ -179,6 +179,8 @@ export function App({
   // The peek (Space, peek.ts): the session whose conversation shows in place of the list, else
   // `undefined`. Its history's scroll box, which the keys scroll.
   const [peekId, setPeekId] = useState<string | undefined>()
+  // The peeked session's unread answer when the peek opened (`PeekPanel` `answerAt`).
+  const [peekAnswerAt, setPeekAnswerAt] = useState<number | undefined>()
   const peekHistory = useRef<HTMLDivElement | null>(null)
   // The details view of a session's background tasks (→, background-tasks.ts) in place of the list
   // or the peek, else `undefined`; the selected task's scroll box, which the keys scroll.
@@ -833,6 +835,7 @@ export function App({
         if (row?.session !== undefined) {
           if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
           setPeekId(row.sessionId)
+          setPeekAnswerAt(row.answerAt)
           // The peek shows the conversation: its finish counts as seen, and the ✓ turns blue at once
           // (main checks the session's state, `OVERLAY_CHANNELS.seeFinish`).
           trackSeen(window.claudeswitcher.seeFinish(row.sessionId))
@@ -1049,6 +1052,11 @@ export function App({
                 {ruleTagText(ruleAllows.allowed)}
               </span>
             )}
+            {row.answerAt !== undefined && place === 'list' && (
+              <span className="answer-tag" title={t('row.answerTitle')}>
+                {t('row.answer')}
+              </span>
+            )}
             {tasksTag !== undefined && (
               <span className="task-tag" title={tasksTag.title}>
                 {tasksTag.text}
@@ -1141,6 +1149,7 @@ export function App({
             sessions={sessions}
             scrollRef={peekHistory}
             request={peekRequest(peekRow.decisions)}
+            answerAt={peekAnswerAt}
             tasks={runningTasks(peekRow.session).length}
           />
         </ErrorBoundary>

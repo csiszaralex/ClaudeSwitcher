@@ -3,7 +3,7 @@ import { lastPathSegment } from '@claudeswitcher/core/browser'
 import { t } from '../shared/i18n.js'
 import { promptersOf } from '../shared/prompt-links.js'
 import { sessionName } from '../shared/session-name.js'
-import { waitsOn, type SeenFinishes } from '../shared/session-finished.js'
+import { unreadAnswerAt, waitsOn, type SeenFinishes } from '../shared/session-finished.js'
 import { statusMarker, type MarkerTone, type StatusMarker } from './session-marker.js'
 
 interface DecisionLike {
@@ -34,6 +34,7 @@ interface SessionLike {
         apiError?: unknown
         promptedBy?: readonly PromptSender[] | undefined
         tabTitle?: unknown
+        buriedAnswerAt?: number | undefined
       }
     | undefined
 }
@@ -66,6 +67,12 @@ export interface Row<S extends SessionLike, D extends DecisionLike> {
    * `due`); `undefined` otherwise. It puts the row into the due group (`rowGroup`).
    */
   dueAt: number | undefined
+  /**
+   * When its session wrote the answer the user has not read, though another session's message has
+   * started it again (`session-finished.ts` `unreadAnswerAt`); `undefined` without one, and on a muted
+   * session's row. It gives the row the `✓ válasz` tag and puts it among the green ✓ rows (`rowGroup`).
+   */
+  answerAt: number | undefined
   /** Whether the user muted its session (N, `mute-mark.ts`): it goes to the muted group (`rowGroup`). */
   muted: boolean
 }
@@ -160,13 +167,15 @@ const REQUEST_TONES: ReadonlySet<MarkerTone> = new Set<MarkerTone>(['waiting', '
 
 /**
  * The row's group: a row that waits on a request (`REQUEST_TONES`) in its request group; else a muted
- * one (`Row.muted`) in the muted group, one with the due mark (`Row.dueAt`) in the due group, and any
- * other row in its tone's.
+ * one (`Row.muted`) in the muted group, one with the due mark (`Row.dueAt`) in the due group, one with
+ * an unread answer (`Row.answerAt`) among the unseen finishes, whatever its session does now, and any
+ * other row in its tone's. A failed turn's ⚠ keeps its own group, which is above.
  */
-function rowGroup(row: { marker: { tone: MarkerTone }; dueAt: number | undefined; muted: boolean }): RowGroup {
+function rowGroup(row: { marker: { tone: MarkerTone }; dueAt: number | undefined; answerAt: number | undefined; muted: boolean }): RowGroup {
   if (REQUEST_TONES.has(row.marker.tone)) return row.marker.tone
   if (row.muted) return 'muted'
-  return row.dueAt !== undefined ? 'due' : row.marker.tone
+  if (row.dueAt !== undefined) return 'due'
+  return row.answerAt !== undefined && row.marker.tone !== 'failed' ? 'done' : row.marker.tone
 }
 
 /** The groups that wait for an answer in the app: in them the longest waiting row comes first. */
@@ -219,7 +228,8 @@ function lastTouched(row: Row<SessionLike, DecisionLike>): number {
  * none (so by name), because a working session's `activity.lastEventAt` moves with every new
  * transcript event and the rows would swap places every few seconds; in the unseen finishes (the
  * green ✓, and the red ⚠) the earliest touched first, so the finish waiting longest for the user is on top, where
- * the overlay preselects it when nothing else waits (`selection.ts` `selectOnShow`); in the due
+ * the overlay preselects it when nothing else waits (`selection.ts` `selectOnShow`), a row with an
+ * unread answer by that answer's time, which its running session does not move; in the due
  * group the earliest passed time first (`Row.dueAt`): the one left waiting longest, as among the
  * unseen finishes, and an order no activity of the sessions moves; in any other group the most
  * recently touched first (`lastTouched`).
@@ -229,8 +239,8 @@ function compareWithinGroup(a: Row<SessionLike, DecisionLike>, b: Row<SessionLik
   if (group === 'muted') return 0
   if (group === 'due') return (a.dueAt ?? 0) - (b.dueAt ?? 0)
   if (WAITING_TONES.has(a.marker.tone)) return compareWaitStart(a, b)
-  if (a.marker.tone === 'working') return 0
-  if (a.marker.tone === 'done' || a.marker.tone === 'failed') return lastTouched(a) - lastTouched(b)
+  if (group === 'working') return 0
+  if (group === 'done' || group === 'failed') return (a.answerAt ?? lastTouched(a)) - (b.answerAt ?? lastTouched(b))
   return lastTouched(b) - lastTouched(a)
 }
 
@@ -289,6 +299,7 @@ export function buildRows<S extends SessionLike, D extends DecisionLike>(
       waitsOn: waitsOn(session, sessions).map(sessionName),
       promptedBy: promptersOf(session, sessions),
       dueAt: due.get(session.sessionId),
+      answerAt: muted.has(session.sessionId) ? undefined : unreadAnswerAt(session, seen),
       muted: muted.has(session.sessionId),
     }
   })
@@ -310,6 +321,7 @@ export function buildRows<S extends SessionLike, D extends DecisionLike>(
       waitsOn: [],
       promptedBy: [],
       dueAt: undefined,
+      answerAt: undefined,
       muted: false,
     })
   }

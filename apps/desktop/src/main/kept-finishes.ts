@@ -4,7 +4,7 @@ import { isNotFoundError, isRecord } from '@claudeswitcher/core'
 import type { KeptFinish } from '@claudeswitcher/daemon'
 import type { StartMessage } from '../daemon-host/protocol.js'
 import type { LinkedSession } from '../shared/prompt-links.js'
-import { inProgress, type FinishView, type SeenFinish, type SeenFinishes } from '../shared/session-finished.js'
+import { inProgress, unreadAnswerAt, type AnswerView, type SeenFinish, type SeenFinishes } from '../shared/session-finished.js'
 
 /**
  * The finish marks kept across a restart of the app: `finishes.json` in `userData`, beside
@@ -47,7 +47,7 @@ export interface KeptFinishes {
 export type KeptStartLists = Pick<StartMessage, 'finishes' | 'running'>
 
 /** The part of a session the content reads; the daemon's `SessionView` fits it. */
-export type KeptSession = FinishView & LinkedSession
+export type KeptSession = AnswerView & LinkedSession
 
 /** Why a file was not used; the log line names it, never the content. */
 type KeptFinishesProblem = 'unreadable' | 'not-json' | 'not-an-object' | 'keys' | 'version' | 'entries' | 'running'
@@ -168,7 +168,10 @@ const bySessionId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 
  * `finishesSeen` (`seen`):
  *
  * - every session with a `stoppedAt`, with the mark `seen` gives for that `stoppedAt`; a session
- *   listed without one is left out, kept or not (the daemon dropped its candidate, or it works again);
+ *   listed without one is left out, kept or not (the daemon dropped its candidate, or it works again),
+ *   except one whose buried answer (core `SessionActivity.buriedAnswerAt`) the user has read: its mark
+ *   goes in as it is, or the answer would be unread again after the restart. The daemon restores no
+ *   finish from it: the message that buried the answer is a later turn record;
  * - the running set: every session whose `status` is not `idle`, or that waits on the sessions it
  *   prompted (`waitsOn`);
  * - plus, until the daemon reported `finishes-settled`, the finishes and running ids handed to the
@@ -187,6 +190,11 @@ export function keptFinishesOf(
   for (const session of sessions) {
     const { sessionId, stoppedAt } = session
     if (stoppedAt !== undefined && !finishes.has(sessionId)) finishes.set(sessionId, { sessionId, stoppedAt, mark: markOf(seen, sessionId, stoppedAt) })
+    const mark = seen.get(sessionId)
+    const answerRead = session.activity?.buriedAnswerAt !== undefined && unreadAnswerAt(session, seen) === undefined
+    if (stoppedAt === undefined && answerRead && mark !== undefined) {
+      finishes.set(sessionId, { sessionId, stoppedAt: mark.stoppedAt, mark: mark.cleared ? 'cleared' : 'seen' })
+    }
     if (inProgress(session, sessions)) running.add(sessionId)
   }
   if (carried !== undefined) {

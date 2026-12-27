@@ -8,14 +8,14 @@ const session = (
   sessionId: string,
   status: Status,
   waitingSince?: number,
-  extra: { stoppedAt?: number; lastEventAt?: number; name?: string; usageLimit?: { kind?: string }; apiError?: true } = {},
+  extra: { stoppedAt?: number; lastEventAt?: number; name?: string; usageLimit?: { kind?: string }; apiError?: true; buriedAnswerAt?: number } = {},
 ) => ({
   sessionId,
   status,
   name: extra.name ?? `name-${sessionId}`,
   waitingSince,
   stoppedAt: extra.stoppedAt,
-  activity: { lastEventAt: extra.lastEventAt, usageLimit: extra.usageLimit, apiError: extra.apiError },
+  activity: { lastEventAt: extra.lastEventAt, usageLimit: extra.usageLimit, apiError: extra.apiError, buriedAnswerAt: extra.buriedAnswerAt },
 })
 
 const decision = (
@@ -546,5 +546,33 @@ describe('pendingBadge', () => {
   it('leaves out released requests, which only VS Code can decide', () => {
     expect(pendingBadge([decision('a', 's', 1, true), decision('b', 's', 2)])).toBeUndefined()
     expect(pendingBadge([decision('a', 's', 1, true), decision('b', 's', 2), decision('c', 's', 3)])).toBe('2 vár')
+  })
+})
+
+describe('a row with an unread answer', () => {
+  const answered = (lastEventAt: number) => session('answered', 'working', undefined, { buriedAnswerAt: 50, lastEventAt })
+  const order = (rows: readonly { sessionId: string }[]): string[] => rows.map((row) => row.sessionId)
+
+  it('keeps the working marker, among the green ✓ rows by the time of the answer', () => {
+    const others = [session('early', 'idle', undefined, { stoppedAt: 40 }), session('late', 'idle', undefined, { stoppedAt: 60 }), session('busy', 'working')]
+    for (const lastEventAt of [55, 900]) {
+      const rows = buildRows([...others, answered(lastEventAt)], [], NONE_SEEN)
+      expect(order(rows)).toEqual(['early', 'answered', 'late', 'busy'])
+      expect(rows[1]).toMatchObject({ answerAt: 50, marker: { tone: 'working' } })
+    }
+  })
+
+  it('is selected when the overlay appears, but not over a request', () => {
+    const rows = buildRows([session('busy', 'working'), answered(900)], [], NONE_SEEN)
+    expect(selectOnShow(rows, [], 'busy')).toBe('answered')
+    const waiting = decision('d1', 'busy', 5)
+    expect(selectOnShow(buildRows([session('busy', 'waiting', 5), answered(900)], [waiting], NONE_SEEN), [waiting], undefined)).toBe('busy')
+  })
+
+  it('is a plain working row once the answer was seen, and a muted one keeps no answer', () => {
+    const seen = new Map<string, SeenFinish>([['answered', { stoppedAt: 50, cleared: false }]])
+    expect(order(buildRows([session('busy', 'working', undefined, { name: 'a' }), answered(900)], [], seen))).toEqual(['busy', 'answered'])
+    const [muted] = buildRows([answered(900)], [], NONE_SEEN, new Map(), new Set(['answered']))
+    expect(muted?.answerAt).toBeUndefined()
   })
 })

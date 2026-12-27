@@ -178,6 +178,17 @@ describe('keptFinishesOf', () => {
     expect(keptFinishesOf([session(ALPHA, { status: 'working' })], seen, carried).finishes).toEqual([])
   })
 
+  it('keeps the mark of an answer read while its session works again, not an unread one', () => {
+    const answered = session(ALPHA, { status: 'working', activity: { buriedAnswerAt: T1 } })
+    for (const cleared of [false, true]) {
+      const seen = new Map<string, SeenFinish>([[ALPHA, { stoppedAt: T1, cleared }]])
+      expect(keptFinishesOf([answered], seen, undefined).finishes).toEqual([{ sessionId: ALPHA, stoppedAt: T1, mark: cleared ? 'cleared' : 'seen' }])
+    }
+    expect(keptFinishesOf([answered], new Map(), undefined).finishes).toEqual([])
+    const older = new Map<string, SeenFinish>([[ALPHA, { stoppedAt: T1 - 1, cleared: false }]])
+    expect(keptFinishesOf([answered], older, undefined).finishes).toEqual([])
+  })
+
   it('counts a working and a waiting session as running, and an idle one that waits on a session it prompted, never a plain idle one', () => {
     // An invented pipe in the measured shape (design doc "Cross-session messages").
     const pipe = String.raw`\\.\pipe\LOCAL\cc-msg-0a1b2c3d4e5f60718293a4b5c6d7e8f9`

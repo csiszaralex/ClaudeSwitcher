@@ -268,3 +268,18 @@ describe('trayTooltip', () => {
     )
   })
 })
+
+describe('trayState: an unread answer', () => {
+  const answered: TraySession = { ...working, activity: { buriedAnswerAt: 4_000 } }
+
+  it('counts a session that works again as finished too, until the user has seen the answer', () => {
+    expect(trayState(input([answered], []))).toEqual({ ...IDLE_TRAY_STATE, finishedCount: 1, workingCount: 1 })
+    const seen = new Map<string, SeenFinish>()
+    acknowledgeFinish(seen, answered, [answered])
+    expect(trayState(input([answered], [], seen))).toEqual({ ...IDLE_TRAY_STATE, workingCount: 1 })
+  })
+
+  it('does not count an excluded session\'s', () => {
+    expect(trayState(input([answered], [], new Map(), new Set([answered.sessionId]))).finishedCount).toBe(0)
+  })
+})
