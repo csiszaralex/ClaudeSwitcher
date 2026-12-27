@@ -6,8 +6,9 @@ import type { PlanUsage, PlanUsageWindow } from './types.js'
  * answer reads. Measured on 2.1.358 (2026-12-27, Windows): it ran no turn and cost nothing
  * (`num_turns` 0, `total_cost_usd` 0) and answered in 3.5 to 5 s. The JSON's `result` is English
  * text, one line per window, for example
- * `Current session: 12% used · resets Dec 27, 3:10am (Europe/Budapest)`. The format is not
- * documented, so a text that reads otherwise gives nothing. Design doc, "The plan usage from
+ * `Current session: 12% used · resets Dec 27, 3:10am (Europe/Budapest)`. Without `DISABLE_TELEMETRY`
+ * in the environment, so in the app, more parts may stand before the reset
+ * (`12% used · 1h 38m of 5h · resets …`). The format is not documented, so a text that reads otherwise gives nothing. Design doc, "The plan usage from
  * `claude -p "/usage"`".
  *
  * `--setting-sources ""` keeps the user's settings out, so no hook of the run reaches the daemon;
@@ -27,8 +28,8 @@ export const USAGE_COMMAND_ARGS: readonly string[] = [
 /** The names the text gives the two windows the app shows; a per-model weekly line is not read. */
 const WINDOW_NAME = { fiveHour: 'Current session', sevenDay: 'Current week (all models)' } as const
 
-/** After the window's name: the percentage, then the reset as month, day, hour, minutes when not 0, am or pm, and zone. */
-const WINDOW_VALUE = /^: (\d+(?:\.\d+)?)% used · resets ([A-Z][a-z]{2}) (\d{1,2}), (\d{1,2})(?::(\d{2}))?(am|pm) \(([^()]+)\)$/
+/** After the window's name: the percentage, any parts between two `·` (not read), then the reset as month, day, hour, minutes when not 0, am or pm, and zone. */
+const WINDOW_VALUE = /^: (\d+(?:\.\d+)?)% used · (?:[^·]+ · )*resets ([A-Z][a-z]{2}) (\d{1,2}), (\d{1,2})(?::(\d{2}))?(am|pm) \(([^()]+)\)$/
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
