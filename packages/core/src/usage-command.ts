@@ -78,22 +78,41 @@ function windowOf(lines: readonly string[], name: string, now: number): PlanUsag
   }
 }
 
+/** The lines of the text in the standard output of the run, or why it has none. Never throws. */
+function linesOf(stdout: string): { lines: string[] } | { problem: string } {
+  let raw: unknown
+  try {
+    raw = JSON.parse(stdout)
+  } catch {
+    return { problem: stdout.trim() === '' ? 'it is empty' : 'it is not JSON' }
+  }
+  if (!isRecord(raw)) return { problem: 'it is not a JSON object' }
+  if (raw['is_error'] === true) return { problem: 'it reports an error' }
+  if (typeof raw['result'] !== 'string') return { problem: 'it has no text' }
+  return { lines: raw['result'].split(/\r?\n/).map((line) => line.trim()) }
+}
+
+/**
+ * Why `planUsageOfCommand` gave nothing for this output, for the log: a fixed text, never a piece of
+ * the output.
+ */
+export function usageProblemOfCommand(stdout: string): string {
+  const read = linesOf(stdout)
+  if ('problem' in read) return read.problem
+  const named = Object.values(WINDOW_NAME).some((name) => read.lines.some((line) => line.startsWith(`${name}:`)))
+  return named ? 'the lines of the windows read in an unknown form' : 'it has no line of a window'
+}
+
 /**
  * The plan usage in the standard output of `claude` run with `USAGE_COMMAND_ARGS`, received at
  * `reportedAt`, or `undefined` when it is not the JSON of a successful run or neither window in its
  * text is readable. Never throws.
  */
 export function planUsageOfCommand(stdout: string, reportedAt: number): PlanUsage | undefined {
-  let raw: unknown
-  try {
-    raw = JSON.parse(stdout)
-  } catch {
-    return undefined
-  }
-  if (!isRecord(raw) || raw['is_error'] === true || typeof raw['result'] !== 'string') return undefined
-  const lines = raw['result'].split(/\r?\n/).map((line) => line.trim())
-  const fiveHour = windowOf(lines, WINDOW_NAME.fiveHour, reportedAt)
-  const sevenDay = windowOf(lines, WINDOW_NAME.sevenDay, reportedAt)
+  const read = linesOf(stdout)
+  if ('problem' in read) return undefined
+  const fiveHour = windowOf(read.lines, WINDOW_NAME.fiveHour, reportedAt)
+  const sevenDay = windowOf(read.lines, WINDOW_NAME.sevenDay, reportedAt)
   if (fiveHour === undefined && sevenDay === undefined) return undefined
   return {
     ...(fiveHour === undefined ? {} : { fiveHour }),

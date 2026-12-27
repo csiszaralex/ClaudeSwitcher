@@ -127,7 +127,7 @@ describe('createUsagePoll', () => {
       await h.settle()
     }
     expect(h.runs).toHaveLength(5)
-    expect(warn.mock.calls.flat()).toEqual(['[usage] claude /usage: the run failed (1)', '[usage] the answer of claude /usage was not readable'])
+    expect(warn.mock.calls.flat()).toEqual(['[usage] claude /usage: the run failed (1)', '[usage] the answer of claude /usage was not readable: it is not JSON'])
     expect(log.mock.calls.flat()).toEqual(['[usage] the plan usage was read with claude /usage'])
   })
 
