@@ -77,12 +77,13 @@ export function readSetupState(raw: unknown): SetupState | undefined {
 
 /**
  * The settings the window shows, in window order: only the unconfirmed ones on a first-run open,
+ * with the plan usage's period beside its switch (it is never asked by itself, `NEVER_ASKED`), and
  * all of them with `showAll` (the tray, or the "Minden beállítás" link) or when nothing is left to ask.
  */
 export function visibleSettings(state: SetupState, showAll: boolean): SettingKey[] {
   const all = SETTINGS.map((setting) => setting.key)
   if (showAll || state.ask.length === 0) return all
-  return all.filter((key) => state.ask.includes(key))
+  return all.filter((key) => state.ask.includes(key) || (key === 'planUsageMinutes' && state.ask.includes('readPlanUsage')))
 }
 
 /**

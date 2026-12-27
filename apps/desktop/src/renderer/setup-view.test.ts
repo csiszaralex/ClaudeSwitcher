@@ -39,6 +39,10 @@ describe('visibleSettings', () => {
     expect(visibleSettings(state({ ask: ['jumpToTab', 'hotkey'] }), false)).toEqual(['jumpToTab', 'hotkey'])
   })
 
+  it('shows the period of the plan usage beside its switch', () => {
+    expect(visibleSettings(state({ ask: ['readPlanUsage'] }), false)).toEqual(['readPlanUsage', 'planUsageMinutes'])
+  })
+
   it('shows every setting with showAll, in window order', () => {
     expect(visibleSettings(state({ ask: ['hotkey'] }), true)).toEqual(ALL_KEYS)
   })
