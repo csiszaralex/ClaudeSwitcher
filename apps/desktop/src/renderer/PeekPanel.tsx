@@ -8,6 +8,7 @@ import { shortenPath } from './format.js'
 import {
   PEEK_REFRESH_MS,
   PEEK_TEXT,
+  answerIndex,
   imagesNote,
   isAtBottom,
   peekNotice,
@@ -87,6 +88,11 @@ interface Props {
   scrollRef: RefObject<HTMLDivElement | null>
   /** The session's pending request (`peek.ts` `peekRequest`), shown in a bar at the bottom; `undefined` when none waits. */
   request: PeekRequest | undefined
+  /**
+   * The session's unread answer when the peek opened (rows.ts `Row.answerAt`; opening the peek reads it, so
+   * the row has none from then on): the history opens at it, highlighted, instead of at the bottom.
+   */
+  answerAt: number | undefined
   /** How many background tasks the session runs (`SessionView.backgroundTasks`); a bar names them while any runs. */
   tasks: number
 }
@@ -94,12 +100,16 @@ interface Props {
 /**
  * The peek: one session's recent conversation, read only, in place of the list. It asks the main
  * process every `PEEK_REFRESH_MS` and redraws only when the transcript changed (the reply's
- * `version`); it stays at the bottom only if the user was at the bottom.
+ * `version`); it stays at the bottom only if the user was at the bottom. With an unread answer it opens at that
+ * (`answerAt`).
  */
-export function PeekPanel({ sessionId, name, marker, folder, sessions, scrollRef, request, tasks }: Props): JSX.Element {
+export function PeekPanel({ sessionId, name, marker, folder, sessions, scrollRef, request, answerAt, tasks }: Props): JSX.Element {
   const [reply, setReply] = useState<ConversationReply | undefined>()
   // Whether the next drawing scrolls to the bottom: on the first one, and when the user was there.
   const stick = useRef(true)
+  // The unread answer's entry, and whether the history has opened at it: only the first drawing does.
+  const answer = useRef<HTMLDivElement | null>(null)
+  const opened = useRef(false)
 
   useEffect(() => {
     let closed = false
@@ -134,10 +144,15 @@ export function PeekPanel({ sessionId, name, marker, folder, sessions, scrollRef
 
   useLayoutEffect(() => {
     const box = scrollRef.current
-    if (box !== null && stick.current) box.scrollTop = box.scrollHeight
+    if (box === null || reply === undefined) return
+    if (!opened.current && answer.current !== null) {
+      box.scrollTop += answer.current.getBoundingClientRect().top - box.getBoundingClientRect().top
+    } else if (stick.current) box.scrollTop = box.scrollHeight
+    opened.current = true
   }, [reply])
 
   const notice = peekNotice(reply)
+  const unread = reply?.ok === true ? answerIndex(reply.entries, answerAt) : undefined
   const messageName = (entry: ConversationEntry & { kind: 'message' }): string | undefined =>
     senderName(entry.sender, sessionId, sessions)
 
@@ -161,7 +176,16 @@ export function PeekPanel({ sessionId, name, marker, folder, sessions, scrollRef
         {notice !== undefined ? (
           <p className="empty">{notice}</p>
         ) : (
-          reply?.ok === true && reply.entries.map((entry, index) => <Entry key={index} entry={entry} name={messageName} />)
+          reply?.ok === true && reply.entries.map((entry, index) =>
+            index === unread ? (
+              <div key={index} ref={answer} className="peek-unread">
+                <p className="peek-unread-label">{PEEK_TEXT.unreadAnswer}</p>
+                <Entry entry={entry} name={messageName} />
+              </div>
+            ) : (
+              <Entry key={index} entry={entry} name={messageName} />
+            ),
+          )
         )}
       </div>
       {request !== undefined && (

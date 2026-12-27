@@ -1,7 +1,7 @@
 import { PERMISSION_RELEASE_AFTER_MS, type DecisionKind, type SessionStatus } from '@claudeswitcher/core'
 import { t } from '../shared/i18n.js'
 import type { LinkedSession } from '../shared/prompt-links.js'
-import { finishState, turnFailed, waitsOn, type SeenFinishes } from '../shared/session-finished.js'
+import { finishState, turnFailed, unreadAnswerAt, waitsOn, type SeenFinishes } from '../shared/session-finished.js'
 import { sessionState, type SessionState } from '../shared/session-state.js'
 
 /**
@@ -19,7 +19,7 @@ export interface TraySession extends LinkedSession {
   status: SessionStatus
   /** The time of the session's last `Stop`, while it has shown no new activity (`SessionView.stoppedAt`). */
   stoppedAt?: number | undefined
-  activity?: (LinkedSession['activity'] & { apiError?: unknown }) | undefined
+  activity?: (LinkedSession['activity'] & { apiError?: unknown; buriedAnswerAt?: number | undefined }) | undefined
 }
 
 /** The part of a pending request the tray reads; the daemon's `PendingDecisionView` fits it. */
@@ -71,7 +71,8 @@ export interface TrayState {
   wait: TrayWait
   /**
    * The sessions whose finish the user has not seen yet (`finishState` `unseen`): the list's green ✓
-   * rows, and its usage limit rows not opened since (the exception in `finishState`). Not an
+   * rows, and its usage limit rows not opened since (the exception in `finishState`); and the ones
+   * with an unread answer (`unreadAnswerAt`), which may work again and then count there too. Not an
    * excluded session's (`TrayInput.excluded`), and not a failed turn's (`failedCount`).
    */
   finishedCount: number
@@ -146,7 +147,8 @@ export function trayState(input: TrayInput): TrayState {
   const workingCount = states.filter((state) => state === 'working' || state === 'waits-on').length
   const unseen = input.sessions.filter(
     (session) =>
-      !input.excluded.has(session.sessionId) && finishState(session, input.acknowledged, input.sessions) === 'unseen',
+      !input.excluded.has(session.sessionId) &&
+      (finishState(session, input.acknowledged, input.sessions) === 'unseen' || unreadAnswerAt(session, input.acknowledged) !== undefined),
   )
   const failedCount = unseen.filter(turnFailed).length
   const finishedCount = unseen.length - failedCount

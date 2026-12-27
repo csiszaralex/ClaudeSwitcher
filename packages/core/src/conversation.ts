@@ -73,7 +73,8 @@ export type ConversationEntry =
     }
   /** A slash command, `/name args` on one line. */
   | { kind: 'command'; text: string }
-  | { kind: 'answer'; text: string; truncated: boolean }
+  /** `at`: the record's `timestamp` (epoch ms), so the peek finds the buried answer (`buried-answer.ts`). */
+  | { kind: 'answer'; text: string; truncated: boolean; at?: number | undefined }
   /** A tool call, without its output: the name and the short detail (`toolDetail`). */
   | { kind: 'tool'; name: string; detail?: string | undefined }
   /** An incoming cross-session message; the renderer names the sender (its live session's shown name first). */
@@ -149,13 +150,15 @@ function answerEntries(rec: Record<string, unknown>): ConversationEntry[] {
   const message = rec[RECORD.message]
   const content = isRecord(message) ? message[RECORD.content] : undefined
   if (!Array.isArray(content)) return []
+  const time = typeof rec['timestamp'] === 'string' ? Date.parse(rec['timestamp']) : NaN
+  const at = Number.isNaN(time) ? {} : { at: time }
   const entries: ConversationEntry[] = []
   for (const block of content) {
     if (!isRecord(block)) continue
     const text = block['text']
     const name = block['name']
     if (block['type'] === 'text' && typeof text === 'string' && text.trim() !== '') {
-      entries.push({ kind: 'answer', ...capped(text.trim()) })
+      entries.push({ kind: 'answer', ...capped(text.trim()), ...at })
     } else if (block['type'] === 'tool_use' && typeof name === 'string' && name !== '') {
       entries.push({ kind: 'tool', name, detail: toolDetail(block['input']) })
     }

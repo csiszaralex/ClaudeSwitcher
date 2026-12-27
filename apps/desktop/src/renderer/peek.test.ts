@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   PEEK_TEXT,
+  answerIndex,
   imagesNote,
   isAtBottom,
   isPeekKey,
@@ -141,6 +142,27 @@ describe('the history scroll', () => {
     expect(isAtBottom({ ...box, scrollTop: 1597 })).toBe(true)
     expect(isAtBottom({ ...box, scrollTop: 1500 })).toBe(false)
     expect(isAtBottom({ scrollTop: 0, clientHeight: 400, scrollHeight: 300 })).toBe(true)
+  })
+})
+
+describe('answerIndex', () => {
+  const answer = (at?: number) => ({ kind: 'answer' as const, text: 'Kész.', truncated: false, at })
+  const message = { kind: 'message' as const, sender: { pipe: PIPE }, text: 'Nézd meg.', truncated: false }
+
+  it('finds the last answer written at or before the time', () => {
+    const entries = [answer(10), answer(20), message, answer(30)]
+    expect(answerIndex(entries, 20)).toBe(1)
+    expect(answerIndex(entries, 25)).toBe(1)
+  })
+
+  it('finds none without a time, or when the history does not reach back to it', () => {
+    expect(answerIndex([answer(10)], undefined)).toBeUndefined()
+    expect(answerIndex([message, answer(30), answer()], 20)).toBeUndefined()
+  })
+
+  it('reads the time of an answer from the reply', () => {
+    const reply = readConversationReply({ ok: true, version: 'v', entries: [{ ...answer(10) }, { ...answer(), at: 'x' }] })
+    expect(reply).toEqual({ ok: true, version: 'v', entries: [answer(10), { kind: 'answer', text: 'Kész.', truncated: false }] })
   })
 })
 

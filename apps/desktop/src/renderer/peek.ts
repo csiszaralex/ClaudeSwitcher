@@ -27,6 +27,10 @@ export const PEEK_TEXT = {
   get truncated(): string {
     return t('peek.truncated')
   },
+  /** The label over the unread answer (`answerIndex`). */
+  get unreadAnswer(): string {
+    return t('peek.unreadAnswer')
+  },
   /** The status bar's hint while the peek is open. */
   get keys(): string {
     return t('peek.keys')
@@ -102,7 +106,9 @@ function readEntry(raw: unknown): ConversationEntry | undefined {
     case 'command':
       return typeof text === 'string' ? { kind: 'command', text } : undefined
     case 'answer':
-      return typeof text === 'string' && typeof truncated === 'boolean' ? { kind: 'answer', text, truncated } : undefined
+      return typeof text === 'string' && typeof truncated === 'boolean'
+        ? { kind: 'answer', text, truncated, ...(typeof raw['at'] === 'number' ? { at: raw['at'] } : {}) }
+        : undefined
     case 'tool': {
       const name = raw['name']
       const detail = raw['detail']
@@ -143,6 +149,17 @@ export function peekNotice(reply: ConversationReply | undefined): string | undef
   if (reply === undefined) return PEEK_TEXT.loading
   if (!reply.ok) return reply.reason === 'unreadable' ? PEEK_TEXT.unreadable : PEEK_TEXT.empty
   return reply.entries.length === 0 ? PEEK_TEXT.empty : undefined
+}
+
+/**
+ * The index of the unread answer (rows.ts `Row.answerAt`) in the history: the last answer written at
+ * or before `answerAt`. Not only an equal time: the turn's last record may hold no text. `undefined`
+ * when the history does not reach back to it (core `CONVERSATION_TURNS`).
+ */
+export function answerIndex(entries: readonly ConversationEntry[], answerAt: number | undefined): number | undefined {
+  if (answerAt === undefined) return undefined
+  const index = entries.findLastIndex((entry) => entry.kind === 'answer' && entry.at !== undefined && entry.at <= answerAt)
+  return index === -1 ? undefined : index
 }
 
 /** A tool call's line: the name and its detail (core `toolDetail`), for example `Bash: pnpm verify`. */

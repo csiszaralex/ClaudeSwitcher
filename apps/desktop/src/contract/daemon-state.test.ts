@@ -76,6 +76,7 @@ const ACTIVITY_FIELDS = {
   tabTitle: true,
   promptedBy: true,
   lastOwnPromptAt: true,
+  buriedAnswerAt: true,
   lastTurnAt: true,
   lastTurnEnded: true,
   model: true,
@@ -199,6 +200,20 @@ async function claudeDir(): Promise<string> {
     path.join(project, `${FINISHED}.jsonl`),
     [
       line({ type: 'custom-title', customTitle: 'Kiadás előkészítése', sessionId: FINISHED }),
+      // An answer to the user's own prompt, buried by a message of the other session.
+      line({ type: 'user', timestamp: '2026-11-21T08:57:00.000Z', message: { role: 'user', content: 'Készítsd elő a kiadást.' }, origin: { kind: 'human' } }),
+      line({
+        type: 'assistant',
+        timestamp: '2026-11-21T08:58:00.000Z',
+        message: { model: 'claude-opus-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Előkészítettem.' }] },
+      }),
+      line({
+        type: 'user',
+        timestamp: '2026-11-21T08:58:30.000Z',
+        isMeta: true,
+        message: { role: 'user', content: 'Nézd meg a naplót.' },
+        origin: { kind: 'peer', from: `uds:${PIPE_WAITING}`, name: 'alpha-waiting', body: 'Nézd meg a naplót.' },
+      }),
       line({
         type: 'assistant',
         timestamp: '2026-11-21T08:59:00.000Z',

@@ -1,7 +1,7 @@
 // Usage: pnpm --filter @claudeswitcher/daemon... build && node scripts/measure/scan-cost.mjs [rounds=5] [both|plain|cached]
 // Read only. Times the per-session work of one daemon scan (`packages/daemon/src/scanner.ts`
 // `scanSessions`) on the real `~/.claude`: for every session record whose process runs,
-// `findTranscriptPath`, `readTranscriptActivity`, `readBackgroundTasks` (the running background tasks
+// `findTranscriptPath`, `readTranscriptActivity`, `readProcessRecords` (the running background tasks
 // since the record's `startedAt`), and the subagent listing (`readSubagents`: a `readdir` of the
 // transcript's `subagents` folder and a `stat` of every file in it), with the core's built code. Then
 // the same rounds through the daemon's built transcript cache
@@ -21,7 +21,7 @@ import {
   POLL_INTERVAL_MS,
   findTranscriptPath,
   parseSessionRecord,
-  readBackgroundTasks,
+  readProcessRecords,
   readTranscriptActivity,
   sessionsDir,
   subagentsDirOf,
@@ -94,14 +94,14 @@ if (mode !== 'cached') {
       const t1 = performance.now()
       if (transcript !== undefined) await readTranscriptActivity(transcript)
       const t2 = performance.now()
-      const tasks = transcript === undefined ? undefined : await readBackgroundTasks(transcript, record.startedAt)
+      const tasks = transcript === undefined ? undefined : await readProcessRecords(transcript, record.startedAt)
       const t3 = performance.now()
       const files = transcript === undefined ? 0 : await listSubagents(transcript)
       const t4 = performance.now()
       const entry = bySession.get(record.sessionId) ?? {
         size: transcript === undefined ? 0 : fs.statSync(transcript).size,
         files,
-        tasks: tasks?.tasks.length ?? 0,
+        tasks: tasks?.tracker.running().length ?? 0,
         find: [],
         read: [],
         taskRead: [],

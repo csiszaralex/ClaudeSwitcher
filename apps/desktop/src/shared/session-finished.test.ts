@@ -1,7 +1,7 @@
 import type { SessionStatus } from '@claudeswitcher/core'
 import { describe, expect, it } from 'vitest'
 import type { LinkedSession } from './prompt-links.js'
-import { acknowledgeFinish, clearFinish, finishState, hasFinished, seenFinishesReply, waitsOn, type SeenFinish } from './session-finished.js'
+import { acknowledgeFinish, clearFinish, finishState, hasFinished, seenFinishesReply, unreadAnswerAt, waitsOn, type SeenFinish } from './session-finished.js'
 
 // Invented sessions and pipes in the measured shapes (design doc "Cross-session messages").
 const SESSION_ID = '6f1c2a3e-0000-4000-8000-000000000011'
@@ -208,5 +208,55 @@ describe('seenFinishesReply', () => {
       [SESSION_ID, 5_000, false],
       ['6f1c2a3e-0000-4000-8000-000000000012', 7_000, true],
     ])
+  })
+})
+
+describe('the unread answer', () => {
+  // The session answered the user at 4 000, then another session's message started it again.
+  const buried = (over: Partial<Parameters<typeof unreadAnswerAt>[0]> = {}) => ({
+    sessionId: SESSION_ID,
+    status: 'working' as const,
+    messagingSocketPath: PIPE,
+    activity: { buriedAnswerAt: 4_000 },
+    ...over,
+  })
+
+  it('is unread until the user has seen a finish or an answer from then or later', () => {
+    const mark = (stoppedAt: number, cleared = false) => new Map<string, SeenFinish>([[SESSION_ID, { stoppedAt, cleared }]])
+    expect(unreadAnswerAt(buried(), new Map())).toBe(4_000)
+    expect(unreadAnswerAt(buried(), mark(3_999))).toBe(4_000)
+    expect(unreadAnswerAt(buried(), mark(4_000))).toBeUndefined()
+    expect(unreadAnswerAt(buried(), mark(4_100, true))).toBeUndefined()
+    expect(unreadAnswerAt(buried({ activity: {} }), new Map())).toBeUndefined()
+  })
+
+  it('is read when the user opens the running session, and the finish to come is still unseen', () => {
+    const seen = new Map<string, SeenFinish>()
+    acknowledgeFinish(seen, buried(), [])
+    expect(unreadAnswerAt(buried(), seen)).toBeUndefined()
+    expect(finishState(buried({ status: 'idle', stoppedAt: 9_000 }), seen, [])).toBe('unseen')
+  })
+
+  it('is read with the finish when the session has finished again', () => {
+    const seen = new Map<string, SeenFinish>()
+    const again = buried({ status: 'idle', stoppedAt: 9_000 })
+    acknowledgeFinish(seen, again, [])
+    expect(seen.get(SESSION_ID)).toEqual({ stoppedAt: 9_000, cleared: false })
+    expect(unreadAnswerAt(again, seen)).toBeUndefined()
+  })
+
+  it('is read when the session waits on another one, whose end still shows the finish as unseen', () => {
+    const seen = new Map<string, SeenFinish>()
+    const waits = buried({ status: 'idle', stoppedAt: 9_000 })
+    acknowledgeFinish(seen, waits, [recipient('r1', 'Worker', 'working', PIPE)])
+    expect(unreadAnswerAt(waits, seen)).toBeUndefined()
+    expect(finishState(waits, seen, [])).toBe('unseen')
+  })
+
+  it('is taken off by the done key, once', () => {
+    const seen = new Map<string, SeenFinish>()
+    expect(clearFinish(seen, buried(), [])).toBe(true)
+    expect(seen.get(SESSION_ID)).toEqual({ stoppedAt: 4_000, cleared: true })
+    expect(clearFinish(seen, buried(), [])).toBe(false)
   })
 })

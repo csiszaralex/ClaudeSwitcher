@@ -255,6 +255,8 @@ messages:
     other: "{count} vár"
   row.toolRuns: "{tool} fut"
   row.toolDetail: "{tool} „{detail}”"
+  row.answer: "✓ válasz"
+  row.answerTitle: "Válaszolt neked, még nem olvastad. Azóta egy másik session üzenete indította újra. Szóköz: a válasz"
   row.waitsOn: "Vár: {names}"
   row.otherName: "Más néven: {name}"
 
@@ -497,6 +499,7 @@ messages:
   peek.loading: "Betöltés…"
   peek.empty: "Nincs megjeleníthető beszélgetés."
   peek.unreadable: "Nem sikerült beolvasni a beszélgetést."
+  peek.unreadAnswer: "Ezt neked válaszolta, még nem olvastad:"
   peek.truncated: "… A szöveg itt le van vágva, túl hosszú."
   peek.keys: "Vissza: Szóköz vagy Esc · Ugrás: Enter"
   peek.unknownSender: "Egy másik session"

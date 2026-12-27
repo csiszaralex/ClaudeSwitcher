@@ -8,8 +8,8 @@ import { CONVERSATION_TURNS, conversationFromLines } from './conversation.js'
 import {
   findTranscriptPath,
   readActivityFromLines,
-  readAppendedTaskLines,
-  readBackgroundTasks,
+  readAppendedLines,
+  readProcessRecords,
   readTranscriptActivity,
   readTranscriptConversation,
   tailLines,
@@ -749,7 +749,7 @@ describe('readTranscriptConversation', () => {
   })
 })
 
-describe('readBackgroundTasks and readAppendedTaskLines', () => {
+describe('readProcessRecords and readAppendedLines', () => {
   // Invented values in the measured shapes (spec 2026-12-09-background-tasks §2.1).
   const SINCE = Date.parse('2026-12-09T10:00:00.000Z')
   const at = (seconds: number): string => new Date(SINCE + seconds * 1000).toISOString()
@@ -787,10 +787,10 @@ describe('readBackgroundTasks and readAppendedTaskLines', () => {
   it('reads a small transcript as the tracker over its lines does, up to its end', async () => {
     const lines = [use('toolu_a', 'node server.js --port 4321', 1), started('toolu_a', 'k3v9q2xw7', 2), use('toolu_b', 'pnpm dev', 3), started('toolu_b', 'p8m2d6rz4', 4), ended('p8m2d6rz4', 5)]
     const content = linesOf(lines)
-    const read = await readBackgroundTasks(await transcriptOf(content), SINCE)
-    expect(read?.tasks).toEqual(runningOf(lines))
-    expect(read?.tasks.map((task) => task.taskId)).toEqual(['k3v9q2xw7'])
-    expect(read?.tracker.running()).toEqual(read?.tasks)
+    const read = await readProcessRecords(await transcriptOf(content), SINCE)
+    expect(read?.tracker.running()).toEqual(runningOf(lines))
+    expect(read?.tracker.running().map((task) => task.taskId)).toEqual(['k3v9q2xw7'])
+    expect(read?.tracker.buriedAnswerAt()).toBeUndefined()
     expect(read?.offset).toBe(Buffer.byteLength(content))
   })
 
@@ -799,8 +799,8 @@ describe('readBackgroundTasks and readAppendedTaskLines', () => {
     const last = started('toolu_a', 'k3v9q2xw7', 2)
     const head = linesOf(whole)
     const file = await transcriptOf(`${head}${last.slice(0, 40)}`)
-    const read = await readBackgroundTasks(file, SINCE)
-    expect(read?.tasks).toEqual([])
+    const read = await readProcessRecords(file, SINCE)
+    expect(read?.tracker.running()).toEqual([])
     expect(read?.offset).toBe(Buffer.byteLength(head))
   })
 
@@ -808,28 +808,28 @@ describe('readBackgroundTasks and readAppendedTaskLines', () => {
     // The tool_use lies 3 MB before its result, in lines older than since; its result after since.
     const lines = [use('toolu_a', 'node server.js --port 4321', -3600), ...fillerOf(3 * 1024 * 1024, -60), ...fillerOf(512 * 1024, 1), started('toolu_a', 'k3v9q2xw7', 2)]
     const file = await transcriptOf(linesOf(lines))
-    expect((await readBackgroundTasks(file, SINCE))?.tasks).toEqual([])
+    expect((await readProcessRecords(file, SINCE))?.tracker.running()).toEqual([])
     // With since before every line, the read goes back to the file's start and finds the tool_use.
-    const earlier = await readBackgroundTasks(file, SINCE - 7200_000)
-    expect(earlier?.tasks.map((task) => task.taskId)).toEqual(['k3v9q2xw7'])
+    const earlier = await readProcessRecords(file, SINCE - 7200_000)
+    expect(earlier?.tracker.running().map((task) => task.taskId)).toEqual(['k3v9q2xw7'])
   })
 
   it('reads back past a piece whose lines are all newer than since', async () => {
     const lines = [use('toolu_a', 'node server.js --port 4321', 1), ...fillerOf(2.5 * 1024 * 1024, 1), started('toolu_a', 'k3v9q2xw7', 2)]
-    expect((await readBackgroundTasks(await transcriptOf(linesOf(lines)), SINCE))?.tasks.map((task) => task.taskId)).toEqual(['k3v9q2xw7'])
+    expect((await readProcessRecords(await transcriptOf(linesOf(lines)), SINCE))?.tracker.running().map((task) => task.taskId)).toEqual(['k3v9q2xw7'])
   })
 
   it('reads back at most lookbackBytes', async () => {
     const lines = [use('toolu_a', 'node server.js --port 4321', 1), ...fillerOf(2 * 1024 * 1024, 1), started('toolu_a', 'k3v9q2xw7', 2)]
     const file = await transcriptOf(linesOf(lines))
-    expect((await readBackgroundTasks(file, SINCE, 1024 * 1024))?.tasks).toEqual([])
-    expect((await readBackgroundTasks(file, SINCE, 4 * 1024 * 1024))?.tasks).toHaveLength(1)
+    expect((await readProcessRecords(file, SINCE, 1024 * 1024))?.tracker.running()).toEqual([])
+    expect((await readProcessRecords(file, SINCE, 4 * 1024 * 1024))?.tracker.running()).toHaveLength(1)
   })
 
   it('returns undefined for a file that does not exist', async () => {
     const missing = path.join(tmpdir(), 'cs-nope', 'missing.jsonl')
-    expect(await readBackgroundTasks(missing, SINCE)).toBeUndefined()
-    expect(await readAppendedTaskLines(missing, 0)).toBeUndefined()
+    expect(await readProcessRecords(missing, SINCE)).toBeUndefined()
+    expect(await readAppendedLines(missing, 0)).toBeUndefined()
   })
 
   it('reads the appended complete lines from an offset, pre-filtered', async () => {
@@ -837,14 +837,14 @@ describe('readBackgroundTasks and readAppendedTaskLines', () => {
     const appended = [filler(2), started('toolu_a', 'k3v9q2xw7', 3)]
     const partial = ended('k3v9q2xw7', 4).slice(0, 30)
     const file = await transcriptOf(`${before}${linesOf(appended)}${partial}`)
-    const read = await readAppendedTaskLines(file, Buffer.byteLength(before))
+    const read = await readAppendedLines(file, Buffer.byteLength(before))
     expect(read).toEqual({ lines: [started('toolu_a', 'k3v9q2xw7', 3)], offset: Buffer.byteLength(before + linesOf(appended)) })
-    expect(await readAppendedTaskLines(file, read?.offset ?? 0)).toEqual({ lines: [], offset: read?.offset })
+    expect(await readAppendedLines(file, read?.offset ?? 0)).toEqual({ lines: [], offset: read?.offset })
   })
 
   it('returns undefined when the file is shorter than the offset', async () => {
     const file = await transcriptOf(linesOf([filler(1)]))
-    expect(await readAppendedTaskLines(file, 10 * 1024 * 1024)).toBeUndefined()
+    expect(await readAppendedLines(file, 10 * 1024 * 1024)).toBeUndefined()
   })
 
   it('folds one read the same as the same file read in appended parts', async () => {
@@ -863,24 +863,24 @@ describe('readBackgroundTasks and readAppendedTaskLines', () => {
     const file = await transcriptOf('')
     // Cut points inside lines, inside a multi-byte character too, and beyond the 1 MB read piece.
     const cuts = [37, 1000, Math.floor(content.length / 2) + 1, content.length - 5, content.length]
-    let cursor: Awaited<ReturnType<typeof readBackgroundTasks>> = undefined
+    let cursor: Awaited<ReturnType<typeof readProcessRecords>> = undefined
     let written = 0
     for (const cut of cuts) {
       await appendFile(file, content.subarray(written, cut))
       written = cut
       if (cursor === undefined) {
-        cursor = await readBackgroundTasks(file, SINCE)
+        cursor = await readProcessRecords(file, SINCE)
         continue
       }
-      const appended = await readAppendedTaskLines(file, cursor.offset)
+      const appended = await readAppendedLines(file, cursor.offset)
       for (const line of appended?.lines ?? []) cursor.tracker.seeLine(line)
       cursor = { ...cursor, offset: appended?.offset ?? cursor.offset }
     }
-    const whole = await readBackgroundTasks(file, SINCE)
-    expect(cursor?.tracker.running()).toEqual(whole?.tasks)
+    const whole = await readProcessRecords(file, SINCE)
+    expect(cursor?.tracker.running()).toEqual(whole?.tracker.running())
     expect(cursor?.offset).toBe(content.length)
-    expect(whole?.tasks.map((task) => task.taskId)).toEqual(['p8m2d6rz4', 'z5t1w8nq3'])
-    expect(whole?.tasks.at(-1)?.command).toBe("echo 'árvíz'")
+    expect(whole?.tracker.running().map((task) => task.taskId)).toEqual(['p8m2d6rz4', 'z5t1w8nq3'])
+    expect(whole?.tracker.running().at(-1)?.command).toBe("echo 'árvíz'")
   })
 })
 

@@ -120,6 +120,14 @@ export interface SessionActivity {
    */
   lastOwnPromptAt?: number | undefined
   /**
+   * When the session wrote its last answer to the user's own prompt (epoch ms, the record's
+   * `timestamp`), while a message of another session has started a turn since and the user has sent
+   * no prompt (`buried-answer.ts`). Whether the user has read it is not known here. Unlike the
+   * others not from the tail but from the records of the whole process (`transcript.ts`
+   * `readProcessRecords`), so the daemon's transcript reader adds it.
+   */
+  buriedAnswerAt?: number | undefined
+  /**
    * When the latest `user` or `assistant` record of the transcript tail was written (epoch ms, its
    * `timestamp`). Every turn writes such records (the prompt, a tool result, each answer), and a
    * title, `system` or `last-prompt` record is none, so this moves only with a turn, unlike

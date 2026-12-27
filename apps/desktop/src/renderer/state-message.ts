@@ -107,6 +107,11 @@ function hasValidAgent(activity: unknown): boolean {
   return !isRecord(activity) || (optionalString(activity['model']) && optionalString(activity['effort']))
 }
 
+/** Whether a session's `activity.buriedAnswerAt` is absent or a finite number: the list sorts by it. A bad one drops the session. */
+function hasValidAnswer(activity: unknown): boolean {
+  return !isRecord(activity) || activity['buriedAnswerAt'] === undefined || isFiniteNumber(activity['buriedAnswerAt'])
+}
+
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
@@ -173,6 +178,7 @@ export function sanitizeState(payload: unknown): DaemonState | undefined {
         hasValidSenders(view['activity']) &&
         // Optional: the main agent's model and effort. If present, strings.
         hasValidAgent(view['activity']) &&
+        hasValidAnswer(view['activity']) &&
         // Optional: present only with an active subagent. If present, every element has the shape
         // the row summary reads.
         (view['subagents'] === undefined || (Array.isArray(view['subagents']) && view['subagents'].every(isSubagent))) &&

@@ -373,6 +373,31 @@ loop in a mesh. A turn the user interrupts (see above) leaves its senders pendin
 end, but the recipient is idle then, so nobody waits on it; only its next turn's row note names
 them.
 
+#### The buried answer (measured 2026-12-27, Claude Code 2.1.358)
+
+A session answers the user, then a message of another session starts its next turn. The `stoppedAt`
+goes, the row turns ◐, and nothing tells that an unread answer lies above. Asked by the owner,
+2026-12-27: such a session should show that it had finished, and what it wrote.
+
+Measured on the owner's transcripts of 10 days (29 files, read only), 423 times a turn of a
+cross-session message followed an answer to the user. In 272 of them the sender was a session this one
+had itself messaged (`SendMessage`, `input.to`) while it worked on the user's prompt: an orchestrator
+getting its reply, whose answer only said "handed over". Marking those would make every orchestrator
+green all day. So core `buried-answer.ts` takes such a reply as the user's work going on, and only
+another sender's message buries the answer. That left about 170 answers in 10 days, all but 3
+followed by the user's next prompt since. The price: a session that reported to its orchestrator on its
+own and gets a reply from it is not marked, since the transcript of the two cases looks the same.
+
+The median own turn was 164 KB and p90 1.4 MB, so the 256 KB tail does not reach back to the prompt.
+The answer is therefore read by the reader of the background tasks, which goes back to the process's
+start once and then reads only the appended lines (`process-records.ts`). With it a scan of 15
+sessions cost 14 ms and 39 ms of CPU, and the first one 1.8 s in all (`scripts/measure/scan-cost.mjs`).
+
+Whether the user has read it is the desktop's (`shared/session-finished.ts` `unreadAnswerAt`): the
+seen finishes' map holds one time per session, and an answer is unread while that is older. So the
+rule needs no file of its own, and an unread answer survives a restart by being read again. A
+resumed session starts with none: only an answer of the current process counts.
+
 #### The conversation (measured 2026-11-19, Claude Code 2.1.325)
 
 The peek (Space on a row) shows a session's recent conversation, read only. Measured on the owner's
@@ -558,9 +583,9 @@ test measures it.
 notice the transcript grew by Bash p50 41 KB, p90 380 KB, p99 3.6 MB (74 of 496 over 256 KB), and a
 dev server runs for hours. Since the current process started, the 11 live transcripts had grown by
 0 to 9.3 MB (6.7 hours); a pre-filtered scan of the largest whole transcript (264 MB) took 354 ms.
-So core `transcript.ts` `readBackgroundTasks(filePath, since)` reads back from the last complete
+So core `transcript.ts` `readProcessRecords(filePath, since)` reads back from the last complete
 line in `LOOKBACK_CHUNK_BYTES` (1 MB) pieces through the existing `linesBefore`, keeping only the
-lines `mayConcernTasks` passes, and stops at the first piece whose first line with a timestamp is
+lines `mayConcernProcess` passes (the tasks' and, since 2026-12-27, the buried answer's), and stops at the first piece whose first line with a timestamp is
 older than `since`, or at its private `TASK_LOOKBACK_BYTES` (64 MB). A process older than that window
 loses its oldest tasks from the count: fewer, never a wrong one. The stop rule assumes the
 timestamps never go back, and they do (final review, 2026-12-09, 174 transcripts): 6 872 records in
@@ -1883,10 +1908,10 @@ clock, no other session. Decisions:
   `offset` after the last complete line read, the `TaskTracker` that folded the lines before it, and
   the file version of its own read (an empty activity is not remembered in the entry, but a cursor
   must be). With the same path and the same `since`, an unchanged file reads nothing; a changed one
-  reads only the lines appended after the offset (`readAppendedTaskLines`, pre-filtered by
-  `mayConcernTasks`) into the tracker. Another path, another `since` (the session's process
+  reads only the lines appended after the offset (`readAppendedLines`, pre-filtered by
+  `mayConcernProcess`) into the tracker. Another path, another `since` (the session's process
   restarted), a file shorter than the offset (replaced) or a failed read start anew with
-  `readBackgroundTasks`, a read back to `since` (the first scan after the daemon starts costs one
+  `readProcessRecords`, a read back to `since` (the first scan after the daemon starts costs one
   per session). `retain` drops the cursors with the entries. This is exact for an append-only file:
   the tracker sees every line once, in order, whether they came in one read or in many. An unchanged
   scan still costs one `stat`: the version from the activity check is reused for the cursor.
