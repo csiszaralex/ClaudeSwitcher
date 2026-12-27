@@ -203,7 +203,7 @@ describe('the mute mark (N)', () => {
     armKeys()
     await user.keyboard('n')
     expect(rowNames()).toEqual(['beta', 'gamma', 'alpha'])
-    expect(row('alpha').classList.contains('muted')).toBe(true)
+    expect(row('alpha').classList.contains('muted-row')).toBe(true)
     expect(row('alpha').textContent).toContain('néma')
     expect(selectedName()).toBe('alpha')
     await user.keyboard('n')
@@ -219,7 +219,7 @@ describe('the mute mark (N)', () => {
     expect(selectedName()).toBe('beta')
     sendState({ sessions: [session(1, 'alpha', { status: 'waiting' }), beta], decisions: [bashRequest(1, 'pnpm test')] })
     expect(rowNames()).toEqual(['alpha', 'beta'])
-    expect(row('alpha').classList.contains('muted')).toBe(false)
+    expect(row('alpha').classList.contains('muted-row')).toBe(false)
   })
 })
 
