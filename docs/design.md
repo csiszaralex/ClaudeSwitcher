@@ -872,7 +872,7 @@ try is younger than the period, one run at a time and at most
 and `planUsageMinutes` (5 by default, 2 to 60, `PLAN_USAGE_MINUTES`); main sends the daemon host the
 period they give (`usagePollMsOf`, 0 for off) with its start and on every change. The latest report wins, whichever source gave it. A
 failed run keeps the last value, which greys with time, and the log gets a line only when the outcome
-changes.
+changes; for an unreadable answer it says why (`usageProblemOfCommand`), never what the answer was.
 
 #### The plan usage from the statusLine (measured 2026-12-01, Claude Code 2.1.332)
 

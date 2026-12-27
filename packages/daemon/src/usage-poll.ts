@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { USAGE_COMMAND_ARGS, planUsageOfCommand, type PlanUsage } from '@claudeswitcher/core'
+import { USAGE_COMMAND_ARGS, planUsageOfCommand, usageProblemOfCommand, type PlanUsage } from '@claudeswitcher/core'
 
 /**
  * The shortest time after a report before the usage counts as stale; with longer polls it is two
@@ -112,7 +112,7 @@ export function createUsagePoll(run: RunUsageCommand, onUsage: (usage: PlanUsage
       if (stopped) return
       const usage = planUsageOfCommand(stdout, Date.now())
       if (usage === undefined) {
-        outcome('the answer of claude /usage was not readable', true)
+        outcome(`the answer of claude /usage was not readable: ${usageProblemOfCommand(stdout)}`, true)
         return
       }
       outcome('the plan usage was read with claude /usage', false)

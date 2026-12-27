@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planUsageOfCommand } from './usage-command.js'
+import { planUsageOfCommand, usageProblemOfCommand } from './usage-command.js'
 
 // The measured shape (2.1.358) with invented numbers and times.
 const NOW = Date.parse('2026-12-27T00:30:00.000Z')
@@ -79,5 +79,20 @@ describe('planUsageOfCommand', () => {
     ['no text', JSON.stringify({ is_error: false, result: 7 })],
   ])('gives nothing for %s', (_name, stdout) => {
     expect(planUsageOfCommand(stdout, NOW)).toBeUndefined()
+  })
+})
+
+describe('usageProblemOfCommand', () => {
+  it.each([
+    ['', 'it is empty'],
+    ['Error: offline', 'it is not JSON'],
+    ['[]', 'it is not a JSON object'],
+    [JSON.stringify({ is_error: true, result: SESSION }), 'it reports an error'],
+    [JSON.stringify({ is_error: false, result: 7 }), 'it has no text'],
+    [output(MODEL_WEEK), 'it has no line of a window'],
+    [output('Current session: 1% used, resets soon'), 'the lines of the windows read in an unknown form'],
+  ])('says why %j is not readable', (stdout, problem) => {
+    expect(planUsageOfCommand(stdout, NOW)).toBeUndefined()
+    expect(usageProblemOfCommand(stdout)).toBe(problem)
   })
 })
