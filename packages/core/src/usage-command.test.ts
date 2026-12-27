@@ -27,6 +27,14 @@ describe('planUsageOfCommand', () => {
     })
   })
 
+  it('reads the lines with the time gone between the percentage and the reset', () => {
+    // How the text reads without `DISABLE_TELEMETRY` in the environment (measured 2026-12-27).
+    const session = SESSION.replace('used ·', 'used · 1h 38m of 5h ·')
+    const week = WEEK.replace('used ·', 'used · day 3 of 7 · a further part ·')
+    expect(planUsageOfCommand(output(session, week), NOW)).toEqual(planUsageOfCommand(output(SESSION, WEEK), NOW))
+    expect(planUsageOfCommand(output(session), NOW)?.fiveHour?.usedPercentage).toBe(12)
+  })
+
   it('reads one window when the other is missing or reads otherwise', () => {
     expect(planUsageOfCommand(output(WEEK), NOW)?.fiveHour).toBeUndefined()
     const usage = planUsageOfCommand(output('Current session: 0% used', WEEK), NOW)

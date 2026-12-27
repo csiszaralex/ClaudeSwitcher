@@ -850,6 +850,12 @@ with and without `--strict-mcp-config`, every run answered:
   `Current session: 12% used · resets Dec 27, 3:10am (Europe/Budapest)`,
   `Current week (all models): 34% used · resets Dec 31, 7am (Europe/Budapest)`, and a third line for
   one model's own weekly window. The reset has no year, and no minutes when they are 0.
+- **More parts without `DISABLE_TELEMETRY`.** A session's own shell had `DISABLE_TELEMETRY=1`. Without
+  it the lines carry the time gone too: `12% used · 1h 38m of 5h · resets …`, and
+  `34% used · day 3 of 7 · resets …` for the week. The app runs without it, so up to v0.42.1 it read
+  no answer. The reader skips such parts. Measure the text without the variable (`env -u
+  DISABLE_TELEMETRY`), and from Git Bash with `MSYS_NO_PATHCONV=1`: otherwise `/usage` turns into a
+  path and goes to the model as a paid question.
 - **The traces.** While it runs it has a registry file `~/.claude/sessions/<pid>.json` under the pid of
   the started process, like a session's (`kind` `interactive`); it is gone after the end, and no
   project folder is left behind.
