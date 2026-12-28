@@ -48,6 +48,23 @@ describe('hook app auth', () => {
     expect((await post(app, '/hooks/notification', {}, TOKEN)).status).toBe(200)
   })
 
+  it('logs the first refused request of a run, without the token that came', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const app = createHookApp(TOKEN, events())
+      await post(app, '/hooks/notification', {})
+      expect(warn).not.toHaveBeenCalled()
+      await post(app, '/hooks/notification', {}, 'other-token')
+      await post(app, '/hooks/pre-tool-use', {}, 'other-token')
+      expect(warn).toHaveBeenCalledTimes(1)
+      const line = String(warn.mock.calls[0]?.[0])
+      expect(line).toContain('/hooks/notification')
+      expect(line).not.toContain('other-token')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('tells onReceived about every request that passed the token check, and only those', async () => {
     const onReceived = vi.fn()
     const app = createHookApp(TOKEN, { ...events(), onReceived })
