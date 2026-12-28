@@ -43,9 +43,10 @@ describe('shortcutFor', () => {
     expect(shortcutFor('tool', 'a', true, false)).toBe('allow')
   })
 
-  it('offers session edits for a file write on the same S, and no rules', () => {
-    expect(shortcutFor('edit', 's', true, true)).toBe('session-edits')
-    for (const key of ['p', 'g', 'i']) expect(shortcutFor('edit', key, true, true)).toBeUndefined()
+  it('offers session edits for a file write on E, and nothing on the rule letters of a command', () => {
+    expect(shortcutFor('edit', 'e', true, true)).toBe('session-edits')
+    expect(shortcutFor('tool', 'e', true, true)).toBeUndefined()
+    for (const key of ['s', 'p', 'g', 'i']) expect(shortcutFor('edit', key, true, true)).toBeUndefined()
   })
 
   it('has no key for a question: it can only be answered through the form', () => {
@@ -273,6 +274,6 @@ describe('shortcutFor: unreadable request', () => {
       undefined,
       undefined,
     ])
-    expect(['a', 'd', 's'].map((key) => shortcutFor('edit', key, false, false))).toEqual([undefined, 'deny', undefined])
+    expect(['a', 'd', 'e'].map((key) => shortcutFor('edit', key, false, false))).toEqual([undefined, 'deny', undefined])
   })
 })

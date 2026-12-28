@@ -1208,7 +1208,8 @@ permission lists of the settings files itself, and the fourth button, "Itt mindi
 rule; see "App rules" in §7.)
 
 **Session rule (added 2026-11-28, unmeasured until the owner's live test).** The third rule
-button, "Sessionszabály" (key S, the letter the edit kind already uses for its session option;
+button, "Sessionszabály" (key S; the edit kind's session option had the same letter until
+2026-12-28, now E, because S opens an editor here and decided at once there;
 since 2026-11-30 the three rule buttons sit in one box titled "Szabály" and show only their scope,
 "Session", "Projekt", "Gép", so the tool row fits on one line),
 sends the same `addRules` entry with `destination: 'session'`. The hooks reference
