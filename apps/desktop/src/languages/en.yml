@@ -302,6 +302,7 @@ messages:
   status.checked: "checked: {ago}"
   status.reconnecting: "connection lost, reconnecting…"
   status.daemonStopped: "the daemon stopped, restart the app"
+  overlay.jumpFailed: "No window came up for {name}. Space shows its conversation here."
   overlay.crashed: "The overlay ran into an error: {error}"
   overlay.crashedRetries: "The overlay ran into an error: {error}. It tries again at the next state update."
   decision.unrenderable: "The request cannot be shown."

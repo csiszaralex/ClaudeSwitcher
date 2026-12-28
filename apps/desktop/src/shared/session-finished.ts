@@ -89,7 +89,7 @@ export function unreadAnswerAt(view: AnswerView, seen: SeenFinishes): number | u
 
 /**
  * Records that the user has seen a session's finish: `main/index.ts` calls it whenever the user
- * opens the session from the overlay (`focusSession`), whether or not a window came to the front,
+ * opens the session from the overlay (`focusSession`, once its window came to the front)
  * or its peek (`OVERLAY_CHANNELS.seeFinish`), and when the session's VS Code tab stayed in front
  * (`main/seen-elsewhere.ts` `createSeenWatch`).
  * Per session and `stoppedAt`: the next finish of the session has a new `stoppedAt`, so it counts as
