@@ -910,6 +910,37 @@ describe("an MCP server's form", () => {
     expect(api.decide).toHaveBeenCalledExactlyOnceWith(FORM.id, { type: 'deny', message: '' })
   })
 
+  it('is sent by Ctrl+Enter from the list too, which never jumps', async () => {
+    const overlay = await renderOverlay(setup())
+    const { api, user } = overlay
+    arm(overlay)
+    await user.type(field('Name'), 'Spring')
+    await user.keyboard('{Escape}{Control>}{Enter}{/Control}')
+    // The platform and the days are missing: the first of them gets the focus.
+    expect(document.activeElement).toBe(field('Platform'))
+    expect(api.decide).not.toHaveBeenCalled()
+    await user.selectOptions(field('Platform'), 'Meta')
+    await user.click(field('Wed'))
+    await user.keyboard('{Escape}')
+    fireEvent.keyDown(document.body, { key: 'Enter', ctrlKey: true, repeat: true })
+    expect(api.decide).not.toHaveBeenCalled()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(api.decide).toHaveBeenCalledTimes(1)
+    expect(api.focusSession).not.toHaveBeenCalled()
+  })
+
+  it('takes Enter from the list back into a started form, and jumps from an untouched one', async () => {
+    const overlay = await renderOverlay(setup())
+    const { api, user } = overlay
+    arm(overlay)
+    await user.keyboard('{Enter}')
+    expect(api.focusSession).toHaveBeenCalledTimes(1)
+    await user.keyboard('{Tab}Spring{Escape}{Enter}')
+    expect(document.activeElement).toBe(field('Name'))
+    expect(field('Name')).toHaveProperty('value', 'Spring')
+    expect(api.focusSession).toHaveBeenCalledTimes(1)
+  })
+
   it("keeps the list's keys from acting on a check box and on a button of the form", async () => {
     const overlay = await renderOverlay(setup())
     const { api, user, settle } = overlay
@@ -1406,6 +1437,25 @@ describe('the question form', () => {
     // Back in, the form is where it was left.
     await user.keyboard('{Tab}')
     expect(shownQuestion()).toBe(tests.question)
+  })
+
+  it('sends by Ctrl+Enter from the list after a click, and goes to the question while an answer is missing', async () => {
+    const one = questionRequest(1, [name])
+    const { api, user, show, armKeys } = await renderOverlay({ sessions: [session(1, 'alpha')], decisions: [one] })
+    armKeys()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(document.activeElement).toBe(optionBox())
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByText('béta'))
+    expect(document.activeElement).toBe(document.body)
+    // Right after a show the form may be another one than the user means.
+    await show()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(api.decide).not.toHaveBeenCalled()
+    armKeys()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(api.decide).toHaveBeenCalledExactlyOnceWith(one.id, { type: 'answer', answers: { 'Mi legyen a neve?': 'béta' } })
+    expect(api.focusSession).not.toHaveBeenCalled()
   })
 
   it('takes the focus out of the form when the overlay appears again, so the first keys are the list keys', async () => {
