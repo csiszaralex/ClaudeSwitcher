@@ -6,6 +6,10 @@
 export interface MessageParams {
   'action.allow': undefined
   'action.deny': undefined
+  'action.link-again': undefined
+  'action.link-decline': undefined
+  'action.link-done': undefined
+  'action.link-open': undefined
   'action.rule-app': undefined
   'action.rule-machine': undefined
   'action.rule-project': undefined
@@ -59,9 +63,13 @@ export interface MessageParams {
   'decision.invalid': undefined
   'decision.invalidId': undefined
   'decision.kind.edit': undefined
+  'decision.kind.link': undefined
   'decision.kind.plan': undefined
   'decision.kind.question': undefined
   'decision.kind.tool': undefined
+  'decision.linkHost': undefined
+  'decision.linkOpenFailed': undefined
+  'decision.linkRefused': undefined
   'decision.malformedReply': undefined
   'decision.moreLines': { count: number; shown: string | number }
   'decision.preview': undefined
@@ -319,9 +327,11 @@ export interface MessageParams {
   'question.submit': undefined
   'question.tab': { number: string | number }
   'refusal.answer-needs-question': undefined
+  'refusal.hand-over-needs-link': undefined
   'refusal.host-exited': undefined
   'refusal.host-no-reply': undefined
   'refusal.host-not-running': undefined
+  'refusal.link-answer-unsupported': undefined
   'refusal.missing-answer': { subject: string | number }
   'refusal.plan-approval-unsupported': undefined
   'refusal.plan-deny-needs-feedback': undefined
@@ -336,6 +346,8 @@ export interface MessageParams {
   'refusal.unreadable-request': undefined
   'row.answer': undefined
   'row.answerTitle': undefined
+  'row.linkOpened': undefined
+  'row.linkOpenedTitle': undefined
   'row.otherName': { name: string | number }
   'row.pendingBadge': { count: number }
   'row.pendingCountTitle': undefined

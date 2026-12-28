@@ -6,6 +6,7 @@
  */
 export * from './decision.js'
 export * from './decision-response.js'
+export * from './elicitation.js'
 export * from './guards.js'
 export * from './hook-contract.js'
 export * from './app-rule.js'

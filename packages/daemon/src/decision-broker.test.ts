@@ -1,5 +1,5 @@
 import { PERMISSION_RELEASE_AFTER_MS, type HookDecisionBody, type UserDecision } from '@claudeswitcher/core'
-import { hookPayload, parsedPayload } from '@claudeswitcher/core/testing'
+import { hookPayload, parsedLink, parsedPayload } from '@claudeswitcher/core/testing'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ABSENT_SESSION_GRACE_MS,
@@ -82,7 +82,7 @@ describe('DecisionBroker', () => {
     expect(broker.decide(view!.id, { type: 'allow' })).toEqual({ ok: true })
     await flush()
     expect(held.done).toBe(true)
-    expect(held.value?.hookSpecificOutput.decision).toEqual({ behavior: 'allow' })
+    expect(held.value?.hookSpecificOutput).toHaveProperty('decision', { behavior: 'allow' })
     expect(broker.views()).toEqual([])
   })
 
@@ -106,7 +106,7 @@ describe('DecisionBroker', () => {
     expect(broker.decide(view!.id, { type: 'deny', message: 'nem' }).ok).toBe(true)
     expect(broker.decide(view!.id, { type: 'allow' }).ok).toBe(false)
     await flush()
-    expect(held.value?.hookSpecificOutput.decision).toEqual({ behavior: 'deny', message: 'nem' })
+    expect(held.value?.hookSpecificOutput).toHaveProperty('decision', { behavior: 'deny', message: 'nem' })
   })
 
   it('recognises a decision made in VS Code by the PostToolUse of the same call', async () => {
@@ -563,7 +563,7 @@ describe('DecisionBroker: an AutoDecider', () => {
     const held = observe(broker.hold(request))
     await flush()
 
-    expect(held.value?.hookSpecificOutput.decision).toEqual({ behavior: 'allow' })
+    expect(held.value?.hookSpecificOutput).toHaveProperty('decision', { behavior: 'allow' })
     expect(broker.views()).toEqual([])
     // One emit, the resolved one, with the request already gone: nothing read it as pending.
     expect(seen).toEqual([0])
@@ -713,6 +713,57 @@ describe('DecisionBroker.onClose', () => {
     broker.answeredElsewhere(new Map([[request.sessionId, clock.now() - BUSY_SETTLE_MS + 1]]))
     broker.answeredElsewhere(new Map([['another-session', askedAt + 1]]))
     expect(broker.views()).toHaveLength(1)
+  })
+
+  it("keeps a held link while the registry says busy: the session shows no prompt of its own meanwhile", () => {
+    const clock = fakeClock()
+    const { broker } = closing(clock)
+    const link = parsedLink()
+    void broker.hold(link)
+    const later = clock.now() + 1
+    clock.advance(5_000)
+    broker.answeredElsewhere(new Map([[link.sessionId, later]]))
+    expect(broker.views()).toHaveLength(1)
+  })
+
+  it("hands a link over with an empty answer and no row left, as nobody's decision", async () => {
+    const { broker, reasons } = closing(fakeClock())
+    const answer = observe(broker.hold(parsedLink()))
+    const changes: DecisionChange[] = []
+    broker.onChange((change) => changes.push(change))
+    expect(broker.decide(broker.views()[0]!.id, { type: 'hand-over' })).toEqual({ ok: true })
+    await flush()
+    expect(answer).toEqual({ done: true, value: undefined })
+    expect(broker.views()).toEqual([])
+    expect(reasons).toEqual(['released'])
+    // Neither resolved nor aborted: the session's own card is the wait now.
+    expect(changes).toEqual([{ abortedSessionId: undefined }])
+  })
+
+  it('hands a link over by itself at the time limit', async () => {
+    const clock = fakeClock()
+    const { broker, reasons } = closing(clock)
+    const answer = observe(broker.hold(parsedLink()))
+    clock.advance(PERMISSION_RELEASE_AFTER_MS)
+    await flush()
+    expect(answer).toEqual({ done: true, value: undefined })
+    expect(broker.views()).toEqual([])
+    expect(reasons).toEqual(['released'])
+  })
+
+  it.each([
+    [{ type: 'allow' } as const, 'accept', true],
+    [{ type: 'deny', message: '' } as const, 'decline', false],
+  ])('answers a link: %o', async (decision, action, allowed) => {
+    const { broker } = closing(fakeClock())
+    const link = parsedLink()
+    const answer = observe(broker.hold(link))
+    const changes: DecisionChange[] = []
+    broker.onChange((change) => changes.push(change))
+    broker.decide(broker.views()[0]!.id, decision)
+    await flush()
+    expect(answer.value).toEqual({ hookSpecificOutput: { hookEventName: 'Elicitation', action } })
+    expect(changes).toEqual([{ abortedSessionId: undefined, resolvedSessionId: link.sessionId, allowed }])
   })
 
   it('keeps a subagent\'s request, and every one while the session has several', () => {

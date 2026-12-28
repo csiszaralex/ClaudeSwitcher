@@ -1,6 +1,6 @@
 import { t } from '../shared/i18n.js'
 import { AUTO_ACCEPT_HOLD_MS } from './auto-accept-hold.js'
-import { ACTION_BUTTONS } from './decision-actions.js'
+import { ACTION_BUTTONS, OPENED_LINK_BUTTONS } from './decision-actions.js'
 import { EXCLUDED_TEXT } from './list-cleanup.js'
 import { searchKeysLabel } from './session-search.js'
 import { RULES_KEY } from './settings-keys.js'
@@ -46,9 +46,9 @@ export interface KeyHelpGroup {
   note?: string
 }
 
-/** The decision panel's key letters, upper case as its buttons show them, each once (`ACTION_BUTTONS`). */
+/** The decision panel's key letters, upper case as its buttons show them, each once (`ACTION_BUTTONS`, `OPENED_LINK_BUTTONS`). */
 export function panelLetters(): string {
-  const letters = Object.values(ACTION_BUTTONS).flatMap((buttons) => buttons.map((button) => button.key.toUpperCase()))
+  const letters = [...Object.values(ACTION_BUTTONS), OPENED_LINK_BUTTONS].flatMap((buttons) => buttons.map((button) => button.key.toUpperCase()))
   return [...new Set(letters)].join(' ')
 }
 

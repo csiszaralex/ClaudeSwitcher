@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { onTestFinished } from 'vitest'
 import { parsePermissionRequest, type PermissionRequestInfo } from './decision.js'
+import { parseElicitation } from './elicitation.js'
 import { isRecord } from './guards.js'
 import type { ProcessProbe } from './liveness.js'
 import { sessionsDir } from './paths.js'
@@ -42,6 +43,31 @@ export function hookPayload(name: string): Record<string, unknown> {
 export function parsedPayload(name: string): PermissionRequestInfo {
   const info = parsePermissionRequest(hookPayload(name))
   if (info === undefined) throw new Error(`fixture ${name} did not parse`)
+  return info
+}
+
+/**
+ * An Elicitation hook body for an MCP server's link: the fields measured with the VS Code extension
+ * (design doc, "An MCP server's request"), every value invented; `overrides` replaces single fields.
+ */
+export function elicitationPayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    session_id: '3d5b8f20-6a17-4c9e-b2d4-8e0f1a2b3c4d',
+    cwd: 'p:\\proj\\alpha',
+    hook_event_name: 'Elicitation',
+    mcp_server_name: 'ads',
+    message: 'Approve the change with your code.',
+    mode: 'url',
+    url: 'https://approve.example.com/a/1?token=invented',
+    elicitation_id: 'elicitation-1',
+    ...overrides,
+  }
+}
+
+/** `elicitationPayload`, parsed: a held `link` request. */
+export function parsedLink(overrides: Record<string, unknown> = {}): PermissionRequestInfo {
+  const info = parseElicitation(elicitationPayload(overrides))
+  if (info === undefined) throw new Error('the elicitation did not parse')
   return info
 }
 

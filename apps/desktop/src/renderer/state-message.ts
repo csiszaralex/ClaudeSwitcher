@@ -13,6 +13,11 @@ function isQuestion(value: unknown): boolean {
   )
 }
 
+/** The link of a `link` request (core `elicitation.ts` `RequestLink`). */
+function isLink(value: unknown): boolean {
+  return isRecord(value) && typeof value['url'] === 'string' && typeof value['host'] === 'string'
+}
+
 /**
  * A pending decision from the daemon. Only what the panel can safely display gets through: a bad
  * element silently drops out here instead of throwing at render time, where an ErrorBoundary would
@@ -39,6 +44,8 @@ function isDecision(value: unknown): value is PendingDecisionView {
     // Required: from it the panel decides whether to offer allowing. A missing flag must not count as readable.
     typeof value['readable'] === 'boolean' &&
     isDecisionKind(value['kind']) &&
+    // Required for a `link`: the panel names its host, and opens it by the request's id (main `link-request.ts`).
+    (value['kind'] !== 'link' || isLink(value['link'])) &&
     Array.isArray(questions) &&
     questions.every(isQuestion) &&
     Array.isArray(rules) &&
@@ -171,6 +178,8 @@ export function sanitizeState(payload: unknown): DaemonState | undefined {
         // Optional: comes from the registry record when it is there. If present, a string, the raw
         // `entrypoint` value.
         optionalString(view['entrypoint']) &&
+        // Optional: what the registry says it waits for, for the marker (`sessionState`).
+        optionalString(view['waitingFor']) &&
         // Optional: the registry's pipe. If present, a string: the links between the sessions
         // (`shared/prompt-links.ts`) compare it with the senders' pipes.
         optionalString(view['messagingSocketPath']) &&

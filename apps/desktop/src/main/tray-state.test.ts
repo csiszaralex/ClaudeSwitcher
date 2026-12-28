@@ -65,6 +65,12 @@ describe('trayState', () => {
     expect(trayState(input([waiting], [held('question')])).wait).toBe('choice')
   })
 
+  it("shows a choice for an MCP server's link until it is opened, and for a form in the session's own prompt", () => {
+    expect(trayState(input([waiting], [held('link')])).wait).toBe('choice')
+    expect(trayState(input([waiting], [{ ...held('link'), linkOpened: true }])).wait).toBe('yes-no')
+    expect(trayState(input([{ ...waiting, waitingFor: 'input needed' }], [])).wait).toBe('choice')
+  })
+
   it('ignores a released choice request', () => {
     const state = trayState(input([waiting], [released('question'), held('edit')]))
     expect(state.wait).toBe('yes-no')

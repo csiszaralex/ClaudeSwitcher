@@ -58,6 +58,10 @@ interface Props {
   keyHistory: RefObject<KeyHistory>
   /** The question form's focus, for App's Tab and show (`QuestionForm`); `null` while no form shows. */
   questionFocus: RefObject<QuestionFocus | null>
+  /** When the user opened this `link` request's link from here (App's `openedLinks`); else `undefined`. */
+  linkOpenedAt: number | undefined
+  /** The main process opened the request's link in the browser: App marks the request. */
+  onLinkOpened: () => void
   /** The daemon accepted the decision: from this App steps the selection or hides the overlay. */
   onDecided: () => void
   /** Jumps to the session's window (VS Code or its terminal): the native prompt is there all along. */
@@ -77,6 +81,8 @@ export function DecisionPanel({
   remoteControl,
   keyHistory,
   questionFocus,
+  linkOpenedAt,
+  onLinkOpened,
   onDecided,
   onJump,
 }: Props): JSX.Element {
@@ -88,13 +94,15 @@ export function DecisionPanel({
   // "Itt mindig" only where it can work (decision-actions.ts `offersAppRule`); its letter too.
   const appRule = offersAppRule(decision, source, session?.cwd)
 
-  /** Sends a decision to the main process; both of its calls answer a `DecideResult`. */
-  async function send(call: () => Promise<unknown>): Promise<void> {
+  const linkOpened = linkOpenedAt !== undefined
+
+  /** Sends a call to the main process; each answers a `DecideOutcome`. `done` runs when it was accepted. */
+  async function send(call: () => Promise<unknown>, done: () => void = onDecided): Promise<void> {
     setBusy(true)
     setError(undefined)
     try {
       const result = readDecideResult(await call())
-      if (result.ok) onDecided()
+      if (result.ok) done()
       else setError(result.reason)
     } catch (caught: unknown) {
       setError(errorMessage(caught))
@@ -115,6 +123,17 @@ export function DecisionPanel({
       case 'session-edits':
         void submit({ type: 'allow-session-edits' })
         return
+      case 'link-open':
+      case 'link-again':
+        // By the id: main reads the link from its own copy of the request (`main/link-request.ts`).
+        void send(() => window.claudeswitcher.openLink(decision.id), onLinkOpened)
+        return
+      case 'link-done':
+        void submit(ALLOW_DECISION)
+        return
+      case 'link-decline':
+        void submit({ type: 'deny', message: '' })
+        return
       case 'rule-app':
         if (appRule) setMode(action)
         return
@@ -128,10 +147,11 @@ export function DecisionPanel({
   }
 
   // Arming: the panel mounts again for every request (App's `key={decision.id}`), so this restarts
-  // on every new request. The overlay's appearance re-arms it through `keyHistory`.
+  // on every new request. The overlay's appearance re-arms it through `keyHistory`, and opening a
+  // link does too: A is "done" from then on, so a double A must not press it.
   const [mountArmedAt] = useState(() => armUntil(Date.now()))
   function armedAt(): number {
-    return Math.max(mountArmedAt, keyHistory.current.shownArmedAt)
+    return Math.max(mountArmedAt, keyHistory.current.shownArmedAt, linkOpenedAt === undefined ? 0 : armUntil(linkOpenedAt))
   }
   // The allowing buttons are disabled until armed: the second half of a double click lands on the
   // same spot and would press the next request's button. Deny, jump and cancel work unarmed too.
@@ -164,7 +184,7 @@ export function DecisionPanel({
       }
       const clock = { armedAt: armedAt(), lastTypedAt: keyHistory.current.lastTypedAt, now: Date.now() }
       if (!shortcutAllowed(key, clock)) return
-      const action = shortcutFor(decision.kind, event.key, decision.readable, appRule)
+      const action = shortcutFor(decision.kind, event.key, decision.readable, appRule, linkOpened)
       if (action === undefined) return
       event.preventDefault()
       run(action)
@@ -340,6 +360,14 @@ export function DecisionPanel({
       }
       case 'edit':
         return <div className="decision-row">{ACTION_BUTTONS.edit.map((button) => actionButton(button))}</div>
+      case 'link':
+        // The jump hands the request over (main `handOverLinks`), so Claude Code's own card is there.
+        return (
+          <div className="decision-row">
+            {buttonsFor('link', false, linkOpened).map((button) => actionButton(button))}
+            <JumpButton host={source.host} onJump={onJump} />
+          </div>
+        )
       case 'question':
         // An unreadable question cannot be answered (the daemon would reject it too), but the row
         // must not be a dead end: the native prompt is there (VS Code or terminal), or the session

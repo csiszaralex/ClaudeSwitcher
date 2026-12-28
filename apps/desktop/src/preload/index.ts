@@ -50,6 +50,7 @@ const api: ClaudeSwitcherApi = {
   stopTask: (sessionId, taskId) => ipcRenderer.invoke(OVERLAY_CHANNELS.stopTask, sessionId, taskId),
   hide: () => ipcRenderer.invoke(OVERLAY_CHANNELS.hide),
   decide: (id, decision) => ipcRenderer.invoke(OVERLAY_CHANNELS.decide, id, decision),
+  openLink: (requestId) => ipcRenderer.invoke(OVERLAY_CHANNELS.openLink, requestId),
   allowWithAppRule: (requestId, rules) => {
     const payload: AllowWithAppRulePayload = { requestId, rules }
     return ipcRenderer.invoke(OVERLAY_CHANNELS.allowWithAppRule, payload)

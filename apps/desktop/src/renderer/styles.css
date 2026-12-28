@@ -387,6 +387,8 @@ body {
 }
 /* It stands above the command (DecisionContent): the gap below it comes from the command's top margin. */
 .decision-description { margin: 8px 0 0; color: var(--text-soft); }
+/* The host of an MCP server's link: it wraps, so the end of a long host (the part that counts) shows. */
+.decision-link { margin: 8px 0 0; color: var(--text-soft); overflow-wrap: anywhere; }
 /* A git call's plain line (git-explain.ts): quieter than the description (smaller, fainter, the
    lines of one command close together), since a command can make many git calls. A dangerous one is
    a `.decision-warning` instead and stays loud. */

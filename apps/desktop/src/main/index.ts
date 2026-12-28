@@ -80,6 +80,7 @@ import { readInstanceRecord, removeInstanceRecord, writeInstanceRecord } from '.
 import { createHandleFrom } from './ipc-handle.js'
 import { createLanguageService } from './languages.js'
 import { rendererLocation } from './ipc-sender.js'
+import { handOverLinks, openLinkHandler } from './link-request.js'
 import { ensureLogFile, installFileLog } from './log-file.js'
 import { createNotifier } from './notifier.js'
 import { openRulesHandler, openSettingsHandler } from './overlay-open.js'
@@ -110,6 +111,7 @@ import { stopWithin } from './shutdown.js'
 import { loadOrCreateToken } from './token.js'
 import { createToaster } from './toast.js'
 import { createTray } from './tray.js'
+import { markOpenedLinks } from '../shared/request-kind.js'
 import { trayState } from './tray-state.js'
 import { INTEGRATION_RECHECK_MS, statusLines } from './status-lines.js'
 import {
@@ -758,6 +760,25 @@ async function startApp(): Promise<void> {
     (reason) => ({ ok: false, reason }),
   )
 
+  // An MCP server's link (`link-request.ts`): opened only here, on the user's own key or click. The
+  // opened ones, by request id, for the tray's colour (`syncTray`); the overlay keeps its own.
+  const openedLinks = new Set<string>()
+  handleFrom(
+    RENDERER,
+    OVERLAY_CHANNELS.openLink,
+    openLinkHandler({
+      state: () => running.state(),
+      open: (url) => shell.openExternal(url),
+      opened: (requestId) => {
+        openedLinks.add(requestId)
+      },
+      hide: () => {
+        overlay.hide()
+      },
+    }),
+    (reason) => ({ ok: false, reason }),
+  )
+
   handleFrom(
     RENDERER,
     OVERLAY_CHANNELS.focusSession,
@@ -774,6 +795,8 @@ async function startApp(): Promise<void> {
       // Before the window comes up: until it shows this session's tab, the tab active before in that
       // window must not count as seen by the watch (`SEEN_JUMP_HOLD_MS`).
       const jumpedAt = Date.now()
+      // Before the window comes up, so Claude Code's own card for a held link is there on arrival.
+      handOverLinks(running.state(), view.sessionId, (id, decision) => running.decide(id, decision))
       seenWatch.jumpedTo(view.sessionId, jumpedAt)
       // Focus first, hide the overlay only afterwards. Windows allows SetForegroundWindow only to
       // the process currently in the foreground: hiding the overlay would take that right away, and
@@ -1322,7 +1345,8 @@ async function startApp(): Promise<void> {
     const ruleCounts = allowCount.observe('app-rule', state, now)
     if (ruleCounts.restarted.length > 0 || ruleCounts.gone.length > 0) pushAutoAccept()
     const excluded = excludedSessions.quietFinishes(state.sessions)
-    tray.setState(trayState({ ...state, acknowledged: finishesSeen, excluded, muted: excludedSessions.muted(), now }))
+    const decisions = markOpenedLinks(state.decisions, openedLinks)
+    tray.setState(trayState({ ...state, decisions, acknowledged: finishesSeen, excluded, muted: excludedSessions.muted(), now }))
     // The finish marks to keep, from this tick's state and the seen marks: a change since the last
     // write is written within KEPT_FINISHES_WRITE_DELAY_MS (`kept-finishes.ts`).
     keptFinishes.observe(keptFinishesOf(state.sessions, finishesSeen, carried))

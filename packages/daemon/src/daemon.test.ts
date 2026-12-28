@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, utimes, writeFile } from 'node:fs/promises'
 import { connect } from 'node:net'
 import path from 'node:path'
-import { fakeProbe, hookPayload, tempDir, writeSessionRecord } from '@claudeswitcher/core/testing'
+import { fakeProbe, elicitationPayload, hookPayload, tempDir, writeSessionRecord } from '@claudeswitcher/core/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ACK_TIMEOUT_MS } from './ack-watch.js'
 import { BUSY_SETTLE_MS, systemClock } from './decision-broker.js'
@@ -724,6 +724,13 @@ describe('startDaemon: diagnostics', () => {
     await postHook(daemon, '/hooks/lifecycle/stop', { session_id: 'sid-100', cwd: 'c' })
     for (const run of ackTimers.splice(0)) run()
     expect(events.filter(({ kind }) => kind === 'unacknowledged')).toHaveLength(1)
+
+    // A link's answer changes no status of its busy session: it is not waited for at all.
+    const response = postHook(daemon, '/hooks/elicitation', elicitationPayload({ session_id: 'sid-100' }))
+    const [link] = await waitFor(() => daemon.state().decisions)
+    daemon.decide(link!.id, { type: 'allow' })
+    await response
+    expect(ackTimers).toEqual([])
   })
 })
 

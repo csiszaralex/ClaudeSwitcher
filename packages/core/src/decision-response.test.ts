@@ -7,11 +7,13 @@ import {
   type DecisionResult,
   type UserDecision,
 } from './decision-response.js'
-import { hookPayload, parsedPayload } from './testing.js'
+import { hookPayload, parsedLink, parsedPayload } from './testing.js'
 
 function decisionOf(result: DecisionResult): Record<string, unknown> {
   if (!result.ok) throw new Error(`expected ok, got: ${result.reason}`)
-  return result.body.hookSpecificOutput.decision
+  const output = result.body?.hookSpecificOutput
+  if (output?.hookEventName !== 'PermissionRequest') throw new Error('expected a PermissionRequest answer')
+  return output.decision
 }
 
 const bash = parsedPayload('permissionRequest_bash')
@@ -19,6 +21,40 @@ const write = parsedPayload('permissionRequest_write')
 const mcp = parsedPayload('permissionRequest_mcp')
 const askMulti = parsedPayload('permissionRequest_askMulti')
 const plan = parsedPayload('permissionRequest_plan')
+
+describe('buildHookResponse: a link', () => {
+  const link = parsedLink()
+
+  it('answers done and decline in the measured Elicitation envelope, and a hand-over without a body', () => {
+    expect(buildHookResponse(link, { type: 'allow' })).toEqual({
+      ok: true,
+      body: { hookSpecificOutput: { hookEventName: 'Elicitation', action: 'accept' } },
+    })
+    expect(buildHookResponse(link, { type: 'deny', message: '' })).toEqual({
+      ok: true,
+      body: { hookSpecificOutput: { hookEventName: 'Elicitation', action: 'decline' } },
+    })
+    expect(buildHookResponse(link, { type: 'hand-over' })).toEqual({ ok: true, body: undefined })
+  })
+
+  it('refuses every other answer to a link, and a hand-over of anything else', () => {
+    const others: UserDecision[] = [
+      { type: 'allow-session-edits' },
+      { type: 'answer', answers: {} },
+      { type: 'allow-with-rules', rules: [{ toolName: 'Bash' }], destination: 'session' },
+    ]
+    for (const decision of others) {
+      expect(buildHookResponse(link, decision), decision.type).toMatchObject({ ok: false, code: 'link-answer-unsupported' })
+    }
+    for (const request of [bash, write, askMulti, plan]) {
+      expect(buildHookResponse(request, { type: 'hand-over' })).toMatchObject({ ok: false, code: 'hand-over-needs-link' })
+    }
+  })
+
+  it('reads a hand-over from the IPC', () => {
+    expect(parseUserDecision({ type: 'hand-over', extra: 1 })).toEqual({ type: 'hand-over' })
+  })
+})
 
 describe('buildHookResponse', () => {
   it('wraps every decision in the measured PermissionRequest envelope', () => {

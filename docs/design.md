@@ -804,6 +804,26 @@ HTTP hook configuration (unchanged):
 The default timeout is 600 s. Since the native prompt stays after the timeout too, the timeout
 limits only how long the app can decide, not how long the user can.
 
+#### An MCP server's request (measured 2026-12-28, Claude Code 2.1.357 and 2.1.358, VS Code)
+
+An MCP server can ask the user for something in the middle of a tool call (an elicitation). Claude
+Code runs an `Elicitation` hook for it before its own card, also as an HTTP hook, in VS Code and
+headless.
+
+- **The input**, besides the common fields: `mcp_server_name`, `message`, `mode`, and for
+  `mode: "url"` the `url` and the `elicitation_id`; for `mode: "form"` a `requested_schema`.
+- **While the hook is held, VS Code shows no card**, only its blinking dot, and the registry stays
+  `busy`. This is unlike the `PermissionRequest`, whose prompt is there all the time. On an empty 200
+  the card appears and the registry turns `waiting` (`waitingFor: "input needed"`) within about 30 ms.
+- **The answer** `{"hookSpecificOutput": {"hookEventName": "Elicitation", "action": "accept"}}`
+  gives the server `{"action": "accept"}`, the same as the card's "I'm done, continue".
+- Stop or Esc while the hook is held closes its connection at once, and the server gets `cancel`.
+- The hook could fill in a form too (`content`), but Claude Code does not check that content against
+  the schema: a too short text and a missing required field went through.
+
+So the app holds a link only, with a way to hand it over (§5, "An MCP server's link"); a form goes
+straight to the card.
+
 ### 3.5 Limits: `/usage` and the statusLine of terminal sessions
 
 > **History.** The first limit display (the monitor milestone) installed a statusLine into the
@@ -1027,7 +1047,8 @@ phone.
   - Remote Control is a cloud service (§3.7).
 
 So the user's answers reach a session only through the hooks Claude Code asks: `PermissionRequest`
-(§3.4), which carries the decision of a permission request or a question.
+(§3.4), which carries the decision of a permission request or a question, and `Elicitation`, which
+carries the answer to an MCP server's request.
 
 ## 4. Architecture
 
@@ -1140,7 +1161,7 @@ Three inputs feed one state machine:
 1. **Discovery**: polling `sessions/*.json` + `ide/*.lock` (§7, `POLL_INTERVAL_MS`), liveness by
    pid + `procStart`, pairing by `cwd` ⊂ `workspaceFolders`.
 2. **Status**: tailing the transcript `.jsonl` → what it is doing right now.
-3. **Events**: the hooks: `PermissionRequest` (holds a decision), `PostToolUse` /
+3. **Events**: the hooks: `PermissionRequest` and `Elicitation` (hold a decision), `PostToolUse` /
    `PostToolUseFailure` / `PreToolUse` / `SubagentStop` (detecting a native decision),
    `Notification` (signals), `Stop` / `StopFailure` / `SessionEnd` (lifecycle). The full list:
    `hook-contract.ts` `HOOK_CONTRACT`.
@@ -1206,6 +1227,32 @@ disappears; a click that arrives meanwhile is a no-op. After a release the row s
 with the "Ugrás a VS Code-ba" (jump to VS Code) button ("Ugrás a terminálhoz" for a terminal session,
 "Ugrás a sessionhöz" for an unknown source: `shared/request-source.ts` `sessionHost`).
 
+### An MCP server's link (2026-12-28)
+
+A server can ask the user to open a link, for example to approve a change with a one-time code. The
+`Elicitation` hook (§3.4) is held as a request of the kind `link` (core `elicitation.ts`
+`parseElicitation`), and the panel shows the server, its message and the link's whole host.
+
+- **A opens it** in the browser and the overlay hides; the row gets the tag `megnyitva`. On the first
+  show after that the row is selected, and **A is now "done"** (`accept`). It is armed again after the
+  opening, so a double A cannot say done. O opens the link again, D declines.
+- **The colour** (the owner's request): burgundy, a choice, until the link is opened, since it is more
+  than a yes or a no; then orange, since only "done" is left (`shared/request-kind.ts`
+  `asksForChoice`). A form or a link open in Claude Code's own card is burgundy too: the registry's
+  `waitingFor: "input needed"` tells (`INPUT_NEEDED`). That value was measured only for these; if
+  another prompt uses it, its row is burgundy as well.
+- **The hand-over.** Claude Code shows no card while the hook is held, so the app has to let go before
+  the user can answer there: a jump to the session does it (main `link-request.ts` `handOverLinks`),
+  and so does the 590 s limit. The hook gets the empty 200 and the row's request goes away (no ◆): the
+  registry then shows the session waiting. The broker does not count it as the app's answer.
+- **Safety.** Only `https` opens, and `http` on this machine (`localhost`, `127.0.0.1`, `[::1]`); no
+  link with a user name or a password in it (core `openableLink`). Any other link is not held. The main
+  process reads the link from its own copy of the request and checks it again, so the renderer sends
+  only an id. It opens only on the user's key or click, and neither the auto-accept mode nor an app
+  rule ever takes it.
+- `answeredElsewhere` leaves a link alone: the session is `busy` all the while, so that says nothing.
+  For the same reason its answer is not watched for an acknowledgement (`ack-watch.ts`).
+
 ## 6. ~~Presence policy~~: removed
 
 In the original design holding would have taken the native prompt away from the phone, so the
@@ -1229,7 +1276,7 @@ Not IO-free; the Node-free part is available through the `/browser` entry point 
 - **`DecisionModel`** (new in the approve milestone): pure functions for the two ends of a
   decision:
   - *classification*: `PermissionRequest` → `{ kind: 'tool' | 'edit' | 'question' | 'plan', … }`
-    (the table in §5), with the data to show (tool, input, questions, plan, the subagent that
+    (the table in §5; an MCP server's `Elicitation` is the kind `link`), with the data to show (tool, input, questions, plan, the subagent that
     asks);
   - *answer*: the user's decision → the hook's response JSON (`allow`/`deny`, `updatedInput`,
     `updatedPermissions`). The format of the question answers and of the rule destinations lives
@@ -1254,7 +1301,7 @@ Not IO-free; the Node-free part is available through the `/browser` entry point 
 
 - **`HookServer`**: binds to loopback only, a bearer token in the header, compared in constant
   time (`token-compare.ts`). The route paths come from the core's `HOOK_CONTRACT`; the
-  `PermissionRequest` gets a held response.
+  `PermissionRequest` and the `Elicitation` get a held response.
 - **`DecisionBroker`** (approve milestone): the owner of the `PendingDecision`s: creating them, an
   idempotent resolve, the release at 590 s. **The system's only real concurrent state machine**,
   so it is a separate module with a separate test suite. There is no lease timer; it recognises a

@@ -63,6 +63,7 @@ import {
 import { isPeekKey, PEEK_TEXT, peekRequest, peekScrollTop } from './peek.js'
 import { activeDecision, buildRows, panelRequest, pendingBadge, rowFolder, waitsOutsideApp } from './rows.js'
 import type { TaskStopReply } from '../shared/overlay-channels.js'
+import { markOpenedLinks } from '../shared/request-kind.js'
 import { pendingRowText } from '../shared/row-text.js'
 import { requestSource, type RequestSource, type SessionHost } from '../shared/request-source.js'
 import { isMuteKey } from './mute-mark.js'
@@ -198,10 +199,25 @@ export function App({
   // The session whose time bar shows under its row (Shift+Delete, Shift+Backspace, `UntilBar`), else `undefined`.
   const [untilBarId, setUntilBarId] = useState<string | undefined>()
 
+  // The MCP links the user opened from here (`link` requests, by request id), and when: their rows
+  // have a tag and their panel offers "done". In memory only: after a reload the link opens again.
+  const [openedLinks, setOpenedLinks] = useState<ReadonlyMap<string, number>>(new Map())
+  // The link opened last, until the next show, which selects its row while it is still held.
+  const returnToLink = useRef<PendingDecisionView | undefined>(undefined)
+
+  /** The main process opened the request's link and hides the overlay. */
+  function linkOpened(decision: PendingDecisionView): void {
+    returnToLink.current = decision
+    setOpenedLinks((current) => {
+      const held = new Set(latest.current.decisions.map((d) => d.id))
+      return new Map([...current].filter(([id]) => held.has(id))).set(decision.id, Date.now())
+    })
+  }
+
   // All rows: the sessions, plus a row of its own for each pending request whose session the
   // snapshot does not know yet, in the list's order (rows.ts), the ones back from a timed exclusion
   // with the due mark right after the requests (list-cleanup.ts `dueTimes`).
-  const allRows = buildRows(sessions, decisions, seenFinishes, dueTimes(exclusion), exclusion.muted)
+  const allRows = buildRows(sessions, markOpenedLinks(decisions, openedLinks), seenFinishes, dueTimes(exclusion), exclusion.muted)
   // What the list shows (list-cleanup.ts `listView`): the rows not in the excluded group, or while
   // the search is open its matches among them and then its matches in the group, in the same order;
   // then, while the search is closed, the group's header and, while it is open, its rows. The
@@ -355,12 +371,17 @@ export function App({
   }, [])
 
   // On show, jump to the session that has been waiting longest (or the one a clicked notification
-  // named, `preferred`), and the panel arms again: the
+  // named, `notified`, or on the first show after opening a link, that link's: "done" comes next),
+  // and the panel arms again: the
   // first keystroke could still go to the old selection. The signal is the main process's `show` event
   // (the reason is in `createOverlay` in the main process).
   useEffect(
     () =>
-      window.claudeswitcher.onShown((preferred) => {
+      window.claudeswitcher.onShown((notified) => {
+        const link = returnToLink.current
+        returnToLink.current = undefined
+        const linkHeld = link !== undefined && latest.current.decisions.some((d) => d.id === link.id)
+        const preferred = notified ?? (linkHeld ? link.sessionId : undefined)
         const armedAt = armUntil(Date.now())
         keyHistory.current.shownArmedAt = armedAt
         keyHistory.current.lastActedAt = Date.now()
@@ -379,7 +400,8 @@ export function App({
         pull.current = undefined
         // The show's own pick deals with the requests so far; only later ones pull (`trackArrivals`).
         arrivals.current = trackArrivals(latest.current.decisions)
-        // A notification's session stays selected: the second selection is only for the show's own pick.
+        // A notification's or an opened link's session stays selected: the second selection is only
+        // for the show's own pick.
         showSeen.current = preferred === undefined ? latest.current.seenFinishes : undefined
         setSelectedId((current) => selectOnShow(latest.current.rows, latest.current.decisions, current, preferred))
       }),
@@ -1045,6 +1067,11 @@ export function App({
                 {badge}
               </span>
             )}
+            {pending?.linkOpened === true && (
+              <span className="task-tag" title={t('row.linkOpenedTitle')}>
+                {t('row.linkOpened')}
+              </span>
+            )}
             {autoAllowed !== undefined && (
               <span className="auto-tag" title={autoTagTitle(autoAllowed)}>
                 {autoTagText(autoAllowed)}
@@ -1234,6 +1261,10 @@ export function App({
                 remoteControl={panel.row.session !== undefined && hasRemoteControl(panel.row.session)}
                 keyHistory={keyHistory}
                 questionFocus={questionFocus}
+                linkOpenedAt={openedLinks.get(panel.decision.id)}
+                onLinkOpened={() => {
+                  linkOpened(panel.decision)
+                }}
                 onDecided={() => {
                   afterDecision(panel.decision).catch((error: unknown) => {
                     console.error('[overlay] could not move on after the decision', error)

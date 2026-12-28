@@ -53,6 +53,8 @@ const REFUSAL_MESSAGES: Readonly<Record<RefusalCode, MessageKey>> = {
   'questions-unreadable': 'refusal.questions-unreadable',
   'unknown-question': 'refusal.unknown-question',
   'missing-answer': 'refusal.missing-answer',
+  'link-answer-unsupported': 'refusal.link-answer-unsupported',
+  'hand-over-needs-link': 'refusal.hand-over-needs-link',
   'request-closed': 'refusal.request-closed',
   'request-released': 'refusal.request-released',
   'host-not-running': 'refusal.host-not-running',

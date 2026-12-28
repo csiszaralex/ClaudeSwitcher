@@ -22,7 +22,8 @@ import { truncate } from '@claudeswitcher/core'
  * - `client-closed`: the hook client closed the connection (a native No or Esc, or the session's
  *   process died);
  * - `released`: the app answered it with the empty 200 after `PERMISSION_RELEASE_AFTER_MS`. Its row
- *   stays, and the end of the row counts once more, by one of the other reasons;
+ *   stays, and the end of the row counts once more, by one of the other reasons. A `link` counts only
+ *   once, its row goes, also when a jump to its session hands it over;
  * - `session-gone`: a released request whose session left the registry (`pruneAbsent`);
  * - `shutdown`: the daemon stopped (`releaseAll`).
  */

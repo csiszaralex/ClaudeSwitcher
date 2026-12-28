@@ -22,6 +22,13 @@ describe('sessionState', () => {
 
   it('is yes-no for a wait without a request of its own', () => {
     expect(sessionState('waiting', [], false)).toBe('yes-no')
+    expect(sessionState('waiting', [], false, 'permission prompt')).toBe('yes-no')
+  })
+
+  it("is choice while the session's own prompt shows an MCP server's form or link, but not over a request of the app", () => {
+    expect(sessionState('waiting', [], false, 'input needed')).toBe('choice')
+    expect(sessionState('waiting', [held('tool')], false, 'input needed')).toBe('yes-no')
+    expect(sessionState('waiting', [released('tool')], false, 'input needed')).toBe('released')
   })
 
   it('is working for a running session without requests', () => {

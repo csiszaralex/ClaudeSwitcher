@@ -116,6 +116,7 @@ export function showsSummary(request: {
       return request.released
     case 'tool':
     case 'edit':
+    case 'link':
       return true
   }
 }

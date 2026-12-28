@@ -24,7 +24,7 @@ const HOOK_PATH_PREFIX = '/hooks/'
 export const STATUS_LINE_PATH = '/statusline'
 
 /**
- * The `PermissionRequest` hook's timeout in seconds. It is the only hook that holds a decision: the
+ * The `PermissionRequest` and `Elicitation` hooks' timeout in seconds. Only these two hold a decision: the
  * DecisionBroker releases the request after `PERMISSION_RELEASE_AFTER_MS`, so the close always
  * comes from us, never from Claude Code's timeout.
  */
@@ -33,17 +33,17 @@ export const PERMISSION_REQUEST_TIMEOUT_S = 600
 /**
  * How long before the hook's timeout the broker releases a held request, with an empty 200. The
  * native prompt stays, and it can still be answered afterwards (measured: 2.5 minutes after the
- * release).
+ * release). For an `Elicitation` it is then that Claude Code's own card first appears.
  */
 export const PERMISSION_RELEASE_MARGIN_MS = 10_000
 
-/** When a held PermissionRequest is released: the hook's timeout minus the margin. */
+/** When a held request is released: the hook's timeout minus the margin. */
 export const PERMISSION_RELEASE_AFTER_MS = PERMISSION_REQUEST_TIMEOUT_S * 1000 - PERMISSION_RELEASE_MARGIN_MS
 
 /**
  * The installed hooks: event, route (the part after `/hooks/`) and timeout in seconds.
  *
- * All but `PermissionRequest` are display-only, with a short timeout. `PreToolUse`, `PostToolUse`
+ * All but `PermissionRequest` and `Elicitation` are display-only, with a short timeout. `PreToolUse`, `PostToolUse`
  * and `SubagentStop` are needed because a decision made in VS Code or on the phone can only be
  * recognised from them (design doc, section 7).
  *
@@ -60,6 +60,7 @@ export const HOOK_CONTRACT = [
   { event: 'Stop', route: 'lifecycle/stop', timeoutSeconds: 5 },
   { event: 'StopFailure', route: 'lifecycle/stop', timeoutSeconds: 5 },
   { event: 'PermissionRequest', route: 'permission-request', timeoutSeconds: PERMISSION_REQUEST_TIMEOUT_S },
+  { event: 'Elicitation', route: 'elicitation', timeoutSeconds: PERMISSION_REQUEST_TIMEOUT_S },
   { event: 'PreToolUse', route: 'pre-tool-use', timeoutSeconds: 5 },
   { event: 'PostToolUse', route: 'post-tool-use', timeoutSeconds: 5 },
   { event: 'PostToolUseFailure', route: 'post-tool-use', timeoutSeconds: 5 },

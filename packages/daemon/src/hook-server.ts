@@ -7,6 +7,7 @@ import {
   isRecord,
   lifecyclePath,
   nonEmptyString,
+  parseElicitation,
   parsePermissionRequest,
   type HookDecisionBody,
   type HookRoute,
@@ -35,6 +36,7 @@ export interface HookEvents {
   onNotification(event: NotificationEvent): void | Promise<void>
   onLifecycle(event: LifecycleEvent): void | Promise<void>
   /**
+   * A request to hold: a PermissionRequest, or an MCP server's link (`parseElicitation`).
    * The hook's answer: a decision, or `undefined` = no decision (an empty 200, the native prompt stays).
    * The `signal` is the hook client's connection: it aborts when the client disconnects before the answer.
    */
@@ -100,9 +102,9 @@ function toolUseEvent(b: Record<string, unknown>): ToolUseEvent | undefined {
 
 /**
  * The daemon's hook server. The display-only routes answer 200 with an empty body unconditionally:
- * an error of the server must never block a session. The PermissionRequest route holds the decision,
- * but on any error it also sends an empty 200. Measured: Claude Code takes that as "no decision", not
- * as a denial.
+ * an error of the server must never block a session. The PermissionRequest and Elicitation routes
+ * hold the decision, but on any error they also send an empty 200. Measured: Claude Code takes that
+ * as "no decision", not as a denial.
  */
 export function createHookApp(token: string, events: HookEvents, rawLogPath?: string): Hono {
   const app = new Hono()
@@ -207,24 +209,31 @@ export function createHookApp(token: string, events: HookEvents, rawLogPath?: st
     return c.body(null, 200)
   })
 
-  app.post(hookPath('permission-request'), async (c) => {
-    try {
-      const b = await body(c)
-      record(hookPath('permission-request'), b)
-      const request = parsePermissionRequest(b)
-      if (request === undefined) return c.body(null, 200)
-      // @hono/node-server aborts this signal when the connection closes before the answer is finished
-      // (cancelled in VS Code, the session's process died), tested with a real server.
-      const decision = await events.onPermissionRequest(request, c.req.raw.signal)
-      if (decision === undefined) return c.body(null, 200)
-      return c.body(JSON.stringify(decision), 200, { 'content-type': 'application/json' })
-    } catch (error) {
-      // Any error here is "no decision": the native prompt is there in VS Code and on the phone anyway,
-      // and Claude Code does not take a failing hook as a denial either (spike results R3, R4).
-      console.error('[hook] permission request failed', error)
-      return c.body(null, 200)
-    }
-  })
+  /** A route that holds its request until a decision; what `parse` leaves out gets an empty 200 at once. */
+  function heldRoute(route: HookRoute, parse: (b: Record<string, unknown>) => PermissionRequestInfo | undefined): void {
+    const path = hookPath(route)
+    app.post(path, async (c) => {
+      try {
+        const b = await body(c)
+        record(path, b)
+        const request = parse(b)
+        if (request === undefined) return c.body(null, 200)
+        // @hono/node-server aborts this signal when the connection closes before the answer is finished
+        // (cancelled in VS Code, the session's process died), tested with a real server.
+        const decision = await events.onPermissionRequest(request, c.req.raw.signal)
+        if (decision === undefined) return c.body(null, 200)
+        return c.body(JSON.stringify(decision), 200, { 'content-type': 'application/json' })
+      } catch (error) {
+        // Any error here is "no decision": the native prompt is there in VS Code and on the phone anyway,
+        // and Claude Code does not take a failing hook as a denial either (spike results R3, R4).
+        console.error(`[hook] ${route} failed`, error)
+        return c.body(null, 200)
+      }
+    })
+  }
+
+  heldRoute('permission-request', parsePermissionRequest)
+  heldRoute('elicitation', parseElicitation)
 
   displayRoute('pre-tool-use', (b) => {
     const event = toolUseEvent(b)

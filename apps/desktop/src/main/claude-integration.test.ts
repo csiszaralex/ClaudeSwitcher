@@ -78,6 +78,7 @@ describe('applyIntegration', () => {
   it('installs every contract hook event, including the blocking PermissionRequest', () => {
     const hooks = applyIntegration({}, OPTIONS).settings['hooks'] as Record<string, unknown>
     expect(Object.keys(hooks).sort()).toEqual([
+      'Elicitation',
       'Notification',
       'PermissionRequest',
       'PostToolUse',

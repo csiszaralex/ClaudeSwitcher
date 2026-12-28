@@ -14,7 +14,10 @@ export type ClaudeRuleAction = 'rule-session' | 'rule-project' | 'rule-machine'
  */
 export type RuleAction = ClaudeRuleAction | 'rule-app'
 
-export type DecisionAction = 'allow' | 'deny' | RuleAction | 'session-edits'
+/** The buttons of an MCP server's link (the kind `link`): open it, then done, open it again, or decline. */
+type LinkAction = 'link-open' | 'link-done' | 'link-again' | 'link-decline'
+
+export type DecisionAction = 'allow' | 'deny' | RuleAction | 'session-edits' | LinkAction
 
 /** One button of a decision's button row, with its key letter. */
 export interface ActionButton {
@@ -115,8 +118,12 @@ export function offersAppRule(
   )
 }
 
-/** The buttons a request's row shows: `ACTION_BUTTONS` of its kind, without "Itt mindig" unless `offersAppRule`. */
-export function buttonsFor(kind: DecisionKind, appRule: boolean): readonly ActionButton[] {
+/**
+ * The buttons a request's row shows: `ACTION_BUTTONS` of its kind, without "Itt mindig" unless
+ * `offersAppRule`; for a link the user has opened from here (`linkOpened`), `OPENED_LINK_BUTTONS`.
+ */
+export function buttonsFor(kind: DecisionKind, appRule: boolean, linkOpened = false): readonly ActionButton[] {
+  if (kind === 'link' && linkOpened) return OPENED_LINK_BUTTONS
   return ACTION_BUTTONS[kind].filter((button) => appRule || button.action !== 'rule-app')
 }
 
@@ -143,6 +150,18 @@ export function ruleScopeText(action: ClaudeRuleAction): string {
   }
 }
 
+const LINK_DECLINE_BUTTON = actionButton('link-decline', 'd', true)
+
+/**
+ * A link's row once the user has opened it: A is now "done", so opening and closing it take the same
+ * key. Every button of a link is armed, the decline too: it goes out at once, without a form.
+ */
+export const OPENED_LINK_BUTTONS: readonly ActionButton[] = [
+  actionButton('link-done', 'a', true),
+  actionButton('link-again', 'o', true),
+  LINK_DECLINE_BUTTON,
+]
+
 /**
  * The button row per kind, in display order; the keyboard shortcuts are the same table. A question
  * has none: only its form can answer it (it may not pass unanswered). A plan has none either: the
@@ -157,6 +176,7 @@ export const ACTION_BUTTONS: Readonly<Record<DecisionKind, readonly ActionButton
   ],
   question: [],
   plan: [],
+  link: [actionButton('link-open', 'a', true), LINK_DECLINE_BUTTON],
 }
 
 /**
@@ -164,9 +184,15 @@ export const ACTION_BUTTONS: Readonly<Record<DecisionKind, readonly ActionButton
  * `appRule`, `offersAppRule`). For an unreadable request (`readable === false`) only deny remains:
  * the core's `buildHookResponse` would reject allowing anyway.
  */
-export function shortcutFor(kind: DecisionKind, key: string, readable: boolean, appRule: boolean): DecisionAction | undefined {
+export function shortcutFor(
+  kind: DecisionKind,
+  key: string,
+  readable: boolean,
+  appRule: boolean,
+  linkOpened = false,
+): DecisionAction | undefined {
   const lower = key.toLowerCase()
-  const action = buttonsFor(kind, appRule).find((button) => button.key === lower)?.action
+  const action = buttonsFor(kind, appRule, linkOpened).find((button) => button.key === lower)?.action
   return readable || action === 'deny' ? action : undefined
 }
 
