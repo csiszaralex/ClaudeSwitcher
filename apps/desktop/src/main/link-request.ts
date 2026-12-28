@@ -1,4 +1,4 @@
-import { openableLink, type UserDecision } from '@claudeswitcher/core'
+import { isElicitation, openableLink, type UserDecision } from '@claudeswitcher/core'
 import type { DaemonState } from '@claudeswitcher/daemon'
 import type { HostDecideResult } from '../shared/decision-refusal.js'
 import { t } from '../shared/i18n.js'
@@ -6,7 +6,7 @@ import type { DecideOutcome } from '../shared/overlay-channels.js'
 
 /**
  * The main side of an MCP server's link (the kind `link`, core `elicitation.ts`): opening it in the
- * browser, and handing it over to Claude Code's own card when the user jumps to the session.
+ * browser, and handing it, or a server's form, over to Claude Code's own card when the user jumps to the session.
  */
 
 export interface OpenLinkDeps {
@@ -46,19 +46,19 @@ export function openLinkHandler(deps: OpenLinkDeps): (requestId: unknown) => Pro
 }
 
 /**
- * Hands every held `link` request of the session over, so Claude Code shows its own card there: while
+ * Hands every held `link` and `form` request of the session over, so Claude Code shows its own card there: while
  * the app holds one, the session shows nothing (measured, design doc). Not awaited by the jump; a
  * refusal (the request is gone) needs nothing.
  */
-export function handOverLinks(
+export function handOverElicitations(
   state: DaemonState,
   sessionId: string,
   decide: (requestId: string, decision: UserDecision) => Promise<HostDecideResult>,
 ): void {
   for (const request of state.decisions) {
-    if (request.sessionId !== sessionId || request.kind !== 'link') continue
+    if (request.sessionId !== sessionId || !isElicitation(request.kind)) continue
     decide(request.id, { type: 'hand-over' }).catch((error: unknown) => {
-      console.error('[link] could not hand a link over', error)
+      console.error('[link] could not hand a request over', error)
     })
   }
 }

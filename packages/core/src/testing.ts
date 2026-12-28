@@ -72,6 +72,40 @@ export function parsedLink(overrides: Record<string, unknown> = {}): PermissionR
 }
 
 /**
+ * An Elicitation hook body for an MCP server's form, one field of every type, in the measured shape
+ * with invented texts; `overrides` replaces single fields of the body.
+ */
+export function formPayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return elicitationPayload({
+    mode: 'form',
+    message: 'Fill in the campaign.',
+    url: undefined,
+    elicitation_id: undefined,
+    requested_schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', title: 'Name', description: 'At least 3 letters', minLength: 3 },
+        email: { type: 'string', title: 'Email', format: 'email' },
+        budget: { type: 'integer', title: 'Budget', minimum: 100, maximum: 5000, default: 1000 },
+        start: { type: 'string', title: 'Start', format: 'date' },
+        platform: { type: 'string', title: 'Platform', oneOf: [{ const: 'g', title: 'Google' }, { const: 'm', title: 'Meta' }] },
+        days: { type: 'array', title: 'Days', items: { type: 'string', enum: ['mon', 'wed', 'fri'] } },
+        live: { type: 'boolean', title: 'Live', default: false },
+      },
+      required: ['name', 'budget', 'platform'],
+    },
+    ...overrides,
+  })
+}
+
+/** `formPayload`, parsed: a held `form` request. */
+export function parsedForm(overrides: Record<string, unknown> = {}): PermissionRequestInfo {
+  const info = parseElicitation(formPayload(overrides))
+  if (info === undefined) throw new Error('the form did not parse')
+  return info
+}
+
+/**
  * A process probe that answers without a process snapshot. By default every pid is alive, runs the
  * `Code` image and has an unknown start time; `overrides` replaces single answers.
  */

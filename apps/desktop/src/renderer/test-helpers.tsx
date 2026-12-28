@@ -434,6 +434,26 @@ export function linkRequest(n: number): PendingDecisionView {
   return { ...bashRequest(n, ''), toolName: 'ads', toolInput: { url: link.url }, kind: 'link', summary: 'Approve the change.', link }
 }
 
+/** A held form of an MCP server for the session, with an invented field of every type. */
+export function formRequest(n: number): PendingDecisionView {
+  const options = (...labels: string[]) => labels.map((label) => ({ value: label.toLowerCase(), label }))
+  return {
+    ...bashRequest(n, ''),
+    toolName: 'ads',
+    toolInput: {},
+    kind: 'form',
+    summary: 'Fill in the campaign.',
+    fields: [
+      { key: 'name', title: 'Name', description: 'At least 3 letters', required: true, type: 'text', minLength: 3 },
+      { key: 'email', title: 'Email', required: false, type: 'text', format: 'email' },
+      { key: 'budget', title: 'Budget', required: true, type: 'number', integer: true, minimum: 100, initial: 1000 },
+      { key: 'platform', title: 'Platform', required: true, type: 'choice', options: options('Google', 'Meta') },
+      { key: 'days', title: 'Days', required: false, type: 'choices', options: options('Mon', 'Wed', 'Fri') },
+      { key: 'live', title: 'Live', required: false, type: 'boolean', initial: false },
+    ],
+  }
+}
+
 /** A held AskUserQuestion request of the session, readable and not released, with invented questions. */
 export function questionRequest(n: number, questions: AskQuestion[]): PendingDecisionView {
   return {

@@ -25,6 +25,8 @@ import {
   type RuleAction,
 } from './decision-actions.js'
 import { DecisionContent } from './DecisionContent.js'
+import type { FormDraft } from './form-draft.js'
+import { FormPanel } from './FormPanel.js'
 import { JumpButton } from './JumpButton.js'
 import { armUntil, isArmed, shortcutAllowed, type KeyHistory } from './key-guard.js'
 import { PlanPanel } from './PlanPanel.js'
@@ -56,10 +58,13 @@ interface Props {
   remoteControl: boolean
   /** App's key history: the overlay's appearance and the last keystroke in a text field (key-guard.ts). */
   keyHistory: RefObject<KeyHistory>
-  /** The question form's focus, for App's Tab and show (`QuestionForm`); `null` while no form shows. */
+  /** The question form's or an MCP server's form's focus, for App's Tab and show (`QuestionForm`, `FormPanel`); `null` while no form shows. */
   questionFocus: RefObject<QuestionFocus | null>
   /** When the user opened this `link` request's link from here (App's `openedLinks`); else `undefined`. */
   linkOpenedAt: number | undefined
+  /** What the user has typed into this `form` request so far (App keeps it), and where a change goes. */
+  formDraft: FormDraft | undefined
+  onFormDraft: (draft: FormDraft) => void
   /** The main process opened the request's link in the browser: App marks the request. */
   onLinkOpened: () => void
   /** The daemon accepted the decision: from this App steps the selection or hides the overlay. */
@@ -82,6 +87,8 @@ export function DecisionPanel({
   keyHistory,
   questionFocus,
   linkOpenedAt,
+  formDraft,
+  onFormDraft,
   onLinkOpened,
   onDecided,
   onJump,
@@ -361,12 +368,32 @@ export function DecisionPanel({
       case 'edit':
         return <div className="decision-row">{ACTION_BUTTONS.edit.map((button) => actionButton(button))}</div>
       case 'link':
-        // The jump hands the request over (main `handOverLinks`), so Claude Code's own card is there.
+        // The jump hands the request over (main `handOverElicitations`), so Claude Code's own card is there.
         return (
           <div className="decision-row">
             {buttonsFor('link', false, linkOpened).map((button) => actionButton(button))}
             <JumpButton host={source.host} onJump={onJump} />
           </div>
+        )
+      case 'form':
+        return (
+          <FormPanel
+            message={decision.summary}
+            fields={decision.fields ?? []}
+            draft={formDraft}
+            onDraft={onFormDraft}
+            busy={busy}
+            armed={armed}
+            host={source.host}
+            focus={questionFocus}
+            onSubmit={(content) => {
+              void submit({ type: 'fill', content })
+            }}
+            onDecline={() => {
+              run('link-decline')
+            }}
+            onJump={onJump}
+          />
         )
       case 'question':
         // An unreadable question cannot be answered (the daemon would reject it too), but the row
@@ -414,11 +441,11 @@ export function DecisionPanel({
   // question form or the plan panel below shows the content itself (`showsSummary`).
   const summary = useMemo(() => (showsSummary(decision) ? summaryView(decision.summary) : undefined), [decision])
 
-  // For a question and a plan the action area itself is long (questions, plan text): there its
+  // For a question, a form and a plan the action area itself is long (questions, fields, plan text): there its
   // inside scrolls, and the submit buttons stay at the bottom.
   const facts = requestFacts(decision)
 
-  const fill = decision.kind === 'question' || decision.kind === 'plan'
+  const fill = decision.kind === 'question' || decision.kind === 'plan' || decision.kind === 'form'
 
   // The header on top, the action area at the bottom, the scrollable content between them: even
   // with a long command the user does not have to scroll to the buttons.

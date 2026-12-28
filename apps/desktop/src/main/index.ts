@@ -80,7 +80,7 @@ import { readInstanceRecord, removeInstanceRecord, writeInstanceRecord } from '.
 import { createHandleFrom } from './ipc-handle.js'
 import { createLanguageService } from './languages.js'
 import { rendererLocation } from './ipc-sender.js'
-import { handOverLinks, openLinkHandler } from './link-request.js'
+import { handOverElicitations, openLinkHandler } from './link-request.js'
 import { ensureLogFile, installFileLog } from './log-file.js'
 import { createNotifier } from './notifier.js'
 import { openRulesHandler, openSettingsHandler } from './overlay-open.js'
@@ -795,8 +795,8 @@ async function startApp(): Promise<void> {
       // Before the window comes up: until it shows this session's tab, the tab active before in that
       // window must not count as seen by the watch (`SEEN_JUMP_HOLD_MS`).
       const jumpedAt = Date.now()
-      // Before the window comes up, so Claude Code's own card for a held link is there on arrival.
-      handOverLinks(running.state(), view.sessionId, (id, decision) => running.decide(id, decision))
+      // Before the window comes up, so Claude Code's own card for a held link or form is there on arrival.
+      handOverElicitations(running.state(), view.sessionId, (id, decision) => running.decide(id, decision))
       seenWatch.jumpedTo(view.sessionId, jumpedAt)
       // Focus first, hide the overlay only afterwards. Windows allows SetForegroundWindow only to
       // the process currently in the foreground: hiding the overlay would take that right away, and

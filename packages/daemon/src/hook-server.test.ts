@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { serve } from '@hono/node-server'
 import { HOOK_CONTRACT, STATUS_LINE_PATH, hookPath } from '@claudeswitcher/core'
-import { elicitationPayload, hookPayload, tempDir } from '@claudeswitcher/core/testing'
+import { elicitationPayload, formPayload, hookPayload, tempDir } from '@claudeswitcher/core/testing'
 import { describe, expect, it, vi, type Mock } from 'vitest'
 import { STATUS_LINE_MAX_BYTES, createHookApp, type HookEvents } from './hook-server.js'
 import { waitFor } from './test-helpers.js'
@@ -361,7 +361,7 @@ describe('M2 decision routes: measured payloads', () => {
     expect(ev.onPermissionRequest).not.toHaveBeenCalled()
   })
 
-  it("holds an MCP server's link and sends its answer, and leaves a form to Claude Code at once", async () => {
+  it("holds an MCP server's link and form and sends the answer, and leaves a form it cannot show to Claude Code at once", async () => {
     const DONE = { hookSpecificOutput: { hookEventName: 'Elicitation' as const, action: 'accept' as const } }
     const ev = { ...events(), onPermissionRequest: vi.fn(() => Promise.resolve(DONE)) }
     const res = await post(createHookApp(TOKEN, ev), '/hooks/elicitation', elicitationPayload())
@@ -371,10 +371,13 @@ describe('M2 decision routes: measured payloads', () => {
       expect.any(AbortSignal),
     )
 
-    const form = await post(createHookApp(TOKEN, ev), '/hooks/elicitation', elicitationPayload({ mode: 'form' }))
+    await post(createHookApp(TOKEN, ev), '/hooks/elicitation', formPayload())
+    expect(ev.onPermissionRequest).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'form' }), expect.any(AbortSignal))
+
+    const form = await post(createHookApp(TOKEN, ev), '/hooks/elicitation', formPayload({ requested_schema: { type: 'string' } }))
     expect(form.status).toBe(200)
     expect(await form.text()).toBe('')
-    expect(ev.onPermissionRequest).toHaveBeenCalledTimes(1)
+    expect(ev.onPermissionRequest).toHaveBeenCalledTimes(2)
   })
 
   it('forwards a PreToolUse with its tool_use_id', async () => {

@@ -821,8 +821,8 @@ headless.
 - The hook could fill in a form too (`content`), but Claude Code does not check that content against
   the schema: a too short text and a missing required field went through.
 
-So the app holds a link only, with a way to hand it over (§5, "An MCP server's link"); a form goes
-straight to the card.
+So the app holds both, with a way to hand them over (§5, "An MCP server's link" and "An MCP server's
+form"), and checks a form's content itself.
 
 ### 3.5 Limits: `/usage` and the statusLine of terminal sessions
 
@@ -1242,7 +1242,8 @@ A server can ask the user to open a link, for example to approve a change with a
   `waitingFor: "input needed"` tells (`INPUT_NEEDED`). That value was measured only for these; if
   another prompt uses it, its row is burgundy as well.
 - **The hand-over.** Claude Code shows no card while the hook is held, so the app has to let go before
-  the user can answer there: a jump to the session does it (main `link-request.ts` `handOverLinks`),
+  the user can answer there: a jump to the session does it (main `link-request.ts`
+  `handOverElicitations`),
   and so does the 590 s limit. The hook gets the empty 200 and the row's request goes away (no ◆): the
   registry then shows the session waiting. The broker does not count it as the app's answer.
 - **Safety.** Only `https` opens, and `http` on this machine (`localhost`, `127.0.0.1`, `[::1]`); no
@@ -1252,6 +1253,26 @@ A server can ask the user to open a link, for example to approve a change with a
   rule ever takes it.
 - `answeredElsewhere` leaves a link alone: the session is `busy` all the while, so that says nothing.
   For the same reason its answer is not watched for an acknowledgement (`ack-watch.ts`).
+
+### An MCP server's form (2026-12-28)
+
+The other mode of the same hook, held as the kind `form`: the panel (`renderer/FormPanel.tsx`) shows
+every field of the `requested_schema`. The hand-over, the colour (always burgundy) and the bans on the
+auto-accept mode and the app rules are the link's.
+
+- **Which forms.** The flat schema of the MCP specification 2025-11-25: texts (with a format, a length
+  and a pattern), numbers, yes/no, one choice and several choices (core `elicitation-form.ts`
+  `parseFormFields`). A schema with anything else, even one unknown keyword, is not held: it could be a
+  rule the app would not check, and Claude Code does not check the hook's content (§3.4).
+- **The check** runs twice. The overlay names every bad field at once, from the first try to send
+  (VS Code's card shows only the first one), and the daemon checks the content again before it answers
+  (`contentProblem`). Only the `pattern` is left to the overlay (`matchesPattern`): the expression is
+  the server's, and a slow one must not block the daemon.
+- **What is sent.** An empty optional field is left out, an untouched yes/no is `false`, as VS Code's
+  card does it (measured). A point in time is typed in local time and sent in UTC.
+- **No letter keys**, not even for the decline: a mistyped letter must not throw the typed text away.
+- **The draft** lives in the overlay's memory by request id (App `formDrafts`). A hand-over cannot take
+  it along, so Claude Code's card starts empty.
 
 ## 6. ~~Presence policy~~: removed
 
@@ -1276,8 +1297,8 @@ Not IO-free; the Node-free part is available through the `/browser` entry point 
 - **`DecisionModel`** (new in the approve milestone): pure functions for the two ends of a
   decision:
   - *classification*: `PermissionRequest` → `{ kind: 'tool' | 'edit' | 'question' | 'plan', … }`
-    (the table in §5; an MCP server's `Elicitation` is the kind `link`), with the data to show (tool, input, questions, plan, the subagent that
-    asks);
+    (the table in §5; an MCP server's `Elicitation` is the kind `link` or `form`), with the data to
+    show (tool, input, questions, plan, the subagent that asks);
   - *answer*: the user's decision → the hook's response JSON (`allow`/`deny`, `updatedInput`,
     `updatedPermissions`). The format of the question answers and of the rule destinations lives
     here in one place, with table tests;

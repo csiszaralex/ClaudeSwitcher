@@ -1,5 +1,5 @@
 import { PERMISSION_RELEASE_AFTER_MS, type HookDecisionBody, type UserDecision } from '@claudeswitcher/core'
-import { hookPayload, parsedLink, parsedPayload } from '@claudeswitcher/core/testing'
+import { hookPayload, parsedForm, parsedLink, parsedPayload } from '@claudeswitcher/core/testing'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ABSENT_SESSION_GRACE_MS,
@@ -715,10 +715,12 @@ describe('DecisionBroker.onClose', () => {
     expect(broker.views()).toHaveLength(1)
   })
 
-  it("keeps a held link while the registry says busy: the session shows no prompt of its own meanwhile", () => {
+  it.each([
+    ['link', parsedLink()],
+    ['form', parsedForm()],
+  ])("keeps a held %s while the registry says busy: the session shows no prompt of its own meanwhile", (_kind, link) => {
     const clock = fakeClock()
     const { broker } = closing(clock)
-    const link = parsedLink()
     void broker.hold(link)
     const later = clock.now() + 1
     clock.advance(5_000)
@@ -764,6 +766,18 @@ describe('DecisionBroker.onClose', () => {
     await flush()
     expect(answer.value).toEqual({ hookSpecificOutput: { hookEventName: 'Elicitation', action } })
     expect(changes).toEqual([{ abortedSessionId: undefined, resolvedSessionId: link.sessionId, allowed }])
+  })
+
+  it('answers a form with its content, and keeps it held after a content that does not fit', async () => {
+    const { broker } = closing(fakeClock())
+    const answer = observe(broker.hold(parsedForm()))
+    const { id } = broker.views()[0]!
+    expect(broker.decide(id, { type: 'fill', content: { name: 'Spring' } })).toMatchObject({ ok: false, code: 'form-content-invalid' })
+    expect(broker.views()).toHaveLength(1)
+    const content = { name: 'Spring', budget: 200, platform: 'g' }
+    expect(broker.decide(id, { type: 'fill', content })).toEqual({ ok: true })
+    await flush()
+    expect(answer.value).toEqual({ hookSpecificOutput: { hookEventName: 'Elicitation', action: 'accept', content } })
   })
 
   it('keeps a subagent\'s request, and every one while the session has several', () => {

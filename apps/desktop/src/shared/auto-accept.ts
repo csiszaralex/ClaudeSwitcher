@@ -31,7 +31,7 @@ export interface AutoAcceptRequest {
  * allow (a command or a tool, `tool`, and a file write, `edit`; the kinds whose button row has it,
  * `renderer/decision-actions.ts` `ACTION_BUTTONS`, which its test checks), and of those never an
  * unreadable request, a released one, or a command that turns off the sandbox (`sandboxDisabled`).
- * A question, a plan or an MCP server's link always waits for the user. An exhaustive switch over core's `DecisionKind`,
+ * A question, a plan or an MCP server's link or form always waits for the user. An exhaustive switch over core's `DecisionKind`,
  * so a new kind must be classified here.
  */
 export function autoAcceptTakes(request: AutoAcceptRequest): boolean {
@@ -43,6 +43,7 @@ export function autoAcceptTakes(request: AutoAcceptRequest): boolean {
     case 'question':
     case 'plan':
     case 'link':
+    case 'form':
       return false
   }
 }

@@ -434,31 +434,33 @@ A teszt session ebben a részben a teszt-A. A háttérparancs kétmásodpercenk�
     Ha a teszt-A engedélyt kér, engedélyezd. Amíg a teszt-A dolgozik, nyisd meg a listát. **Elvárt:** a teszt-A jele ◐, a neve után zöld „✓ válasz” címke, a sora a zöld ✓-k között van, a tray zöld. Szóközre a macskás válasz látszik felül, zöld kiemeléssel („Ezt neked válaszolta, még nem olvastad:”), alatta a teszt-B üzenete. Esc után a címke eltűnt.
 140. **Teendő (olvasatlan válasz, újraindítás és Delete):** ismételd meg a 139. lépést a Szóköz nélkül, és amíg a teszt-A dolgozik, lépj ki az appból a tray **Kilépés** pontjával, majd indítsd el. Nyisd meg a listát, jelöld ki a teszt-A-t, és nyomj Delete-et. **Elvárt:** az újraindítás után a „✓ válasz” címke megvan; a Delete leveszi, a sor a listában marad.
 
-## V. Egy MCP szerver linkje
+## V. Egy MCP szerver linkje és űrlapja
 
 A telepített app frissítése után egyszer telepítsd újra a hookokat a beállítások ablakában (új hook: `Elicitation`), és indíts új sessiont.
 
 141. **Teendő (megnyitás, majd Kész, a napi munkában):** amikor egy MCP szerver jóváhagyó linket kér (például TOTP), nyisd meg a listát. **Elvárt:** a sor és a tray bordó ●, a panelen a szerver neve, az üzenete és a cím teljes domainje látszik; a VS Code-ban közben nincs kártya. Nyomj A-t: a böngésző megnyílik, az overlay eltűnik. Hagyd jóvá a lapon, és nyisd meg újra a listát: ez a sor van kijelölve, már narancs ●-tel és „megnyitva” címkével, a gomb most **Kész**. A-ra a session továbbmegy.
 142. **Teendő (átadás):** a következő ilyen kérésnél A helyett nyomj Entert. **Elvárt:** a session tabja jön fel, és ott van a Claude Code saját kártyája; a listában a sor bordó ●, de a panel már csak az ugrást kínálja.
+143. **Teendő (űrlap):** amikor egy MCP szerver űrlapot kér, nyisd meg a listát. **Elvárt:** a sor bordó ●, a panelen a szerver üzenete és minden mező látszik, az alapértékekkel; a VS Code-ban közben nincs kártya. Nyomj Tabot, írj az első mezőbe valamit, és nyomj Ctrl+Entert, amíg több mező hibás: semmi nem megy el, és minden hibás mező alatt ott a hiba. Legördülő mezőnél nyisd le a listát Alt+↓-lal, és válassz Enterrel: csak a választás történik meg, a mező nem lép tovább. Nyomj Esc-et kétszer, és nyisd meg újra a listát: ez a sor van kijelölve, a szöveg megvan. Töltsd ki, és az utolsó mezőn nyomj Entert: a session a beírt értékekkel megy tovább.
+144. **Teendő (űrlap átadása):** a következő űrlapnál írj be valamit, nyomj Esc-et, majd Entert. **Elvárt:** a session tabja jön fel a Claude Code saját, üres űrlapjával.
 
 ## Takarítás
 
-143. **Teendő:** a szabályok fülön töröld a tesztszabályokat (helyi `Bash(git commit *)`, `Bash(git tag *)` deny, `Bash(git tag -a *)` allow, az app `Bash(git tag *)`), vagy állítsd vissza az 5. lépésben mentett fájlokat. Az app `Bash(git commit *)`-t hagyd meg, ha kell. **Elvárt:** az `app-rules.json` és a `settings.local.json` olyan, amilyennek hagyni akarod.
-144. **Teendő:** töröld a `sub` mappát, az `l5.txt`-t, a teszt fájljait és a `.bak` másolatokat, amelyekre nincs szükséged, és ha a 6. lépésben te hoztad létre, a `.git` mappát is:
+145. **Teendő:** a szabályok fülön töröld a tesztszabályokat (helyi `Bash(git commit *)`, `Bash(git tag *)` deny, `Bash(git tag -a *)` allow, az app `Bash(git tag *)`), vagy állítsd vissza az 5. lépésben mentett fájlokat. Az app `Bash(git commit *)`-t hagyd meg, ha kell. **Elvárt:** az `app-rules.json` és a `settings.local.json` olyan, amilyennek hagyni akarod.
+146. **Teendő:** töröld a `sub` mappát, az `l5.txt`-t, a teszt fájljait és a `.bak` másolatokat, amelyekre nincs szükséged, és ha a 6. lépésben te hoztad létre, a `.git` mappát is:
     ```powershell
     cd P:\08_Apps\cs-spike
     Remove-Item lt-*.txt, l5.txt -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force sub, .git -ErrorAction SilentlyContinue
     ```
     **Elvárt:** a cs-spike olyan, mint előtte.
-145. **Teendő:** nézd meg, nem maradt-e háttérparancs. A parancsok PowerShell-ablakában:
+147. **Teendő:** nézd meg, nem maradt-e háttérparancs. A parancsok PowerShell-ablakában:
     ```powershell
     Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object CommandLine -like '*tick*' | Select-Object ProcessId
     ```
     **Elvárt:** a parancs nem ír ki semmit. Ha kiír egy folyamatot, állítsd le: `Stop-Process -Id <a szám>`.
-146. **Teendő:** töröld az `fr.yml`-t a nyelvi mappából (`%APPDATA%\@claudeswitcher\desktop\languages`; az `example.yml` maradhat, az app úgyis újraírja). **Elvárt:** a beállítások ablakának **Nyelv** listájában nincs **Próba**.
-147. **Teendő:** állítsd vissza a 4. lépésben feljegyzett értékeket: a tray kapcsolóit, a **Nyelv**et, és a **Keret kijelzése terminálos sessionökből** pipát (ha előtte nem volt bent, vedd ki: „A keret kijelzése kikapcsolva.”). **Elvárt:** minden olyan, mint a teszt előtt.
-148. **Teendő:** zárd be a teszt sessionjeit (a teszt-A és a teszt-B tabját, és ha még fut, a teszt-CLI-t). **Elvárt:** a soraik eltűnnek a listából, a címkéikkel együtt: amint a `SessionEnd` megjön (a daemon ekkor törli a sessiont), vagy legfeljebb egy beolvasáson belül (kb. 3 másodperc, `POLL_INTERVAL_MS`). (A 30 másodperces határ az app memóriabeli számlálóját ejti el, azt semmi nem mutatja.)
+148. **Teendő:** töröld az `fr.yml`-t a nyelvi mappából (`%APPDATA%\@claudeswitcher\desktop\languages`; az `example.yml` maradhat, az app úgyis újraírja). **Elvárt:** a beállítások ablakának **Nyelv** listájában nincs **Próba**.
+149. **Teendő:** állítsd vissza a 4. lépésben feljegyzett értékeket: a tray kapcsolóit, a **Nyelv**et, és a **Keret kijelzése terminálos sessionökből** pipát (ha előtte nem volt bent, vedd ki: „A keret kijelzése kikapcsolva.”). **Elvárt:** minden olyan, mint a teszt előtt.
+150. **Teendő:** zárd be a teszt sessionjeit (a teszt-A és a teszt-B tabját, és ha még fut, a teszt-CLI-t). **Elvárt:** a soraik eltűnnek a listából, a címkéikkel együtt: amint a `SessionEnd` megjön (a daemon ekkor törli a sessiont), vagy legfeljebb egy beolvasáson belül (kb. 3 másodperc, `POLL_INTERVAL_MS`). (A 30 másodperces határ az app memóriabeli számlálóját ejti el, azt semmi nem mutatja.)
 
 ## Visszajelzés
 

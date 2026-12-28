@@ -1,7 +1,7 @@
 import type { DaemonState, PendingDecisionView } from '@claudeswitcher/daemon'
-import { parsedLink, parsedPayload } from '@claudeswitcher/core/testing'
+import { parsedForm, parsedLink, parsedPayload } from '@claudeswitcher/core/testing'
 import { describe, expect, it, vi } from 'vitest'
-import { handOverLinks, openLinkHandler, type OpenLinkDeps } from './link-request.js'
+import { handOverElicitations, openLinkHandler, type OpenLinkDeps } from './link-request.js'
 
 const held = (id: string, info: PendingDecisionView | ReturnType<typeof parsedLink>): PendingDecisionView => ({
   ...info,
@@ -49,16 +49,16 @@ describe('openLinkHandler', () => {
   })
 })
 
-describe('handOverLinks', () => {
-  it("hands over the session's links only", () => {
+describe('handOverElicitations', () => {
+  it("hands over the session's links and forms only", () => {
     const link = parsedLink()
     const bash = { ...parsedPayload('permissionRequest_bash'), sessionId: link.sessionId }
     const state: DaemonState = {
       sessions: [],
-      decisions: [held('a', link), held('bash', bash), held('other', { ...link, sessionId: 'another' })],
+      decisions: [held('a', link), held('bash', bash), held('form', parsedForm()), held('other', { ...link, sessionId: 'another' })],
     }
     const decide = vi.fn(() => Promise.resolve({ ok: true } as const))
-    handOverLinks(state, link.sessionId, decide)
-    expect(decide.mock.calls).toEqual([['a', { type: 'hand-over' }]])
+    handOverElicitations(state, link.sessionId, decide)
+    expect(decide.mock.calls).toEqual([['a', { type: 'hand-over' }], ['form', { type: 'hand-over' }]])
   })
 })

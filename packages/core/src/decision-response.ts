@@ -1,9 +1,11 @@
 import { isRuleDestination, type PermissionRequestInfo, type PermissionRule, type RuleDestination } from './decision.js'
+import { contentProblem, parseFormContent, type FormContent } from './elicitation-form.js'
 import { isRecord } from './guards.js'
 
 /**
  * The user's decision on a pending request: it comes from the overlay, over IPC. For a `link` request
- * `allow` is "done", and `hand-over`, only for that kind, leaves it to Claude Code's own card.
+ * `allow` is "done", `fill` answers a `form`, and `hand-over`, only for these two kinds, leaves it to
+ * Claude Code's own card.
  */
 export type UserDecision =
   | { type: 'allow' }
@@ -11,13 +13,14 @@ export type UserDecision =
   | { type: 'allow-with-rules'; rules: PermissionRule[]; destination: RuleDestination }
   | { type: 'allow-session-edits' }
   | { type: 'answer'; answers: Record<string, string> }
+  | { type: 'fill'; content: FormContent }
   | { type: 'hand-over' }
 
 /** The response of the PermissionRequest or the Elicitation hook, in the shape measured with the VS Code extension. */
 export interface HookDecisionBody {
   hookSpecificOutput:
     | { hookEventName: 'PermissionRequest'; decision: Record<string, unknown> }
-    | { hookEventName: 'Elicitation'; action: 'accept' | 'decline' }
+    | { hookEventName: 'Elicitation'; action: 'accept' | 'decline'; content?: FormContent }
 }
 
 /**
@@ -45,14 +48,18 @@ const DECISION_REFUSALS = {
   /** `subject` is the question left without an answer. */
   'missing-answer': 'An answer is missing.',
   'link-answer-unsupported': 'A link request can only be done, declined or handed over.',
-  'hand-over-needs-link': 'Only a link request can be handed over.',
+  'form-answer-unsupported': 'A form can only be filled in, declined or handed over.',
+  /** `subject` is the field that does not fit the server's schema. */
+  'form-content-invalid': 'A field of the form does not fit what the server asked for.',
+  'fill-needs-form': 'Only a form can be filled in.',
+  'hand-over-unsupported': 'Only an MCP server\'s link or form can be handed over.',
 } as const
 
 type DecisionRefusalCode = keyof typeof DECISION_REFUSALS
 
 /**
  * A refused decision: the code the app shows it by, the English reason for the log, and for some
- * codes the question it is about (`subject`). The reason never names where the session's own prompt
+ * codes the question or the field it is about (`subject`). The reason never names where the session's own prompt
  * is: the core does not know the session's source.
  */
 interface DecisionRefusal {
@@ -95,6 +102,31 @@ function linkResponse(decision: UserDecision): DecisionResult {
     case 'allow-session-edits':
     case 'answer':
       return refuse('link-answer-unsupported')
+    case 'fill':
+      return refuse('fill-needs-form')
+  }
+}
+
+/**
+ * The Elicitation hook's response to a `form` request. The content is checked here once more: Claude
+ * Code passes the hook's content on to the server unchecked (measured, design doc).
+ */
+function formResponse(request: PermissionRequestInfo, decision: UserDecision): DecisionResult {
+  switch (decision.type) {
+    case 'fill': {
+      const problem = contentProblem(request.fields ?? [], decision.content)
+      if (problem !== undefined) return refuse('form-content-invalid', problem)
+      return { ok: true, body: { hookSpecificOutput: { hookEventName: 'Elicitation', action: 'accept', content: decision.content } } }
+    }
+    case 'deny':
+      return { ok: true, body: { hookSpecificOutput: { hookEventName: 'Elicitation', action: 'decline' } } }
+    case 'hand-over':
+      return { ok: true, body: undefined }
+    case 'allow':
+    case 'allow-with-rules':
+    case 'allow-session-edits':
+    case 'answer':
+      return refuse('form-answer-unsupported')
   }
 }
 
@@ -106,6 +138,7 @@ function linkResponse(decision: UserDecision): DecisionResult {
 export function buildHookResponse(request: PermissionRequestInfo, decision: UserDecision): DecisionResult {
   if (!request.readable && decision.type !== 'deny') return refuse('unreadable-request')
   if (request.kind === 'link') return linkResponse(decision)
+  if (request.kind === 'form') return formResponse(request, decision)
   switch (decision.type) {
     case 'allow':
       if (request.kind === 'question') return refuse('question-needs-answer')
@@ -159,8 +192,11 @@ export function buildHookResponse(request: PermissionRequestInfo, decision: User
       return accept({ behavior: 'allow', updatedInput: { ...request.toolInput, answers: decision.answers } })
     }
 
+    case 'fill':
+      return refuse('fill-needs-form')
+
     case 'hand-over':
-      return refuse('hand-over-needs-link')
+      return refuse('hand-over-unsupported')
   }
 }
 
@@ -191,6 +227,10 @@ export function parseUserDecision(raw: unknown): UserDecision | undefined {
       return { type: 'allow-session-edits' }
     case 'hand-over':
       return { type: 'hand-over' }
+    case 'fill': {
+      const content = parseFormContent(raw['content'])
+      return content && { type: 'fill', content }
+    }
     case 'deny': {
       const message = raw['message']
       if (message === undefined) return { type: 'deny' }

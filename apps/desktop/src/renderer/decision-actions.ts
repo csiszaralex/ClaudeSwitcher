@@ -165,7 +165,8 @@ export const OPENED_LINK_BUTTONS: readonly ActionButton[] = [
 /**
  * The button row per kind, in display order; the keyboard shortcuts are the same table. A question
  * has none: only its form can answer it (it may not pass unanswered). A plan has none either: the
- * hook cannot approve it, rejecting it needs feedback, and a mistyped letter must not reject a plan.
+ * hook cannot approve it, rejecting it needs feedback, and a mistyped letter must not reject a plan. Nor
+ * has a form: its fields are its own keys, and a mistyped letter must not throw away what is typed.
  */
 export const ACTION_BUTTONS: Readonly<Record<DecisionKind, readonly ActionButton[]>> = {
   tool: [ALLOW_BUTTON, DENY_BUTTON, SESSION_RULE_BUTTON, PROJECT_RULE_BUTTON, MACHINE_RULE_BUTTON, APP_RULE_BUTTON],
@@ -176,6 +177,7 @@ export const ACTION_BUTTONS: Readonly<Record<DecisionKind, readonly ActionButton
   ],
   question: [],
   plan: [],
+  form: [],
   link: [actionButton('link-open', 'a', true), LINK_DECLINE_BUTTON],
 }
 

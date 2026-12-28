@@ -28,6 +28,7 @@ import { DecisionPanel } from './DecisionPanel.js'
 import { ErrorBoundary } from './ErrorBoundary.js'
 import { JumpButton } from './JumpButton.js'
 import { KeyHelp } from './KeyHelp.js'
+import type { FormDraft } from './form-draft.js'
 import { isKeyHelpKey } from './key-help.js'
 import { PeekPanel } from './PeekPanel.js'
 import { TasksPanel } from './TasksPanel.js'
@@ -202,16 +203,27 @@ export function App({
   // The MCP links the user opened from here (`link` requests, by request id), and when: their rows
   // have a tag and their panel offers "done". In memory only: after a reload the link opens again.
   const [openedLinks, setOpenedLinks] = useState<ReadonlyMap<string, number>>(new Map())
-  // The link opened last, until the next show, which selects its row while it is still held.
-  const returnToLink = useRef<PendingDecisionView | undefined>(undefined)
+  // What the user typed into each `form` request, by request id: the panel is gone while another row
+  // is selected, and the text must not be. Read only when a panel appears, so no render needs it.
+  const formDrafts = useRef(new Map<string, FormDraft>())
+  // The link opened or the form edited last, until the next show, which selects its row while it is still held.
+  const returnTo = useRef<PendingDecisionView | undefined>(undefined)
 
   /** The main process opened the request's link and hides the overlay. */
   function linkOpened(decision: PendingDecisionView): void {
-    returnToLink.current = decision
+    returnTo.current = decision
     setOpenedLinks((current) => {
       const held = new Set(latest.current.decisions.map((d) => d.id))
       return new Map([...current].filter(([id]) => held.has(id))).set(decision.id, Date.now())
     })
+  }
+
+  /** The user changed a form: the draft is kept while its request is held. */
+  function formEdited(decision: PendingDecisionView, draft: FormDraft): void {
+    returnTo.current = decision
+    const held = new Set(latest.current.decisions.map((d) => d.id))
+    for (const id of formDrafts.current.keys()) if (!held.has(id)) formDrafts.current.delete(id)
+    formDrafts.current.set(decision.id, draft)
   }
 
   // All rows: the sessions, plus a row of its own for each pending request whose session the
@@ -371,17 +383,16 @@ export function App({
   }, [])
 
   // On show, jump to the session that has been waiting longest (or the one a clicked notification
-  // named, `notified`, or on the first show after opening a link, that link's: "done" comes next),
-  // and the panel arms again: the
-  // first keystroke could still go to the old selection. The signal is the main process's `show` event
+  // named, `notified`, or on the first show after opening a link or typing into a form, that
+  // request's), and the panel arms again: the first keystroke could still go to the old selection. The signal is the main process's `show` event
   // (the reason is in `createOverlay` in the main process).
   useEffect(
     () =>
       window.claudeswitcher.onShown((notified) => {
-        const link = returnToLink.current
-        returnToLink.current = undefined
-        const linkHeld = link !== undefined && latest.current.decisions.some((d) => d.id === link.id)
-        const preferred = notified ?? (linkHeld ? link.sessionId : undefined)
+        const back = returnTo.current
+        returnTo.current = undefined
+        const backHeld = back !== undefined && latest.current.decisions.some((d) => d.id === back.id)
+        const preferred = notified ?? (backHeld ? back.sessionId : undefined)
         const armedAt = armUntil(Date.now())
         keyHistory.current.shownArmedAt = armedAt
         keyHistory.current.lastActedAt = Date.now()
@@ -400,8 +411,8 @@ export function App({
         pull.current = undefined
         // The show's own pick deals with the requests so far; only later ones pull (`trackArrivals`).
         arrivals.current = trackArrivals(latest.current.decisions)
-        // A notification's or an opened link's session stays selected: the second selection is only
-        // for the show's own pick.
+        // A notification's, an opened link's or a half-filled form's session stays selected: the second
+        // selection is only for the show's own pick.
         showSeen.current = preferred === undefined ? latest.current.seenFinishes : undefined
         setSelectedId((current) => selectOnShow(latest.current.rows, latest.current.decisions, current, preferred))
       }),
@@ -1262,6 +1273,10 @@ export function App({
                 keyHistory={keyHistory}
                 questionFocus={questionFocus}
                 linkOpenedAt={openedLinks.get(panel.decision.id)}
+                formDraft={formDrafts.current.get(panel.decision.id)}
+                onFormDraft={(draft) => {
+                  formEdited(panel.decision, draft)
+                }}
                 onLinkOpened={() => {
                   linkOpened(panel.decision)
                 }}

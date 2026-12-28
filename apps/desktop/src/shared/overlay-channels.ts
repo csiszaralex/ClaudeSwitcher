@@ -131,7 +131,7 @@ export const OVERLAY_CHANNELS = {
    * `decide` (`DecideOutcome`); it decides nothing.
    */
   openLink: 'decision:open-link',
-  /** Jumps to a session's window. It hands the session's held `link` requests over first (`handOverLinks`). */
+  /** Jumps to a session's window. It hands the session's held `link` and `form` requests over first (`handOverElicitations`). */
   focusSession: 'session:focus',
   /**
    * Ctrl+, in the overlay: opens the setup window on its settings tab, as the tray's "Beállítások"

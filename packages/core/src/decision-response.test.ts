@@ -7,7 +7,7 @@ import {
   type DecisionResult,
   type UserDecision,
 } from './decision-response.js'
-import { hookPayload, parsedLink, parsedPayload } from './testing.js'
+import { hookPayload, parsedForm, parsedLink, parsedPayload } from './testing.js'
 
 function decisionOf(result: DecisionResult): Record<string, unknown> {
   if (!result.ok) throw new Error(`expected ok, got: ${result.reason}`)
@@ -47,12 +47,61 @@ describe('buildHookResponse: a link', () => {
       expect(buildHookResponse(link, decision), decision.type).toMatchObject({ ok: false, code: 'link-answer-unsupported' })
     }
     for (const request of [bash, write, askMulti, plan]) {
-      expect(buildHookResponse(request, { type: 'hand-over' })).toMatchObject({ ok: false, code: 'hand-over-needs-link' })
+      expect(buildHookResponse(request, { type: 'hand-over' })).toMatchObject({ ok: false, code: 'hand-over-unsupported' })
+    }
+  })
+
+  it('does not take a filled-in form for the answer to anything else', () => {
+    for (const request of [link, bash, write, askMulti, plan]) {
+      expect(buildHookResponse(request, { type: 'fill', content: {} })).toMatchObject({ ok: false, code: 'fill-needs-form' })
     }
   })
 
   it('reads a hand-over from the IPC', () => {
     expect(parseUserDecision({ type: 'hand-over', extra: 1 })).toEqual({ type: 'hand-over' })
+  })
+})
+
+describe('buildHookResponse: a form', () => {
+  const form = parsedForm()
+  const content = { name: 'Spring', budget: 200, platform: 'g', days: ['mon'], live: false }
+
+  it('answers the filled-in form with its content, a decline without one, and a hand-over without a body', () => {
+    expect(buildHookResponse(form, { type: 'fill', content })).toEqual({
+      ok: true,
+      body: { hookSpecificOutput: { hookEventName: 'Elicitation', action: 'accept', content } },
+    })
+    expect(buildHookResponse(form, { type: 'deny', message: '' })).toEqual({
+      ok: true,
+      body: { hookSpecificOutput: { hookEventName: 'Elicitation', action: 'decline' } },
+    })
+    expect(buildHookResponse(form, { type: 'hand-over' })).toEqual({ ok: true, body: undefined })
+  })
+
+  it('refuses a content the server did not ask for, naming the field', () => {
+    expect(buildHookResponse(form, { type: 'fill', content: { ...content, budget: 1 } })).toMatchObject({
+      ok: false,
+      code: 'form-content-invalid',
+      subject: 'Budget',
+    })
+  })
+
+  it('refuses every other answer: an allow would send no content', () => {
+    const others: UserDecision[] = [
+      { type: 'allow' },
+      { type: 'allow-session-edits' },
+      { type: 'answer', answers: {} },
+      { type: 'allow-with-rules', rules: [{ toolName: 'Bash' }], destination: 'session' },
+    ]
+    for (const decision of others) {
+      expect(buildHookResponse(form, decision), decision.type).toMatchObject({ ok: false, code: 'form-answer-unsupported' })
+    }
+  })
+
+  it('reads a filled-in form from the IPC, and not one with an unusable content', () => {
+    expect(parseUserDecision({ type: 'fill', content, extra: 1 })).toEqual({ type: 'fill', content })
+    expect(parseUserDecision({ type: 'fill' })).toBeUndefined()
+    expect(parseUserDecision({ type: 'fill', content: { a: null } })).toBeUndefined()
   })
 })
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { openableLink, parseElicitation } from './elicitation.js'
-import { elicitationPayload } from './testing.js'
+import { elicitationPayload, formPayload } from './testing.js'
 
 describe('openableLink', () => {
   it('takes https anywhere, and http only on this machine, with any port', () => {
@@ -66,9 +66,20 @@ describe('parseElicitation', () => {
     expect(parseElicitation(elicitationPayload({ message: undefined }))?.summary).toBe('approve.example.com')
   })
 
-  it("leaves to Claude Code's own card a form, a link it may not open, and an unusable body", () => {
+  it('reads a form, also one without a mode, as a request of the kind form with its fields', () => {
+    for (const mode of ['form', undefined]) {
+      const form = parseElicitation(formPayload({ mode }))
+      expect(form).toMatchObject({ kind: 'form', toolName: 'ads', summary: 'Fill in the campaign.', toolInput: {}, readable: true })
+      expect(form?.fields?.map(({ key }) => key)).toEqual(['name', 'email', 'budget', 'start', 'platform', 'days', 'live'])
+      expect(form?.link).toBeUndefined()
+    }
+    expect(parseElicitation(formPayload({ message: undefined }))?.summary).toBe('ads')
+  })
+
+  it("leaves to Claude Code's own card a form it cannot show, a link it may not open, and an unusable body", () => {
     expect(parseElicitation(elicitationPayload({ mode: 'form' }))).toBeUndefined()
     expect(parseElicitation(elicitationPayload({ mode: undefined }))).toBeUndefined()
+    expect(parseElicitation(formPayload({ mode: 'voice' }))).toBeUndefined()
     expect(parseElicitation(elicitationPayload({ url: 'http://approve.example.com/' }))).toBeUndefined()
     expect(parseElicitation(elicitationPayload({ session_id: '' }))).toBeUndefined()
     expect(parseElicitation(elicitationPayload({ mcp_server_name: 3 }))).toBeUndefined()

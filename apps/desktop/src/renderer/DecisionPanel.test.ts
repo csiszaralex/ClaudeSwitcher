@@ -58,6 +58,8 @@ function render(
       keyHistory: { current: { shownArmedAt, lastTypedAt: undefined, lastActedAt: 0 } },
       questionFocus: { current: null },
       linkOpenedAt: undefined,
+      formDraft: undefined,
+      onFormDraft: () => undefined,
       onLinkOpened: () => undefined,
       onDecided: () => undefined,
       onJump: () => undefined,

@@ -63,6 +63,7 @@ export interface MessageParams {
   'decision.invalid': undefined
   'decision.invalidId': undefined
   'decision.kind.edit': undefined
+  'decision.kind.form': undefined
   'decision.kind.link': undefined
   'decision.kind.plan': undefined
   'decision.kind.question': undefined
@@ -93,6 +94,23 @@ export interface MessageParams {
   'excluded.untilTitle': { when: string | number }
   'excluded.whileRunningTag': undefined
   'excluded.whileRunningTitle': undefined
+  'form.choose': undefined
+  'form.optional': undefined
+  'form.problem.date': undefined
+  'form.problem.email': undefined
+  'form.problem.integer': undefined
+  'form.problem.maxItems': { limit: string | number }
+  'form.problem.maxLength': { limit: string | number }
+  'form.problem.maximum': { limit: string | number }
+  'form.problem.minItems': { limit: string | number }
+  'form.problem.minLength': { limit: string | number }
+  'form.problem.minimum': { limit: string | number }
+  'form.problem.number': undefined
+  'form.problem.option': undefined
+  'form.problem.pattern': undefined
+  'form.problem.required': undefined
+  'form.problem.uri': undefined
+  'form.submit': undefined
   'git.add': undefined
   'git.branch.create': undefined
   'git.branch.delete': undefined
@@ -327,7 +345,10 @@ export interface MessageParams {
   'question.submit': undefined
   'question.tab': { number: string | number }
   'refusal.answer-needs-question': undefined
-  'refusal.hand-over-needs-link': undefined
+  'refusal.fill-needs-form': undefined
+  'refusal.form-answer-unsupported': undefined
+  'refusal.form-content-invalid': { subject: string | number }
+  'refusal.hand-over-unsupported': undefined
   'refusal.host-exited': undefined
   'refusal.host-no-reply': undefined
   'refusal.host-not-running': undefined
