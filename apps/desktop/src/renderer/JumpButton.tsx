@@ -7,7 +7,7 @@ import { useReleaseKey } from './useReleaseKey.js'
  * The handlers of a button that jumps to the session's window: a click jumps, and Enter on the
  * focused button jumps on its release (`useReleaseKey`), not on its press, as the list's Enter does.
  * The keydown's default is prevented, so the press does not click the button; the auto-repeat of a
- * held Enter does nothing. Space never reaches the button: App's Space opens the peek.
+ * held Enter does nothing. Space reaches the button only inside a form (`form-keys.ts`), elsewhere App's Space opens the peek.
  */
 export function useJumpButton(onJump: () => void): {
   onClick: () => void

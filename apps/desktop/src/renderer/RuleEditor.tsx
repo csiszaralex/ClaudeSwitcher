@@ -4,8 +4,9 @@ import { formatNumber, t } from '../shared/i18n.js'
 import { formatRule, parseRules, projectFolder } from '@claudeswitcher/core/browser'
 import { useState, type JSX } from 'react'
 import type { AppRuleRequest } from '../shared/app-rules.js'
-import { appRuleScopeText, isSubmitChord, ruleScopeText, SUBMIT_CHORD_LABEL, type ClaudeRuleAction } from './decision-actions.js'
+import { appRuleScopeText, ruleScopeText, SUBMIT_CHORD_LABEL, type ClaudeRuleAction } from './decision-actions.js'
 import { appRuleChecks, broadRules, editorRows, isVolumeRoot, unparsableLineText } from './rule-editor.js'
+import { formKeyDown } from './form-keys.js'
 import type { SessionHost } from '../shared/request-source.js'
 
 /**
@@ -70,12 +71,17 @@ export function RuleEditor({ initial, multilineSuggestions, scope, busy, host, o
     (!volumeRoot || rootConfirmed) &&
     confirmed
 
+  function submit(): void {
+    if (canSubmit) onSubmit(rules)
+  }
+
   return (
     <form
       className="rule-editor"
+      onKeyDown={formKeyDown(onCancel, submit)}
       onSubmit={(event) => {
         event.preventDefault()
-        if (canSubmit) onSubmit(rules)
+        submit()
       }}
     >
       <p className="muted">
@@ -94,16 +100,6 @@ export function RuleEditor({ initial, multilineSuggestions, scope, busy, host, o
         value={text}
         onChange={(event) => {
           setText(event.target.value)
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.stopPropagation()
-            onCancel()
-          }
-          if (isSubmitChord(event) && canSubmit) {
-            event.preventDefault()
-            onSubmit(rules)
-          }
         }}
       />
       {problem !== undefined && <p className="decision-error">{problem}</p>}
