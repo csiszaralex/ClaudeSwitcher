@@ -41,6 +41,8 @@ messages:
   integration.stale.reinstall: "reinstall"
   integration.stale.advice: "{action} ({reasons})"
   integration.notice: "Integration outdated, {advice}"
+  integration.notInstalledNotice: "The Claude Code integration is not installed, so no request comes here"
+  integration.overlayNotice: "{notice}. Settings: Ctrl+,"
   integration.installed: "The Claude Code integration is installed."
   integration.partlyInstalled: "The Claude Code integration was installed only in part."
   integration.installedDetail: "Claude Code sessions started from now on report to the app. Sessions already running may need a restart."

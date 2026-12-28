@@ -169,6 +169,12 @@ export const OVERLAY_CHANNELS = {
   stopTask: 'session:stop-task',
   hide: 'overlay:hide',
   settings: 'settings:get',
+  /**
+   * The overlay's line about a Claude Code integration that keeps requests away (main
+   * `claude-integration.ts` `overlayIntegrationNotice`), or `undefined`; the renderer reads it with a
+   * check (`readIntegrationNotice`).
+   */
+  integrationNotice: 'integration:notice',
   /** This app's version (main `app.getVersion()`); the renderer reads it with a check (`readAppVersion`). */
   appVersion: 'app:version',
   /** The active language (`shared/i18n.ts` `Language`); the renderer reads it with a check (`readLanguage`). */

@@ -67,6 +67,17 @@ describe('the list keys', () => {
     expect(api.focusSession.mock.calls).toEqual([[sessionId(2)]])
   })
 
+  it('shows the line about an outdated integration until a show after it is fixed', async () => {
+    const overlay = await renderOverlay({ sessions: LIST, integrationNotice: 'Integráció elavult' })
+    const notice = (): string | null | undefined => document.querySelector('.overlay-notice')?.textContent
+    expect(notice()).toBe('Integráció elavult')
+    await overlay.user.keyboard('{ArrowDown}')
+    expect(notice()).toBe('Integráció elavult')
+    overlay.api.integrationNotice.mockResolvedValue(undefined)
+    await overlay.show()
+    expect(notice()).toBeUndefined()
+  })
+
   it('says so when a jump finds no window, until the next key, click or show', async () => {
     const overlay = await renderOverlay({ sessions: LIST })
     const { api, user } = overlay

@@ -265,7 +265,9 @@ export interface MessageParams {
   'integration.installFailedTitle': undefined
   'integration.installed': undefined
   'integration.installedDetail': undefined
+  'integration.notInstalledNotice': undefined
   'integration.notice': { advice: string | number }
+  'integration.overlayNotice': { notice: string | number }
   'integration.partlyInstalled': undefined
   'integration.stale.advice': { action: string | number; reasons: string | number }
   'integration.stale.envMalformed': undefined

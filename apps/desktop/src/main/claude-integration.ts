@@ -387,6 +387,16 @@ export function integrationNotice(state: HookInstallState): string | undefined {
 }
 
 /**
+ * The overlay's line above its status bar, with the key to the settings, or `undefined`: a stale
+ * install as in the tray (`integrationNotice`), and a missing one, without which no request comes
+ * and the list would look like nothing waits. An unreadable `settings.json` (`unknown`) says nothing.
+ */
+export function overlayIntegrationNotice(state: HookInstallState): string | undefined {
+  const notice = state.kind === 'not-installed' ? t('integration.notInstalledNotice') : integrationNotice(state)
+  return notice === undefined ? undefined : t('integration.overlayNotice', { notice })
+}
+
+/**
  * Where the status line of `settings.json` stands, for the setup window's checkbox
  * (`StatusLineKind`): today's of ours is `on`; none, or only the retired one, is `off` (turning it
  * on replaces the retired one); any other is `foreign`, which the checkbox never replaces.

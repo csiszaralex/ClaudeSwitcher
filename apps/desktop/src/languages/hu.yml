@@ -39,6 +39,8 @@ messages:
   integration.stale.reinstall: "telepítsd újra"
   integration.stale.advice: "{action} ({reasons})"
   integration.notice: "Integráció elavult, {advice}"
+  integration.notInstalledNotice: "A Claude Code-integráció nincs telepítve, ezért a kérések nem jutnak el ide"
+  integration.overlayNotice: "{notice}. Beállítások: Ctrl+,"
   integration.installed: "A Claude Code-integráció telepítve."
   integration.partlyInstalled: "A Claude Code-integráció csak részben települt."
   integration.installedDetail: "Az újonnan indított Claude Code-sessionök már jelentenek az appnak. A már futó sessionöket lehet, hogy újra kell indítani."

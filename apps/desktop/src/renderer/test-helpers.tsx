@@ -57,6 +57,8 @@ export interface OverlaySetup {
   taskOutput?: Readonly<Record<string, TaskOutputReply>>
   /** The stop's reply (`OVERLAY_CHANNELS.stopTask`); one process stopped by default. */
   taskStop?: TaskStopReply
+  /** The line about the integration (`OVERLAY_CHANNELS.integrationNotice`); none by default. */
+  integrationNotice?: string
   /**
    * The sessions already in the auto-accept mode, with their counts, and the ones an app rule
    * allowed for, with that count and the last rule (`main/allow-count.ts` `entries`).
@@ -254,6 +256,7 @@ function fakeApi(
     // Saved and allowed; the main side's checks and refusals are `main/app-rule-allow.test.ts`'s.
     allowWithAppRule: vi.fn(() => Promise.resolve({ ok: true })),
     settings: vi.fn(() => Promise.resolve({ hideAfterLastDecision: true })),
+    integrationNotice: vi.fn<ClaudeSwitcherApi['integrationNotice']>(() => Promise.resolve(setup.integrationNotice)),
     appVersion: vi.fn(() => Promise.resolve('0.0.0-test')),
     // The tests' language is the process's, `hu` (`main/i18n-test-setup.ts`); a switch is `language.test.ts`'s.
     language: vi.fn(() => Promise.resolve(activeLanguage())),
