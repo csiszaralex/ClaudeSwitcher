@@ -9,6 +9,7 @@ import {
   type SubagentMeta,
   type SubagentView,
   type IdeLock,
+  VSCODE_ENTRYPOINT,
   SUBAGENT_META_LIMIT,
   SUBAGENT_SCAN_LIMIT,
   SUBAGENT_TAIL_BYTES,
@@ -246,11 +247,21 @@ interface SessionReading {
   tasks: BackgroundTask[]
 }
 
+/**
+ * Whether the session is a VS Code one the user never prompted: idle, with no transcript. The
+ * extension starts such a process on its own, and cannot open it by its id, so its row would lead to
+ * a new tab with an error (docs/design.md 3.3). A terminal session is shown without a prompt too:
+ * the jump finds its window.
+ */
+function neverPrompted(record: SessionRecord, reading: SessionReading | undefined): boolean {
+  return reading === undefined && record.entrypoint === VSCODE_ENTRYPOINT && record.status === 'idle'
+}
+
 /** What a session whose transcript gave nothing gets: fresh objects, so no two sessions share one. */
 const nothingRead = (): SessionReading => ({ activity: {}, subagents: [], tasks: [] })
 
 /**
- * A full state snapshot: live sessions, paired windows, activity, active subagents, running
+ * A full state snapshot: live sessions (without the ones `neverPrompted` names), paired windows, activity, active subagents, running
  * background tasks.
  *
  * @param heldAgents the `agentId` of the subagents that have a pending decision now (the daemon takes
@@ -284,26 +295,30 @@ export async function scanSessions(
   // The probe's synchronous answers come from its latest snapshot, so it is refreshed first, in
   // parallel with the file reads. The refresh does not block and never rejects.
   const [{ records, dropped }, locks] = await Promise.all([readRecords(claudeDir, isOwnPid), readLocks(claudeDir), probe.refresh()])
-  const sessions = resolveLiveSessions(records, locks, probe)
+  const live = resolveLiveSessions(records, locks, probe)
 
-  const entries = await Promise.all(
-    sessions.map(async ({ record }): Promise<[string, SessionReading]> => {
+  const read = await Promise.all(
+    live.map(async (session): Promise<{ session: LiveSession; reading: SessionReading | undefined }> => {
+      const { record } = session
       try {
         // The tail, and for the senders of a turn that outgrew it, the lines back to its start
         // (core `readTranscriptActivity`), or the remembered reading of an unchanged transcript.
         const reading = await transcripts.read(claudeDir, record.sessionId, record.startedAt)
-        if (reading === undefined) return [record.sessionId, nothingRead()]
+        if (reading === undefined) return { session, reading: undefined }
         const subagents = await readSubagents(reading.transcript, now, heldAgents)
-        return [record.sessionId, { activity: reading.activity, subagents, tasks: reading.tasks }]
+        return { session, reading: { activity: reading.activity, subagents, tasks: reading.tasks } }
       } catch (error) {
         // Defence in depth. `Promise.all` would drop the whole scan on a single rejection, so EVERY
         // session would vanish from the list because of one unreadable transcript. The callees are
         // best-effort already; this guards against a later change bringing in something that throws.
         console.error(`[scan] activity read failed for ${record.sessionId}`, error)
-        return [record.sessionId, nothingRead()]
+        return { session, reading: nothingRead() }
       }
     }),
   )
+  const listed = read.filter(({ session, reading }) => !neverPrompted(session.record, reading))
+  const sessions = listed.map(({ session }) => session)
+  const entries = listed.map(({ session, reading }): [string, SessionReading] => [session.record.sessionId, reading ?? nothingRead()])
 
   transcripts.retain(new Set(sessions.map(({ record }) => record.sessionId)))
 

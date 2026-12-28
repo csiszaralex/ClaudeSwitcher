@@ -238,6 +238,11 @@ A session resumed from another folder goes on in a new file under that folder's 
 file stays as it was (measured 2026-12-28, one session with two files). So `findTranscriptPath`
 takes the most recently written one, and the daemon's cache searches again every minute.
 
+A VS Code session that never got a prompt has a registry record but no transcript (measured
+2026-12-28: 3 of 20 live sessions; two of them started a few seconds before the session of the same
+folder the user works in). The extension cannot open it by its id: the tab URI opened a new tab with
+an error. So the scan leaves it out until its first prompt (`scanner.ts` `neverPrompted`).
+
 #### The usage limit record (measured 2026-11-18, Claude Code 2.1.326)
 
 When the account hits its 5-hour limit, Claude Code ends the turn and writes one synthetic

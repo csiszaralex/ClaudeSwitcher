@@ -63,6 +63,26 @@ describe('scanSessions', () => {
     expect(droppedRecords).toEqual(['broken.json'])
   })
 
+  it('leaves out an idle VS Code session without a transcript, until its first prompt', async () => {
+    const dir = await fixture()
+    const listed = async (overrides: Record<string, unknown>): Promise<boolean> => {
+      const record = { pid: 200, sessionId: 'sid-200', cwd: 'p:\\proj\\beta', startedAt: 1, entrypoint: 'claude-vscode', status: 'idle', ...overrides }
+      await writeFile(path.join(sessionsDir(dir), '200.json'), JSON.stringify(record))
+      const { sessions, droppedRecords, activities } = await scanSessions(dir, aliveProbe)
+      expect(droppedRecords).toEqual(['broken.json'])
+      const found = sessions.some((session) => session.record.sessionId === 'sid-200')
+      expect(activities.has('sid-200')).toBe(found)
+      return found
+    }
+    expect(await listed({})).toBe(false)
+    expect(await listed({ status: 'busy' })).toBe(true)
+    expect(await listed({ entrypoint: 'cli' })).toBe(true)
+    // A Claude Code that writes no status: not left out on a guess.
+    expect(await listed({ status: undefined })).toBe(true)
+    await writeFile(path.join(dir, 'projects', 'encoded-alpha', 'sid-200.jsonl'), '')
+    expect(await listed({})).toBe(true)
+  })
+
   it('reads the sender of a turn that outgrew the transcript tail', async () => {
     // An invented delivery in the measured shape (design doc "Cross-session messages"), then more
     // than the 256 KB tail of tool results in the same turn.
