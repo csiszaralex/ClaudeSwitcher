@@ -1255,6 +1255,27 @@ A server can ask the user to open a link, for example to approve a change with a
 - `answeredElsewhere` leaves a link alone: the session is `busy` all the while, so that says nothing.
   For the same reason its answer is not watched for an acknowledgement (`ack-watch.ts`).
 
+### A decision Claude Code does not take (2026-12-28)
+
+An MCP server can mark a tool with `_meta["anthropic/requiresUserInteraction"]: true`. Per Claude Code's
+documentation its prompt cannot be skipped by a hook that allows; the owner's own mail server marks its
+sending tools so. The app's allow went out, the row left the list and the session showed idle, while
+its prompt waited in VS Code, once for almost 17 hours. The log showed it only as `unacked`.
+
+- **Showing it.** When `ack-watch.ts` finds a decision not acknowledged and the registry still shows the
+  very `waiting` that the decision should have ended, the session waits again (`session-store.ts`
+  `applyUntaken`, `SessionView.untakenTool`): the row, the notice with the jump, and a toast say that
+  the decision did not get through. The mark is the released request's lemon ◆, in the tray too (asked by
+  the owner, 2026-12-28), because what is left to do is at the session. It ends with that wait: another `statusUpdatedAt`, or a hook that
+  ends a wait. With another request of the session still held nothing changes, because the registry does not say
+  whose prompt it means.
+- **The next request of the tool.** An MCP tool whose allow was lost so is held as `promptOnly`: the panel
+  offers the deny and the jump, the mark is the ◆ (`shared/request-kind.ts` `decidableHere`), and the broker refuses any other decision (`prompt-only`) and does not
+  ask the `AutoDecider`. Not a built-in tool: no such mark is known there, and a wrong guess would take
+  the allow of every command away. In memory only, so a wrong guess ends with the app.
+- **Not recognised beforehand.** Whether the hook's payload tells such a tool apart is not measured, so
+  the first allow after every start is still lost, and shown 10 s later.
+
 ### An MCP server's form (2026-12-28)
 
 The other mode of the same hook, held as the kind `form`: the panel (`renderer/FormPanel.tsx`) shows

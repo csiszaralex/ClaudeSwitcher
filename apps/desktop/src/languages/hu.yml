@@ -165,7 +165,7 @@ messages:
   tray.tooltip.waiting:
     other: "{count} session vár rád"
   tray.tooltip.choice: "választásra vár"
-  tray.tooltip.released: "az app elengedte"
+  tray.tooltip.released: "már csak a sessionben dönthető el"
   tray.tooltip.finished:
     other: "{count} végzett"
   tray.tooltip.failed:
@@ -203,6 +203,7 @@ messages:
   # The toasts.
   toast.request: "{name} engedélyt kér"
   toast.requestUnnamed: "Egy session engedélyt kér"
+  toast.untaken: "{name} még rád vár"
   toast.finished: "{name} végzett"
   toast.failed: "{name} hiba miatt leállt"
 
@@ -248,6 +249,7 @@ messages:
   marker.releasedWhere: "{where} még dönthetsz."
   marker.releasedWherePhone: "{where} vagy a telefonon még dönthetsz."
   marker.outsideApp: "{where} vár jóváhagyásra. Az appból ezt nem lehet eldönteni (az app újraindult, vagy a kérés nem hozzá érkezett)."
+  marker.untaken: "{where} még a döntésedre vár: a Claude Code nem vette át, amit itt döntöttél ({tool})."
   row.remoteControl: "Remote Control: telefonról is elérhető"
   row.pendingCountTitle: "Ennyi kérése vár az appban"
   row.promptedByTitle: "Megkérte: {names}"
@@ -260,6 +262,7 @@ messages:
   row.linkOpened: "megnyitva"
   row.linkOpenedTitle: "A linket megnyitottad a böngészőben. Ha ott végeztél: A (Kész)"
   row.waitsOn: "Vár: {names}"
+  row.untaken: "{tool}: a döntésed nem ment át, dönts {where}"
   row.otherName: "Más néven: {name}"
 
   # Where a session's own prompt is, for the middle of a sentence: "in" and "to".
@@ -561,6 +564,7 @@ messages:
   decision.linkOpenFailed: "A böngésző nem nyílt meg (az ok a naplóban)."
   decision.released: "Az app elengedte. {where}"
   decision.unreadable: "A kérés tartalma nem olvasható (ismeretlen formátum), ezért itt nem engedélyezhető. Tilthatod, vagy dönts {where}."
+  decision.promptOnly: "Ezt a Claude Code csak {where} engedi jóváhagyni. Tiltani itt is tudod."
   decision.questionUnreadable: "A kérdés formátuma ismeretlen, itt nem válaszolható meg."
   decision.rulesLink: "Szabályok…"
   decision.rulesLinkTitle: "A session projektjének szabályai a beállításokban"
@@ -729,6 +733,7 @@ messages:
   refusal.hand-over-unsupported: "Csak MCP szerver linkje vagy űrlapja adható át."
   refusal.request-closed: "Ez a kérés már lezárult."
   refusal.request-released: "Az app már elengedte ezt a kérést."
+  refusal.prompt-only: "Ezt az eszközt a Claude Code csak a session saját kérdésénél engedi jóváhagyni."
   refusal.host-not-running: "A daemon most nem fut."
   refusal.host-no-reply: "A daemon nem válaszolt időben."
   refusal.host-exited: "A daemon leállt, mielőtt válaszolt volna."

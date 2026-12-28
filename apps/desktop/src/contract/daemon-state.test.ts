@@ -61,6 +61,7 @@ const SESSION_FIELDS = {
   messagingSocketPath: true,
   waitingSince: true,
   waitingFor: true,
+  untakenTool: true,
   notificationText: true,
   stoppedAt: true,
   subagents: true,
@@ -113,6 +114,7 @@ const DECISION_FIELDS = {
   id: true,
   createdAt: true,
   released: true,
+  promptOnly: true,
   sessionId: true,
   cwd: true,
   toolName: true,
@@ -304,7 +306,11 @@ afterEach(async () => {
   await running?.stop()
   running = undefined
   await Promise.allSettled(held.splice(0))
+  vi.restoreAllMocks()
 })
+
+/** The daemon's wait for a sign that Claude Code took a decision (`ack-watch.ts` `ACK_TIMEOUT_MS`). */
+const ACK_TIMEOUT_MS = 10_000
 
 describe('the daemon state message and the renderer sanitizer', () => {
   it('keeps every field of every session and request the daemon sends', async () => {
@@ -332,7 +338,23 @@ describe('the daemon state message and the renderer sanitizer', () => {
 
     await daemon.refresh()
     expect((await post('lifecycle/stop', measured('stop', FINISHED))).status).toBe(200)
-    expect((await post('notification', measured('notification_permissionPrompt', WAITING))).status).toBe(200)
+    // An allow the session's prompt did not take: the wait stays in the registry, and the tool is
+    // `promptOnly` from then on. Its 10 s pass at once here.
+    const realSetTimeout = globalThis.setTimeout
+    const quick = vi.spyOn(globalThis, 'setTimeout').mockImplementation((callback, ms) =>
+      realSetTimeout(callback, ms === ACK_TIMEOUT_MS ? 0 : ms))
+    const send = { session_id: WAITING, tool_name: 'mcp__mail__send', tool_input: {} }
+    held.push(post('permission-request', send))
+    await vi.waitFor(() => {
+      expect(daemon.state().decisions).toHaveLength(1)
+    })
+    expect(daemon.decide(daemon.state().decisions[0]!.id, { type: 'allow' })).toEqual({ ok: true })
+    await vi.waitFor(() => {
+      expect(daemon.state().sessions.find((session) => session.sessionId === WAITING)?.untakenTool).toBe('mcp__mail__send')
+    })
+    quick.mockRestore()
+    // Another type than the late `permission_prompt`, which the decision just made would swallow.
+    expect((await post('notification', measured('notification_permissionPrompt', WAITING, { notification_type: 'agent_needs_input' }))).status).toBe(200)
     // Held until the daemon stops. Every optional field of a request between them: a command with
     // its description, permission mode and suggested rules, a subagent's, a plan, a question,
     // a link and a form.
@@ -341,6 +363,7 @@ describe('the daemon state message and the renderer sanitizer', () => {
       post('permission-request', measured('permissionRequest_subagent', WAITING, { agent_id: SUBAGENT })),
       post('permission-request', measured('permissionRequest_plan', WAITING)),
       post('permission-request', measured('permissionRequest_askSingle', WAITING)),
+      post('permission-request', send),
       post('elicitation', elicitationPayload({ session_id: WAITING })),
       post('elicitation', formPayload({ session_id: WAITING })),
       // None of the optional fields: no description, mode, agent, plan, link, fields or suggestions (and no cwd,
@@ -348,7 +371,7 @@ describe('the daemon state message and the renderer sanitizer', () => {
       post('permission-request', { session_id: WAITING, tool_name: 'Bash', tool_input: { command: BARE_COMMAND } }),
     )
     await vi.waitFor(() => {
-      expect(daemon.state().decisions).toHaveLength(7)
+      expect(daemon.state().decisions).toHaveLength(8)
     })
     // A statusLine report with both windows (invented values in the measured shape).
     const statusLine = await fetch(`http://${DAEMON_HOST}:${String(daemon.port)}${STATUS_LINE_PATH}`, {
@@ -404,7 +427,7 @@ describe('the daemon state message and the renderer sanitizer', () => {
     expect(bare.activity).toEqual({})
     const bareRequest = decisions.find((decision) => decision.summary === BARE_COMMAND)!
     expect(carried(bareRequest).sort()).toEqual(
-      sorted(DECISION_FIELDS).filter((field) => !['agentId', 'agentType', 'description', 'permissionMode', 'plan', 'link', 'fields'].includes(field)),
+      sorted(DECISION_FIELDS).filter((field) => !['agentId', 'agentType', 'description', 'permissionMode', 'plan', 'link', 'fields', 'promptOnly'].includes(field)),
     )
   })
 })

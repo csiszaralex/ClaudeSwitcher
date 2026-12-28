@@ -1048,3 +1048,53 @@ describe('SessionStore: a session running at quit (keep)', () => {
     expect(stoppedAt(fails)).toBe(turnEndAt)
   })
 })
+
+describe('SessionStore: a decision Claude Code did not take', () => {
+  const waiting = (statusUpdatedAt: number): LiveSession => live('s1', { status: 'waiting', statusUpdatedAt })
+  /** The app allowed the request of a session whose registry wait began at 900. */
+  function decided(): SessionStore {
+    const store = new SessionStore()
+    store.applySnapshot([waiting(900)], noActivity, 950)
+    store.applyPending(new Map([['s1', 900]]), 950)
+    store.applyPending(new Map(), 1_000, 's1', undefined, 's1')
+    return store
+  }
+
+  it('shows the session waiting again, with the tool, since the prompt opened', () => {
+    const store = decided()
+    expect(store.views()[0]).toMatchObject({ status: 'working', untakenTool: undefined })
+    expect(store.applyUntaken('s1', 'mcp__mail__send')).toBe(true)
+    expect(store.views()[0]).toMatchObject({ status: 'waiting', waitingSince: 900, untakenTool: 'mcp__mail__send' })
+    // The same wait at the next scan.
+    store.applySnapshot([waiting(900)], noActivity, 12_000)
+    expect(store.views()[0]).toMatchObject({ status: 'waiting', untakenTool: 'mcp__mail__send' })
+  })
+
+  it.each([
+    ['the prompt was answered', live('s1', { status: 'busy', statusUpdatedAt: 13_000 })],
+    ['another prompt opened', waiting(13_000)],
+  ])('forgets the tool once %s', (_name, next) => {
+    const store = decided()
+    store.applyUntaken('s1', 'mcp__mail__send')
+    store.applySnapshot([next], noActivity, 13_500)
+    expect(store.views()[0]!.untakenTool).toBeUndefined()
+  })
+
+  it('forgets it on the hook of the tool that ran', () => {
+    const store = decided()
+    store.applyUntaken('s1', 'mcp__mail__send')
+    store.applyToolFinished('s1', 13_000)
+    expect(store.views()[0]).toMatchObject({ status: 'idle', untakenTool: undefined })
+  })
+
+  it('changes nothing while the registry does not show the wait, or another request is held', () => {
+    const store = decided()
+    store.applySnapshot([live('s1', { status: 'busy', statusUpdatedAt: 800 })], noActivity, 12_000)
+    expect(store.applyUntaken('s1', 'Bash')).toBe(false)
+    expect(store.applyUntaken('unknown', 'Bash')).toBe(false)
+    store.applySnapshot([waiting(900)], noActivity, 12_000)
+    store.applyPending(new Map([['s1', 11_000]]), 12_000)
+    expect(store.applyUntaken('s1', 'Bash')).toBe(false)
+    expect(store.views()[0]!.untakenTool).toBeUndefined()
+  })
+})

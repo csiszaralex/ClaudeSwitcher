@@ -2,7 +2,7 @@ import type { SessionStatus } from '@claudeswitcher/core'
 import { t } from '../shared/i18n.js'
 import type { LinkedSession } from '../shared/prompt-links.js'
 import { requestSource } from '../shared/request-source.js'
-import { clip, pendingRowText } from '../shared/row-text.js'
+import { clip, pendingRowText, untakenRowText } from '../shared/row-text.js'
 import { turnFailed, waitsOn } from '../shared/session-finished.js'
 import { sessionName } from '../shared/session-name.js'
 
@@ -15,6 +15,8 @@ export interface NotifierSession extends LinkedSession {
   entrypoint?: string | undefined
   /** The time of the session's last `Stop`, while it has shown no new activity (`SessionView.stoppedAt`). */
   stoppedAt?: number | undefined
+  /** The tool of a decision made in the app that Claude Code did not take (`SessionView.untakenTool`). */
+  untakenTool?: string | undefined
   activity?: (LinkedSession['activity'] & { lastAssistantText?: string | undefined; tabTitle?: string | undefined; apiError?: unknown }) | undefined
 }
 
@@ -80,6 +82,19 @@ function requestNotice(decision: NotifierDecision, session: NotifierSession | un
 }
 
 /**
+ * The toast of a session whose own prompt still waits after the user decided it in the app: they
+ * think it is done, and the overlay is usually gone by then.
+ */
+function untakenNotice(session: NotifierSession, tool: string): Notice {
+  return {
+    kind: 'request',
+    sessionId: session.sessionId,
+    title: t('toast.untaken', { name: sessionName(session) }),
+    body: untakenRowText(tool, requestSource(session.entrypoint).host),
+  }
+}
+
+/**
  * The toast of a session that finished its turn, or whose turn an API error ended (`turnFailed`): its
  * shown name (`sessionName`), the start of its last answer, or of the error's text.
  */
@@ -100,6 +115,7 @@ function finishedNotice(session: NotifierSession): Notice {
  *   update) and a stop that already happened notify nothing, the tray count shows them.
  * - A request notifies once, by its decision `id`, so a second request of the same session notifies
  *   again. A released request is no news.
+ * - A decision Claude Code did not take (`untakenTool`) notifies once while it stands, as a request.
  * - A session notifies once per new `stoppedAt`, and only once it waits on no session it prompted
  *   (`waitsOn`): while it waits, its `stoppedAt` is neither shown nor remembered, so the toast comes
  *   when the last recipient goes idle, with the same `stoppedAt`. A finish already notified before
@@ -120,6 +136,7 @@ function finishedNotice(session: NotifierSession): Notice {
 export function createNotifier(startedAt: number): { observe: (input: NotifierInput) => Notice[] } {
   let started = false
   let knownDecisions: ReadonlySet<string> = new Set()
+  let knownUntaken: ReadonlySet<string> = new Set()
   const lastStoppedAt = new Map<string, number>()
 
   return {
@@ -133,6 +150,13 @@ export function createNotifier(startedAt: number): { observe: (input: NotifierIn
         }
       }
       knownDecisions = new Set(state.decisions.map((decision) => decision.id))
+      const untaken = state.sessions.filter((session) => session.untakenTool !== undefined)
+      for (const session of untaken) {
+        if (started && session.untakenTool !== undefined && !knownUntaken.has(session.sessionId)) {
+          requests.push(untakenNotice(session, session.untakenTool))
+        }
+      }
+      knownUntaken = new Set(untaken.map((session) => session.sessionId))
 
       const finished: Notice[] = []
       for (const session of state.sessions) {

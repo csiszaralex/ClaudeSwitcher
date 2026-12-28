@@ -2,7 +2,7 @@ import type { PromptSender, SessionStatus } from '@claudeswitcher/core'
 import { lastPathSegment } from '@claudeswitcher/core/browser'
 import { t } from '../shared/i18n.js'
 import { promptersOf } from '../shared/prompt-links.js'
-import type { ChoiceRequest } from '../shared/request-kind.js'
+import { decidableHere, type ChoiceRequest } from '../shared/request-kind.js'
 import { sessionName } from '../shared/session-name.js'
 import { unreadAnswerAt, waitsOn, type SeenFinishes } from '../shared/session-finished.js'
 import { statusMarker, type MarkerTone, type StatusMarker } from './session-marker.js'
@@ -12,6 +12,7 @@ interface DecisionLike extends ChoiceRequest {
   sessionId: string
   createdAt: number
   released: boolean
+  promptOnly?: boolean | undefined
   cwd: string
 }
 
@@ -25,6 +26,7 @@ interface SessionLike {
   name?: string | undefined
   waitingSince?: number | undefined
   waitingFor?: string | undefined
+  untakenTool?: string | undefined
   stoppedAt?: number | undefined
   bridgeSessionId?: unknown
   messagingSocketPath?: string | undefined
@@ -83,8 +85,8 @@ export interface Row<S extends SessionLike, D extends DecisionLike> {
  * request (`PERMISSION_RELEASE_AFTER_MS`) must not hide the one waiting behind it: from there only
  * VS Code can decide. If all are released, the oldest, so that at least the jump to VS Code shows.
  */
-export function activeDecision<D extends { released: boolean }>(list: readonly D[]): D | undefined {
-  return list.find((decision) => !decision.released) ?? list[0]
+export function activeDecision<D extends { released: boolean; promptOnly?: boolean | undefined }>(list: readonly D[]): D | undefined {
+  return list.find(decidableHere) ?? list[0]
 }
 
 /**
@@ -122,8 +124,8 @@ export function rowFolder(row: { session?: { cwd: string } | undefined; decision
  * The row's "N waiting" badge when more than one of its requests can be decided in the app. A released
  * request does not count: only VS Code can decide it now, and the status marker shows it anyway.
  */
-export function pendingBadge(decisions: readonly { released: boolean }[]): string | undefined {
-  const count = decisions.filter((decision) => !decision.released).length
+export function pendingBadge(decisions: readonly { released: boolean; promptOnly?: boolean | undefined }[]): string | undefined {
+  const count = decisions.filter(decidableHere).length
   return count > 1 ? t('row.pendingBadge', { count }) : undefined
 }
 

@@ -17,12 +17,12 @@ export interface AckWatchOptions {
    */
   statusChangedSince: (sessionId: string, since: number) => boolean
   /** A decision nothing acknowledged within `ACK_TIMEOUT_MS`. */
-  report: (sessionId: string, toolName: string) => void
+  report: (sessionId: string, toolName: string, allowed: boolean) => void
 }
 
 export interface AckWatch {
-  /** The app decided a request of the session (in the app or by auto-accept): the wait starts. */
-  decided: (sessionId: string, toolName: string) => void
+  /** The app decided a request of the session (in the app or by auto-accept), `allowed` or not: the wait starts. */
+  decided: (sessionId: string, toolName: string, allowed: boolean) => void
   /**
    * Claude Code went on with the session: a hook of it arrived that only comes after the prompt
    * was answered (`PreToolUse`, `PermissionRequest`, `PostToolUse`, `Stop`, `SubagentStop`,
@@ -50,7 +50,7 @@ export function createAckWatch(options: AckWatchOptions): AckWatch {
   const waits = new Map<string, Wait[]>()
 
   return {
-    decided(sessionId, toolName) {
+    decided(sessionId, toolName, allowed) {
       const at = clock.now()
       const wait: Wait = { toolName, at, timer: undefined }
       wait.timer = clock.setTimeout(() => {
@@ -59,7 +59,7 @@ export function createAckWatch(options: AckWatchOptions): AckWatch {
         const rest = list.filter((entry) => entry !== wait)
         if (rest.length > 0) waits.set(sessionId, rest)
         else waits.delete(sessionId)
-        if (!options.statusChangedSince(sessionId, at)) options.report(sessionId, toolName)
+        if (!options.statusChangedSince(sessionId, at)) options.report(sessionId, toolName, allowed)
       }, ACK_TIMEOUT_MS)
       waits.set(sessionId, [...(waits.get(sessionId) ?? []), wait])
     },

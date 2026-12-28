@@ -258,6 +258,13 @@ export interface SessionView {
   waitingFor?: string | undefined
   notificationText?: string | undefined
   /**
+   * The tool of a request the app decided, while the session's own prompt still waits for that
+   * decision: Claude Code did not take the app's (daemon `ack-watch.ts`). Measured on an MCP tool
+   * whose server asks for the user's own yes (`anthropic/requiresUserInteraction`): a hook cannot
+   * answer that prompt. Absent once the prompt is gone.
+   */
+  untakenTool?: string | undefined
+  /**
    * The time of the session's last `Stop` event (ms), as long as it has shown no new activity since
    * (PreToolUse, PermissionRequest, a waiting Notification, a running tool in the snapshot). It
    * shows that the session "just finished"; `status` itself is `idle` then too. Absent while a

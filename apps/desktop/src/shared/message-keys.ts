@@ -74,6 +74,7 @@ export interface MessageParams {
   'decision.malformedReply': undefined
   'decision.moreLines': { count: number; shown: string | number }
   'decision.preview': undefined
+  'decision.promptOnly': { where: string | number }
   'decision.questionUnreadable': undefined
   'decision.released': { where: string | number }
   'decision.rulesLink': undefined
@@ -301,6 +302,7 @@ export interface MessageParams {
   'marker.releasedWhere': { where: string | number }
   'marker.releasedWherePhone': { where: string | number }
   'marker.seen': undefined
+  'marker.untaken': { tool: string | number; where: string | number }
   'marker.waiting': undefined
   'marker.waits-on': undefined
   'marker.working': undefined
@@ -356,6 +358,7 @@ export interface MessageParams {
   'refusal.missing-answer': { subject: string | number }
   'refusal.plan-approval-unsupported': undefined
   'refusal.plan-deny-needs-feedback': undefined
+  'refusal.prompt-only': undefined
   'refusal.question-needs-answer': undefined
   'refusal.questions-unreadable': undefined
   'refusal.request-closed': undefined
@@ -376,6 +379,7 @@ export interface MessageParams {
   'row.remoteControl': undefined
   'row.toolDetail': { detail: string | number; tool: string | number }
   'row.toolRuns': { tool: string | number }
+  'row.untaken': { tool: string | number; where: string | number }
   'row.waitsOn': { names: string | number }
   'rule.atLeastOne': undefined
   'rule.broad': { rules: string | number }
@@ -561,6 +565,7 @@ export interface MessageParams {
   'toast.finished': { name: string | number }
   'toast.request': { name: string | number }
   'toast.requestUnnamed': undefined
+  'toast.untaken': { name: string | number }
   'todo.onceTag': undefined
   'todo.onceTitle': undefined
   'todo.stickyTag': undefined

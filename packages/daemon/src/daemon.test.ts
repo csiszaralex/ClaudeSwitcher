@@ -725,12 +725,52 @@ describe('startDaemon: diagnostics', () => {
     for (const run of ackTimers.splice(0)) run()
     expect(events.filter(({ kind }) => kind === 'unacknowledged')).toHaveLength(1)
 
+    // The registry never showed a wait, so nothing says the prompt is still open.
+    expect(daemon.state().sessions[0]!.untakenTool).toBeUndefined()
+
     // A link's answer changes no status of its busy session: it is not waited for at all.
     const response = postHook(daemon, '/hooks/elicitation', elicitationPayload({ session_id: 'sid-100' }))
     const [link] = await waitFor(() => daemon.state().decisions)
     daemon.decide(link!.id, { type: 'allow' })
     await response
     expect(ackTimers).toEqual([])
+  })
+})
+
+describe('startDaemon: a decision the session\'s prompt did not take', () => {
+  it.each([
+    ['an allowed MCP tool', 'mcp__mail__send', { type: 'allow' } as const, true],
+    ['a denied MCP tool', 'mcp__mail__send', { type: 'deny', message: '' } as const, undefined],
+    ['an allowed command', 'Bash', { type: 'allow' } as const, undefined],
+  ])('shows the session waiting again, and remembers only an allow of an MCP tool: %s', async (_name, toolName, decision, promptOnly) => {
+    const ackTimers: (() => void)[] = []
+    const realSetTimeout = systemClock.setTimeout
+    vi.spyOn(systemClock, 'setTimeout').mockImplementation((callback, ms) => {
+      if (ms !== ACK_TIMEOUT_MS) return realSetTimeout(callback, ms)
+      ackTimers.push(callback)
+      return undefined
+    })
+    const dir = await fixture()
+    await writeFile(
+      path.join(dir, 'sessions', '100.json'),
+      JSON.stringify({ pid: 100, sessionId: 'sid-100', cwd: 'p:\\proj\\alpha', startedAt: 1, status: 'waiting', statusUpdatedAt: 1 }),
+    )
+    running = await startDaemon({ claudeDir: dir, probe: aliveProbe, pollMs: 0 })
+    const daemon = running
+    await daemon.refresh()
+    const request = { ...hookPayload('permissionRequest_bash'), session_id: 'sid-100', tool_name: toolName }
+    const first = postHook(daemon, '/hooks/permission-request', request)
+    const [held] = await waitFor(() => daemon.state().decisions)
+    daemon.decide(held!.id, decision)
+    await first
+    for (const run of ackTimers.splice(0)) run()
+    expect(daemon.state().sessions[0]).toMatchObject({ status: 'waiting', untakenTool: toolName })
+
+    const second = postHook(daemon, '/hooks/permission-request', request)
+    const [next] = await waitFor(() => daemon.state().decisions)
+    expect(next!.promptOnly).toBe(promptOnly)
+    daemon.decide(next!.id, { type: 'deny', message: '' })
+    await second
   })
 })
 

@@ -6,6 +6,7 @@ import {
   DAEMON_HOST,
   POLL_INTERVAL_MS,
   isElicitation,
+  MCP_TOOL_PREFIX,
   planUsageOf,
   statusLineModelOf,
   type HeldPlanUsage,
@@ -193,14 +194,17 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       const changedAt = sessions.statusUpdatedAt(sessionId)
       return changedAt !== undefined && changedAt > since
     },
-    report: (sessionId, toolName) => {
+    report: (sessionId, toolName, allowed) => {
       report({ kind: 'unacknowledged', sessionId, toolName })
+      // Its prompt is still open. An MCP tool is remembered: its server may ask for the user's own
+      // yes every time, which no hook can give, so the next allow would be lost too.
+      if (sessions.applyUntaken(sessionId, toolName) && allowed && toolName.startsWith(MCP_TOOL_PREFIX)) decisions.allowedOnlyAtPrompt(toolName)
     },
   })
-  decisions.onClose((view, reason) => {
+  decisions.onClose((view, reason, allowed) => {
     report({ kind: 'closed', reason })
     // A held link or form leaves the session `busy`, so its answer changes no status `ack` could see.
-    if ((reason === 'decided' || reason === 'auto-accepted') && !isElicitation(view.kind)) ack.decided(view.sessionId, view.toolName)
+    if ((reason === 'decided' || reason === 'auto-accepted') && !isElicitation(view.kind)) ack.decided(view.sessionId, view.toolName, allowed)
   })
   let lastHookAt: number | undefined
   let usage: PlanUsage | undefined

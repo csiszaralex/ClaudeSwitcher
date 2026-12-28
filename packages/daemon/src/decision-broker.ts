@@ -38,6 +38,11 @@ export interface PendingDecisionView extends PermissionRequestInfo {
   createdAt: number
   /** True once the app released it (after `PERMISSION_RELEASE_AFTER_MS`): from then on it can be decided only at the session's own prompt (VS Code, the terminal) or on the phone. */
   released: boolean
+  /**
+   * Present when Claude Code did not take an allow of this tool before (`allowedOnlyAtPrompt`): only
+   * the session's own prompt can allow it. The app can still deny it.
+   */
+  promptOnly?: true | undefined
 }
 
 /** A tool call from the PreToolUse / PostToolUse hook. */
@@ -51,14 +56,15 @@ export interface ToolUseEvent {
 }
 
 /**
- * The broker's own refusals, each with its English reason for the log: the request is gone, or the
- * app released it. Host-neutral: the app names the session's own host with a released request (the
+ * The broker's own refusals, each with its English reason for the log: the request is gone, the
+ * app released it, or its tool can be allowed only at the session's own prompt (`promptOnly`). Host-neutral: the app names the session's own host with a released request (the
  * desktop's `releasedMessage`), the one home of that wording, and shows every refusal in its own
  * words, by the code.
  */
 const BROKER_REFUSALS = {
   'request-closed': 'This request is already closed.',
   'request-released': 'The app has already released this request.',
+  'prompt-only': "Claude Code takes an allow of this tool only at the session's own prompt.",
 } as const
 
 /** A refusal of the core's (`buildHookResponse`): the decision is not valid for its request. */
@@ -196,7 +202,9 @@ export class DecisionBroker {
   readonly #releaseAfterMs: number
   readonly #pending = new Map<string, Pending>()
   readonly #listeners: Array<(change: DecisionChange) => void> = []
-  readonly #closeListeners: Array<(view: PendingDecisionView, reason: CloseReason) => void> = []
+  readonly #closeListeners: Array<(view: PendingDecisionView, reason: CloseReason, allowed: boolean) => void> = []
+  /** The tools whose allow Claude Code did not take (`allowedOnlyAtPrompt`), while this daemon runs. */
+  readonly #promptOnlyTools = new Set<string>()
   #recentPre: Array<{ key: string; toolUseId: string; at: number }> = []
   /** True after `releaseAll`: the daemon is shutting down and no new request is held. */
   #closed = false
@@ -214,16 +222,25 @@ export class DecisionBroker {
 
   /**
    * Calls `listener` whenever a held request ends, with why (`CloseReason`): once when its row
-   * closes, and once more when the release answers it (`released`). For the diagnostics only; a
-   * throw is logged.
+   * closes, and once more when the release answers it (`released`). `allowed`: the app's decision let the
+   * call go on. A throw is logged.
    */
-  onClose(listener: (view: PendingDecisionView, reason: CloseReason) => void): void {
+  onClose(listener: (view: PendingDecisionView, reason: CloseReason, allowed: boolean) => void): void {
     this.#closeListeners.push(listener)
   }
 
   /** Asks `decider` about every request held from now on (`AutoDecider`); `undefined` stops asking. */
   autoDecideWith(decider: AutoDecider | undefined): void {
     this.#autoDecider = decider
+  }
+
+  /**
+   * Claude Code did not take the app's allow of this tool: its later requests are held as `promptOnly`,
+   * and neither the user nor the `AutoDecider` can allow them here. In memory only, so a wrong guess
+   * lasts until the next start.
+   */
+  allowedOnlyAtPrompt(toolName: string): void {
+    this.#promptOnlyTools.add(toolName)
   }
 
   /**
@@ -253,7 +270,13 @@ export class DecisionBroker {
         this.#finish(id, undefined, 'client-closed', { abortedSessionId: request.sessionId })
       }
       const pending: Pending = {
-        view: { ...request, id, createdAt: this.#clock.now(), released: false },
+        view: {
+          ...request,
+          id,
+          createdAt: this.#clock.now(),
+          released: false,
+          ...(this.#promptOnlyTools.has(request.toolName) ? { promptOnly: true as const } : {}),
+        },
         key,
         toolUseId,
         timer: undefined,
@@ -282,7 +305,7 @@ export class DecisionBroker {
   /** Asks the `AutoDecider`, if any, about a request just held; true if its decision closed the request. */
   #autoDecided(view: PendingDecisionView, session: SessionFacts | undefined): boolean {
     const decider = this.#autoDecider
-    if (decider === undefined) return false
+    if (decider === undefined || view.promptOnly === true) return false
     let decision: UserDecision | undefined
     try {
       decision = decider.decisionFor(view, session)
@@ -310,6 +333,7 @@ export class DecisionBroker {
     const pending = this.#pending.get(id)
     if (pending === undefined) return brokerRefusal('request-closed')
     if (pending.view.released) return brokerRefusal('request-released')
+    if (pending.view.promptOnly === true && decision.type !== 'deny') return brokerRefusal('prompt-only')
     const result = buildHookResponse(pending.view, decision)
     if (!result.ok) return result
     // Not the app's answer: the session's own card comes now, so its wait must not count as resolved.
@@ -485,7 +509,7 @@ export class DecisionBroker {
     this.#pending.delete(id)
     // Before the change: a listener of the change (the daemon's broadcast) sees the request gone,
     // and the diagnostics hear why first.
-    this.#reportClose(pending.view, reason)
+    this.#reportClose(pending.view, reason, change.allowed === true)
     this.#emit(change)
   }
 
@@ -496,10 +520,10 @@ export class DecisionBroker {
   }
 
   /** Tells the `onClose` listeners why a request ended. */
-  #reportClose(view: PendingDecisionView, reason: CloseReason): void {
+  #reportClose(view: PendingDecisionView, reason: CloseReason, allowed = false): void {
     for (const listener of this.#closeListeners) {
       try {
-        listener(view, reason)
+        listener(view, reason, allowed)
       } catch (error) {
         console.error('[decisions] close listener failed', error)
       }

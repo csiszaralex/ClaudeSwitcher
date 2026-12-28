@@ -175,7 +175,7 @@ Az integráció elavulását (#74) itt nem idézzük elő: csak a `~/.claude/set
 ## I. Elengedett kérés (◆): a vége
 
 51. **Teendő:** a 44. lépés ideje után kb. 9 perccel (540 másodperc) nézd a tray ikont. **Elvárt:** az ikon kb. másodpercenként villog a szokásos képe és egy piros pötty között, amelyen fehér felkiáltójel áll.
-52. **Teendő:** 590 másodperc után nyisd meg a listát, vidd az egeret a teszt-B jele fölé, nyomd meg az A-t, és nézd meg az **Állapot** almenüt. Aztán Szóköz, és újra Szóköz. **Elvárt:** a villogás megszűnt; a teszt-B sora citromsárga ◆, a jel tooltipje „Az app elengedte (590 mp). A VS Code-ban még dönthetsz.” A tray citromsárga (ha van zöld ✓ a listában, zöld gyűrűvel), a tooltipben „az app elengedte”. A panel: „Az app elengedte. A VS Code-ban még dönthetsz.” és egy „Ugrás a VS Code-ba” gomb; az A semmit nem tesz. Az **Állapot** számlálóiban az „elengedett” eggyel nagyobb, mint a 3. lépésben. A betekintés sávjában „Döntés: VS Code-ban”.
+52. **Teendő:** 590 másodperc után nyisd meg a listát, vidd az egeret a teszt-B jele fölé, nyomd meg az A-t, és nézd meg az **Állapot** almenüt. Aztán Szóköz, és újra Szóköz. **Elvárt:** a villogás megszűnt; a teszt-B sora citromsárga ◆, a jel tooltipje „Az app elengedte (590 mp). A VS Code-ban még dönthetsz.” A tray citromsárga (ha van zöld ✓ a listában, zöld gyűrűvel), a tooltipben „már csak a sessionben dönthető el”. A panel: „Az app elengedte. A VS Code-ban még dönthetsz.” és egy „Ugrás a VS Code-ba” gomb; az A semmit nem tesz. Az **Állapot** számlálóiban az „elengedett” eggyel nagyobb, mint a 3. lépésben. A betekintés sávjában „Döntés: VS Code-ban”.
 53. **Teendő:** a listában Tab (a fókusz az „Ugrás a VS Code-ba” gombra kerül), tartsd lenyomva az Entert, aztán engedd fel. A VS Code-ban tagadd meg a kérést. **Elvárt:** a felengedéskor egyszer ugrik a teszt-B tabjára, az Enter nem jut át; a VS Code-ban a kérdés végig ott volt. A `lt-7.txt` nem jön létre. (A következő 10 perces `[diag]` sorban `closed=` után ott a `released:1`.)
 
 ## J. Sessionszabály (S)
@@ -442,25 +442,26 @@ A telepített app frissítése után egyszer telepítsd újra a hookokat a beál
 142. **Teendő (átadás):** a következő ilyen kérésnél A helyett nyomj Entert. **Elvárt:** a session tabja jön fel, és ott van a Claude Code saját kártyája; a listában a sor bordó ●, de a panel már csak az ugrást kínálja.
 143. **Teendő (űrlap):** amikor egy MCP szerver űrlapot kér, nyisd meg a listát. **Elvárt:** a sor bordó ●, a panelen a szerver üzenete és minden mező látszik, az alapértékekkel; a VS Code-ban közben nincs kártya. Nyomj Tabot, írj az első mezőbe valamit, és nyomj Ctrl+Entert, amíg több mező hibás: semmi nem megy el, és minden hibás mező alatt ott a hiba. Legördülő mezőnél nyisd le a listát Alt+↓-lal, és válassz Enterrel: csak a választás történik meg, a mező nem lép tovább. Nyomj Esc-et kétszer, és nyisd meg újra a listát: ez a sor van kijelölve, a szöveg megvan. Töltsd ki, és az utolsó mezőn nyomj Entert: a session a beírt értékekkel megy tovább.
 144. **Teendő (űrlap a listáról):** a következő űrlapnál írj be valamit, nyomj Esc-et, majd Entert. **Elvárt:** nem ugrik, a fókusz visszakerül az első mezőbe, a szöveg megvan. Nyomj megint Esc-et, majd kattints az ugrás gombra. **Elvárt:** a session tabja jön fel a Claude Code saját, üres űrlapjával.
+145. **Teendő (amit csak a session engedélyezhet):** küldess egy levelet a saját teszt címedre a mail-local szerverrel, és az appban nyomj A-t. **Elvárt:** a sor kb. 10 másodpercen belül citromsárga ◆, a tray ikonja is citrom (ha más nem vár), „a döntésed nem ment át” szöveggel, és értesítés jön. Enterre a session jön fel, ott engedélyezd: a sor ezután dolgozik. Küldess még egyet: az app már csak a **Tiltás** és az ugrás gombot kínálja.
 
 ## Takarítás
 
-145. **Teendő:** a szabályok fülön töröld a tesztszabályokat (helyi `Bash(git commit *)`, `Bash(git tag *)` deny, `Bash(git tag -a *)` allow, az app `Bash(git tag *)`), vagy állítsd vissza az 5. lépésben mentett fájlokat. Az app `Bash(git commit *)`-t hagyd meg, ha kell. **Elvárt:** az `app-rules.json` és a `settings.local.json` olyan, amilyennek hagyni akarod.
-146. **Teendő:** töröld a `sub` mappát, az `l5.txt`-t, a teszt fájljait és a `.bak` másolatokat, amelyekre nincs szükséged, és ha a 6. lépésben te hoztad létre, a `.git` mappát is:
+146. **Teendő:** a szabályok fülön töröld a tesztszabályokat (helyi `Bash(git commit *)`, `Bash(git tag *)` deny, `Bash(git tag -a *)` allow, az app `Bash(git tag *)`), vagy állítsd vissza az 5. lépésben mentett fájlokat. Az app `Bash(git commit *)`-t hagyd meg, ha kell. **Elvárt:** az `app-rules.json` és a `settings.local.json` olyan, amilyennek hagyni akarod.
+147. **Teendő:** töröld a `sub` mappát, az `l5.txt`-t, a teszt fájljait és a `.bak` másolatokat, amelyekre nincs szükséged, és ha a 6. lépésben te hoztad létre, a `.git` mappát is:
     ```powershell
     cd P:\08_Apps\cs-spike
     Remove-Item lt-*.txt, l5.txt -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force sub, .git -ErrorAction SilentlyContinue
     ```
     **Elvárt:** a cs-spike olyan, mint előtte.
-147. **Teendő:** nézd meg, nem maradt-e háttérparancs. A parancsok PowerShell-ablakában:
+148. **Teendő:** nézd meg, nem maradt-e háttérparancs. A parancsok PowerShell-ablakában:
     ```powershell
     Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object CommandLine -like '*tick*' | Select-Object ProcessId
     ```
     **Elvárt:** a parancs nem ír ki semmit. Ha kiír egy folyamatot, állítsd le: `Stop-Process -Id <a szám>`.
-148. **Teendő:** töröld az `fr.yml`-t a nyelvi mappából (`%APPDATA%\@claudeswitcher\desktop\languages`; az `example.yml` maradhat, az app úgyis újraírja). **Elvárt:** a beállítások ablakának **Nyelv** listájában nincs **Próba**.
-149. **Teendő:** állítsd vissza a 4. lépésben feljegyzett értékeket: a tray kapcsolóit, a **Nyelv**et, és a **Keret kijelzése terminálos sessionökből** pipát (ha előtte nem volt bent, vedd ki: „A keret kijelzése kikapcsolva.”). **Elvárt:** minden olyan, mint a teszt előtt.
-150. **Teendő:** zárd be a teszt sessionjeit (a teszt-A és a teszt-B tabját, és ha még fut, a teszt-CLI-t). **Elvárt:** a soraik eltűnnek a listából, a címkéikkel együtt: amint a `SessionEnd` megjön (a daemon ekkor törli a sessiont), vagy legfeljebb egy beolvasáson belül (kb. 3 másodperc, `POLL_INTERVAL_MS`). (A 30 másodperces határ az app memóriabeli számlálóját ejti el, azt semmi nem mutatja.)
+149. **Teendő:** töröld az `fr.yml`-t a nyelvi mappából (`%APPDATA%\@claudeswitcher\desktop\languages`; az `example.yml` maradhat, az app úgyis újraírja). **Elvárt:** a beállítások ablakának **Nyelv** listájában nincs **Próba**.
+150. **Teendő:** állítsd vissza a 4. lépésben feljegyzett értékeket: a tray kapcsolóit, a **Nyelv**et, és a **Keret kijelzése terminálos sessionökből** pipát (ha előtte nem volt bent, vedd ki: „A keret kijelzése kikapcsolva.”). **Elvárt:** minden olyan, mint a teszt előtt.
+151. **Teendő:** zárd be a teszt sessionjeit (a teszt-A és a teszt-B tabját, és ha még fut, a teszt-CLI-t). **Elvárt:** a soraik eltűnnek a listából, a címkéikkel együtt: amint a `SessionEnd` megjön (a daemon ekkor törli a sessiont), vagy legfeljebb egy beolvasáson belül (kb. 3 másodperc, `POLL_INTERVAL_MS`). (A 30 másodperces határ az app memóriabeli számlálóját ejti el, azt semmi nem mutatja.)
 
 ## Visszajelzés
 

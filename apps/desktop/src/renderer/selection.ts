@@ -1,3 +1,4 @@
+import { decidableHere } from '../shared/request-kind.js'
 import { compareWaitStart } from './rows.js'
 
 /**
@@ -52,6 +53,8 @@ interface DecisionLike {
   createdAt: number
   /** The app has already released it (`PERMISSION_RELEASE_AFTER_MS`): from here only VS Code can decide. */
   released: boolean
+  /** Only the session's own prompt can allow it (`PendingDecisionView.promptOnly`). */
+  promptOnly?: boolean | undefined
 }
 
 /**
@@ -60,10 +63,11 @@ interface DecisionLike {
  * the choice requests and sorts the released ones by recent activity (rows.ts `buildRows`), but the
  * one to preselect is the one that has waited longest, whatever its group.
  *
- * Tier 1: the app can still decide something. The session has a decision that is not released, or
+ * Tier 1: the app can still decide something. The session has a decision the app can decide (`decidableHere`), or
  *    it has no held decision but its `status` is `waiting` (a Notification wait, e.g. a question in
  *    the terminal). A held decision counts as waiting even if the `status` has not caught up yet.
- * Tier 2: every held decision of the session is released. The daemon shows such a session as
+ * Tier 2: only the session's own prompt can decide: every held decision of the session is released or
+ *    `promptOnly`, or its marker says so without one (`released`, a decision Claude Code did not take). The daemon shows such a session as
  *    `waiting` too (its `#pending` keeps the released decision as well), so the `status` does not
  *    matter here: this tier is the fallback only when nobody is on tier 1.
  */
@@ -78,14 +82,14 @@ function firstWaiting(
     const list = held.get(d.sessionId)
     if (list === undefined) held.set(d.sessionId, [d])
     else list.push(d)
-    if (!d.released) decidable.add(d.sessionId)
+    if (decidableHere(d)) decidable.add(d.sessionId)
   }
   const candidates = sessions.filter((s) => s.sessionId !== skip)
   const first = longestWaiting(
-    candidates.filter((s) => decidable.has(s.sessionId) || (!held.has(s.sessionId) && s.status === 'waiting')),
+    candidates.filter((s) => decidable.has(s.sessionId) || (!held.has(s.sessionId) && s.status === 'waiting' && s.marker?.tone !== 'released')),
     held,
   )
-  return (first ?? longestWaiting(candidates.filter((s) => held.has(s.sessionId)), held))?.sessionId
+  return (first ?? longestWaiting(candidates.filter((s) => held.has(s.sessionId) || s.marker?.tone === 'released'), held))?.sessionId
 }
 
 /**
@@ -190,7 +194,7 @@ export function nextAfterDecision(
 ): AfterDecision {
   const rest = decisions.filter((d) => d.id !== decided.id)
   // Only a sibling that can still be decided holds the selection: the app can no longer decide a released one.
-  if (rest.some((d) => d.sessionId === decided.sessionId && !d.released)) {
+  if (rest.some((d) => d.sessionId === decided.sessionId && decidableHere(d))) {
     return { select: decided.sessionId, hide: false, staysOnSession: true }
   }
   const next = firstWaiting(sessions, rest, decided.sessionId)
@@ -229,7 +233,7 @@ interface ArrivalInput extends ArrivalState {
  * and its allowing buttons and key letters are not armed for `SHORTCUT_ARM_MS` (DecisionPanel `mountArmedAt`).
  */
 export function selectOnArrival(input: ArrivalInput): string | undefined {
-  const arrived = new Set(input.decisions.filter((d) => !d.released && !input.known.has(d.id)).map((d) => d.sessionId))
+  const arrived = new Set(input.decisions.filter((d) => decidableHere(d) && !input.known.has(d.id)).map((d) => d.sessionId))
   if (arrived.size === 0) return undefined
   if (input.busy || holdsDecision(input)) return undefined
   return input.sessions.find((s) => arrived.has(s.sessionId))?.sessionId

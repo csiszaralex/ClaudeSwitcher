@@ -43,6 +43,8 @@ function isDecision(value: unknown): value is PendingDecisionView {
     typeof value['released'] === 'boolean' &&
     // Required: from it the panel decides whether to offer allowing. A missing flag must not count as readable.
     typeof value['readable'] === 'boolean' &&
+    // Optional: only the session's own prompt can allow it.
+    (value['promptOnly'] === undefined || value['promptOnly'] === true) &&
     isDecisionKind(value['kind']) &&
     // Required for a `link`: the panel names its host, and opens it by the request's id (main `link-request.ts`).
     (value['kind'] !== 'link' || isLink(value['link'])) &&
@@ -182,6 +184,8 @@ export function sanitizeState(payload: unknown): DaemonState | undefined {
         optionalString(view['entrypoint']) &&
         // Optional: what the registry says it waits for, for the marker (`sessionState`).
         optionalString(view['waitingFor']) &&
+        // Optional: the tool of a decision Claude Code did not take; the row and the notice name it.
+        optionalString(view['untakenTool']) &&
         // Optional: the registry's pipe. If present, a string: the links between the sessions
         // (`shared/prompt-links.ts`) compare it with the senders' pipes.
         optionalString(view['messagingSocketPath']) &&

@@ -98,6 +98,34 @@ describe('createNotifier: permission requests', () => {
   })
 })
 
+describe('createNotifier: a decision Claude Code did not take', () => {
+  const untaken = state([session('a', { status: 'waiting', untakenTool: 'mcp__mail__send' })])
+
+  it('notifies once while it stands, and again for the next one', () => {
+    const notifier = createNotifier(0)
+    notifier.observe(tick(state([session('a')])))
+    const notice = {
+      kind: 'request',
+      sessionId: 'a',
+      title: 'proj-a még rád vár',
+      body: 'mcp__mail__send: a döntésed nem ment át, dönts a VS Code-ban',
+    }
+    expect(notifier.observe(tick(untaken))).toEqual([notice])
+    expect(notifier.observe(tick(untaken))).toEqual([])
+    notifier.observe(tick(state([session('a')])))
+    expect(notifier.observe(tick(untaken))).toEqual([notice])
+  })
+
+  it('does not notify at the first tick, with the overlay open, or with the setting off', () => {
+    expect(createNotifier(0).observe(tick(untaken))).toEqual([])
+    for (const rest of [{ overlayVisible: true }, { settings: { notifyOnRequest: false, notifyOnFinish: true } }]) {
+      const notifier = createNotifier(0)
+      notifier.observe(tick(state([session('a')])))
+      expect(notifier.observe(tick(untaken, rest))).toEqual([])
+    }
+  })
+})
+
 describe('createNotifier: excluded sessions', () => {
   it('shows no finish toast for an excluded session, and none later when it is brought back', () => {
     const notifier = createNotifier(0)

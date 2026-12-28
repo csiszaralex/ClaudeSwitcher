@@ -1,7 +1,7 @@
 import { PERMISSION_RELEASE_AFTER_MS, type SessionStatus } from '@claudeswitcher/core'
 import { t } from '../shared/i18n.js'
 import type { LinkedSession } from '../shared/prompt-links.js'
-import type { ChoiceRequest } from '../shared/request-kind.js'
+import { decidableHere, type ChoiceRequest } from '../shared/request-kind.js'
 import { finishState, turnFailed, unreadAnswerAt, waitsOn, type SeenFinishes } from '../shared/session-finished.js'
 import { sessionState, type SessionState } from '../shared/session-state.js'
 
@@ -20,6 +20,8 @@ export interface TraySession extends LinkedSession {
   status: SessionStatus
   /** What the registry says it waits for (`SessionView.waitingFor`). */
   waitingFor?: string | undefined
+  /** The tool of a decision Claude Code did not take (`SessionView.untakenTool`). */
+  untakenTool?: string | undefined
   /** The time of the session's last `Stop`, while it has shown no new activity (`SessionView.stoppedAt`). */
   stoppedAt?: number | undefined
   activity?: (LinkedSession['activity'] & { apiError?: unknown; buriedAnswerAt?: number | undefined }) | undefined
@@ -31,6 +33,8 @@ export interface TrayDecision extends ChoiceRequest {
   sessionId: string
   /** Released by the app (`PERMISSION_RELEASE_AFTER_MS`): it can no longer be decided here. */
   released: boolean
+  /** Only the session's own prompt can allow it (`PendingDecisionView.promptOnly`). */
+  promptOnly?: boolean | undefined
   /** When the daemon began to hold it (ms, the daemon's clock, `Date.now()`). */
   createdAt: number
 }
@@ -54,7 +58,7 @@ export interface TrayInput {
 
 /**
  * What waits, as the icon's colour shows it: nothing, a yes/no request (or a Notification wait),
- * a request that asks for a choice, or only requests the app has released. Each session counts with
+ * a request that asks for a choice, or only what the session's own prompt can decide (`released`). Each session counts with
  * its state as the list's marker shows it (`sessionState`); across the sessions a choice wins over a
  * yes/no, and either wins over a released one, because those the app can still decide.
  */
@@ -131,7 +135,7 @@ function rowStates(input: TrayInput): SessionState[] {
   }
   const known = new Set(input.sessions.map((session) => session.sessionId))
   const states = input.sessions.map((session) => {
-    const state = sessionState(session.status, bySession.get(session.sessionId) ?? [], waitsOn(session, input.sessions).length > 0, session.waitingFor)
+    const state = sessionState(session.status, bySession.get(session.sessionId) ?? [], waitsOn(session, input.sessions).length > 0, session.waitingFor, session.untakenTool)
     return input.muted.has(session.sessionId) && (state === 'working' || state === 'waits-on') ? 'rest' : state
   })
   for (const [sessionId, list] of bySession) {
@@ -155,7 +159,7 @@ export function trayState(input: TrayInput): TrayState {
   const failedCount = unseen.filter(turnFailed).length
   const finishedCount = unseen.length - failedCount
   const flash = input.decisions.some(
-    (decision) => !decision.released && input.now - decision.createdAt > PERMISSION_WARN_AFTER_MS,
+    (decision) => decidableHere(decision) && input.now - decision.createdAt > PERMISSION_WARN_AFTER_MS,
   )
   return { waitingCount, wait, finishedCount, failedCount, workingCount, flash }
 }

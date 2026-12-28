@@ -725,6 +725,49 @@ describe('"Itt mindig" (I)', () => {
   })
 })
 
+describe('a decision only the session can take', () => {
+  it('says on the row and under the list that the decision did not get through, with the jump', async () => {
+    const { api, user } = await renderOverlay({ sessions: [session(1, 'alpha', { status: 'waiting', untakenTool: 'mcp__mail__send', entrypoint: 'claude-vscode' })] })
+    const marker = row('alpha').querySelector('.marker.tone-released')
+    expect(marker?.textContent).toBe('◆')
+    expect(marker?.getAttribute('title')).toContain('a Claude Code nem vette át, amit itt döntöttél')
+    expect(row('alpha').querySelector('.summary')?.textContent).toBe('mcp__mail__send: a döntésed nem ment át, dönts a VS Code-ban')
+    expect(document.querySelector('.decision')?.textContent).toContain('a Claude Code nem vette át, amit itt döntöttél (mcp__mail__send)')
+    await user.click(screen.getByRole('button', { name: /Ugrás/ }))
+    expect(api.focusSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('selects on show, and moves to, what the app can decide before what only the session can', async () => {
+    const older = { ...bashRequest(1, 'echo a'), promptOnly: true as const, createdAt: START - 600_000 }
+    const untaken = session(3, 'gamma', { status: 'waiting', untakenTool: 'mcp__mail__send', waitingSince: START - 900_000 })
+    const sessions = [session(1, 'alpha'), session(2, 'beta'), untaken]
+    const { show, sendState } = await renderOverlay({ sessions, decisions: [older, bashRequest(2, 'echo b')] })
+    await show()
+    expect(selectedName()).toBe('beta')
+    sendState({ sessions, decisions: [older] })
+    await show()
+    expect(selectedName()).toBe('gamma')
+    sendState({ sessions: sessions.slice(0, 2), decisions: [older, { ...bashRequest(1, 'echo c'), id: 'request-c' }] })
+    await show()
+    expect(document.querySelector('.decision')?.textContent).toContain('echo c')
+  })
+
+  it('offers no allow for a tool only the prompt can allow, by key neither, but a deny and the jump', async () => {
+    const request = { ...bashRequest(1, 'echo a'), toolName: 'mcp__mail__send', promptOnly: true as const }
+    const { api, user, armKeys } = await renderOverlay({ sessions: [session(1, 'alpha', { entrypoint: 'claude-vscode' })], decisions: [request] })
+    armKeys()
+    expect(row('alpha').querySelector('.marker.tone-released')?.getAttribute('title')).toContain('Ezt a Claude Code csak')
+    expect(document.querySelector('.decision-actions')?.textContent).toContain('Ezt a Claude Code csak a VS Code-ban engedi jóváhagyni.')
+    expect(screen.queryByRole('button', { name: /Engedélyezés/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Ugrás/ })).toBeTruthy()
+    await user.keyboard('as')
+    expect(api.decide).not.toHaveBeenCalled()
+    expect(document.querySelector('.rule-editor')).toBeNull()
+    await user.keyboard('d{Enter}')
+    expect(api.decide).toHaveBeenCalledExactlyOnceWith(request.id, { type: 'deny', message: '' })
+  })
+})
+
 describe("an MCP server's link", () => {
   const LINK = linkRequest(2)
   const button = (label: string) => screen.getByRole('button', { name: new RegExp(`${label}$`) })

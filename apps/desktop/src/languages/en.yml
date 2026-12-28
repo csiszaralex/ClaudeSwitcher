@@ -168,7 +168,7 @@ messages:
     one: "{count} session waits for you"
     other: "{count} sessions wait for you"
   tray.tooltip.choice: "waits for a choice"
-  tray.tooltip.released: "the app let go of it"
+  tray.tooltip.released: "only the session itself can decide it"
   tray.tooltip.finished:
     other: "{count} finished"
   tray.tooltip.failed:
@@ -209,6 +209,7 @@ messages:
   # The toasts.
   toast.request: "{name} asks for permission"
   toast.requestUnnamed: "A session asks for permission"
+  toast.untaken: "{name} is still waiting for you"
   toast.finished: "{name} finished"
   toast.failed: "{name} stopped by an error"
 
@@ -254,6 +255,7 @@ messages:
   marker.releasedWhere: "{where} you can still decide."
   marker.releasedWherePhone: "{where} or on the phone you can still decide."
   marker.outsideApp: "{where} it waits for approval. The app cannot decide it (the app restarted, or the request did not come to it)."
+  marker.untaken: "{where} it still waits for you: Claude Code did not take the decision you made here ({tool})."
   row.remoteControl: "Remote Control: reachable from a phone too"
   row.pendingCountTitle: "This many of its requests wait in the app"
   row.promptedByTitle: "Asked by: {names}"
@@ -266,6 +268,7 @@ messages:
   row.linkOpened: "opened"
   row.linkOpenedTitle: "You opened the link in the browser. When you are finished there: A (Done)"
   row.waitsOn: "Waits on: {names}"
+  row.untaken: "{tool}: your decision did not get through, decide {where}"
   row.otherName: "Also named: {name}"
 
   # Where a session's own prompt is, for the middle of a sentence: "in" and "to".
@@ -572,6 +575,7 @@ messages:
   decision.linkOpenFailed: "The browser did not open (the reason is in the log)."
   decision.released: "The app let go of it. {where}"
   decision.unreadable: "The request's content cannot be read (unknown format), so it cannot be allowed here. You can deny it, or decide {where}."
+  decision.promptOnly: "Claude Code lets this be allowed only {where}. You can deny it here."
   decision.questionUnreadable: "The question's format is unknown; it cannot be answered here."
   decision.rulesLink: "Rules…"
   decision.rulesLinkTitle: "The rules of the session's project, in the settings"
@@ -742,6 +746,7 @@ messages:
   refusal.hand-over-unsupported: "Only an MCP server's link or form can be handed over."
   refusal.request-closed: "This request is already closed."
   refusal.request-released: "The app has already let go of this request."
+  refusal.prompt-only: "Claude Code lets this tool be allowed only at the session's own prompt."
   refusal.host-not-running: "The daemon is not running now."
   refusal.host-no-reply: "The daemon did not answer in time."
   refusal.host-exited: "The daemon stopped before it answered."

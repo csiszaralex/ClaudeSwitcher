@@ -20,6 +20,14 @@ describe('sessionState', () => {
     expect(sessionState('working', [released('plan'), released('edit')], false)).toBe('released')
   })
 
+  it("is released when only the session's own prompt can allow, unless the app can decide another request", () => {
+    const promptOnly = { ...held('tool'), promptOnly: true }
+    expect(sessionState('waiting', [promptOnly], false)).toBe('released')
+    expect(sessionState('waiting', [promptOnly, held('edit')], false)).toBe('yes-no')
+    expect(sessionState('waiting', [], false, 'input needed', 'mcp__mail__send')).toBe('released')
+    expect(sessionState('waiting', [held('question')], false, undefined, 'mcp__mail__send')).toBe('choice')
+  })
+
   it('is yes-no for a wait without a request of its own', () => {
     expect(sessionState('waiting', [], false)).toBe('yes-no')
     expect(sessionState('waiting', [], false, 'permission prompt')).toBe('yes-no')
