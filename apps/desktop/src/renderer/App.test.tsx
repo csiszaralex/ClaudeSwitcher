@@ -2,7 +2,7 @@
 import type { AskQuestion } from '@claudeswitcher/core'
 import type { PendingDecisionView } from '@claudeswitcher/daemon'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { pendingRowText } from '../shared/row-text.js'
 import { useBuiltInLanguage } from '../main/language-testing.js'
 import { ACTION_BUTTONS } from './decision-actions.js'
@@ -1464,6 +1464,27 @@ describe('the question form', () => {
     await user.keyboard('{Tab}')
     expect(document.activeElement).toBe(optionBox())
     expect(cursorLabel()).toBe('1. main')
+  })
+
+  it('scrolls to the option under the cursor, and starts another question at its top', async () => {
+    const { user } = await renderOverlay(setup())
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+    onTestFinished(() => {
+      scrolled.mockRestore()
+    })
+    const last = (): string | null | undefined => (scrolled.mock.contexts.at(-1) as Element | undefined)?.textContent
+    await user.keyboard('{Tab}')
+    expect(last()).toContain('main')
+    await user.keyboard('{ArrowDown}{ArrowDown}')
+    expect(last()).toContain('kísérlet')
+
+    const list = document.querySelector('.question-list')
+    if (list === null) throw new Error('no question list')
+    list.scrollTop = 50
+    await user.keyboard('{ArrowRight}')
+    expect(shownQuestion()).toBe(tests.question)
+    expect(list.scrollTop).toBe(0)
+    expect(last()).toContain('egység')
   })
 
   it('steps the options with the arrows without moving the list, and a single-choice pick moves on', async () => {
