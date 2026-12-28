@@ -100,6 +100,7 @@ import {
   installIntegration,
   installStatusLine,
   integrationNotice,
+  overlayIntegrationNotice,
   readHookInstallState,
   readStatusLineKind,
   uninstallIntegration,
@@ -1032,7 +1033,7 @@ async function startApp(): Promise<void> {
   )
 
   /**
-   * The integration as last read (`readIntegration`), for the status submenu's line; `undefined`
+   * The integration as last read (`readIntegration`), for the status submenu's line and the overlay's; `undefined`
    * until the first read ended. Read at startup, after every install or uninstall, on a language
    * change, on every load of the setup window, and every `INTEGRATION_RECHECK_MS` from the tray tick
    * (`syncTray`).
@@ -1070,6 +1071,11 @@ async function startApp(): Promise<void> {
       })
   }
   syncIntegrationNotice()
+  // The last read, which the tray tick renews (`INTEGRATION_RECHECK_MS`); before the first one ended,
+  // a read of its own.
+  handleFrom(RENDERER, OVERLAY_CHANNELS.integrationNotice, async () =>
+    overlayIntegrationNotice(integration ?? (await readIntegration())),
+  )
 
   /**
    * Installs the Claude Code integration for the setup window (the tray has no install item): shows the

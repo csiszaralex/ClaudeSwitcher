@@ -56,6 +56,7 @@ const api: ClaudeSwitcherApi = {
     return ipcRenderer.invoke(OVERLAY_CHANNELS.allowWithAppRule, payload)
   },
   settings: () => ipcRenderer.invoke(OVERLAY_CHANNELS.settings),
+  integrationNotice: () => ipcRenderer.invoke(OVERLAY_CHANNELS.integrationNotice),
   appVersion: () => ipcRenderer.invoke(OVERLAY_CHANNELS.appVersion),
   language: () => ipcRenderer.invoke(OVERLAY_CHANNELS.language),
   onLanguageChanged: (callback) => onPush(OVERLAY_CHANNELS.languageChanged, callback),

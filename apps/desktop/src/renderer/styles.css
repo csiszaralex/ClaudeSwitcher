@@ -298,7 +298,7 @@ body {
 .key-help-line dd { margin: 0; color: var(--text-dim); }
 .key-help-note { margin: 3px 0 0; color: var(--text-faint); }
 
-/* A line above the status bar about something that did not work (a jump that found no window). */
+/* A line above the status bar about something that does not work (an outdated integration, a jump that found no window). */
 .overlay-notice { flex: none; margin: 0; padding: 6px 14px; border-top: 1px solid var(--raised); color: var(--danger); }
 
 .status-bar {

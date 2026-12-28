@@ -102,6 +102,8 @@ export interface ClaudeSwitcherApi {
   allowWithAppRule: (requestId: string, rules: string[]) => Promise<unknown>
   /** The main process gives `{ hideAfterLastDecision }`; the renderer reads it with a check (`readOverlaySettings`). */
   settings: () => Promise<unknown>
+  /** The line about an outdated or missing integration, or `undefined`; the renderer reads it with a check (`readIntegrationNotice`). */
+  integrationNotice: () => Promise<unknown>
   /** The main process gives this app's version as a string; the renderer reads it with a check (`readAppVersion`). */
   appVersion: () => Promise<unknown>
   /** The active language; the renderer reads it with a check (`readLanguage`). */

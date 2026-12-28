@@ -1532,7 +1532,10 @@ compares the hooks in `settings.json` with `HOOK_CONTRACT` (`claude-integration.
 it also warns when `env.CLAUDESWITCHER_TOKEN` is not the daemon's token, since every hook would
 then get a 401; the notice names the reason, and since issue #10 the setup window's integration
 row shows the same text, `staleAdvice`. An `env` that is not an object gets its own advice, a
-hand edit before the reinstall, because the install cannot write the token into it.)
+hand edit before the reinstall, because the install cannot write the token into it. Since
+2026-12-28 the overlay shows the notice too, above its status bar, and also says when the
+integration is not installed, `overlayIntegrationNotice`: without it the list looks as if nothing
+waited.)
 
 **Excluded sessions** (issue #62). Delete moves a session into a collapsed group at the bottom of
 the list; the ids are stored in `config.json`. The decisions:

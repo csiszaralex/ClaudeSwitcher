@@ -81,6 +81,7 @@ import { UntilBar } from './UntilBar.js'
 import { atUsageLimit, planUsageNote } from './plan-usage.js'
 import { sessionUsageLimit, usageLimitStatusText } from './usage-limit.js'
 import { useAppVersion, withAppVersion } from './useAppVersion.js'
+import { useIntegrationNotice } from './useIntegrationNotice.js'
 import { useReleaseKey } from './useReleaseKey.js'
 import type { RowAllows } from './useAutoAccept.js'
 import type { OverlayState } from './useDaemonState.js'
@@ -171,6 +172,7 @@ export function App({
   const [selectedId, setSelectedId] = useState<string | undefined>()
   const [now, setNow] = useState(Date.now())
   const appVersion = useAppVersion()
+  const integrationNotice = useIntegrationNotice()
   // The search (Ctrl+K, session-search.ts): `undefined` while it is closed, else the query typed.
   const [query, setQuery] = useState<string | undefined>()
   const searchField = useRef<HTMLInputElement | null>(null)
@@ -1366,6 +1368,7 @@ export function App({
         </>
       )}
 
+      {integrationNotice !== undefined && <p className="overlay-notice">{integrationNotice}</p>}
       {jumpFailedRow !== undefined && (
         <p className="overlay-notice" role="alert">
           {t('overlay.jumpFailed', { name: jumpFailedRow.name })}

@@ -9,6 +9,7 @@ import {
   installIntegration,
   installStatusLine,
   integrationNotice,
+  overlayIntegrationNotice,
   staleAdvice,
   readHookInstallState,
   readStatusLineKind,
@@ -382,6 +383,17 @@ describe('staleAdvice and integrationNotice', () => {
     expect(staleAdvice(stale(['Stop'], true, true))).toBe(
       'javítsd kézzel a settings.json fájlt, majd telepítsd újra (1 hiányzó hook, az „env” érték nem objektum)',
     )
+  })
+
+  it('tells the overlay about a stale and a missing install, with the way to the settings', () => {
+    expect(overlayIntegrationNotice(stale(['Stop'], false))).toBe(
+      'Integráció elavult, telepítsd újra (1 hiányzó hook). Beállítások: Ctrl+,',
+    )
+    expect(overlayIntegrationNotice({ kind: 'not-installed' })).toBe(
+      'A Claude Code-integráció nincs telepítve, ezért a kérések nem jutnak el ide. Beállítások: Ctrl+,',
+    )
+    expect(overlayIntegrationNotice({ kind: 'current' })).toBeUndefined()
+    expect(overlayIntegrationNotice({ kind: 'unknown' })).toBeUndefined()
   })
 
   it('has no dash inside its texts', () => {
