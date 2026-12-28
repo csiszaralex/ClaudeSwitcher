@@ -496,6 +496,8 @@ messages:
   help.panel.letters: "the button that shows the letter"
   help.panel.tabKeys: "Tab"
   help.panel.tab: "between the buttons"
+  help.panel.scrollKeys: "PageUp PageDown"
+  help.panel.scroll: "scroll a long content"
   help.panel.guard: "The letters do nothing right after the panel appears, held down, with Ctrl, Alt or Shift, and shortly after typing in a field."
   help.question.tabKeys: "Tab"
   help.question.tab: "into the answers"

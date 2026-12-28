@@ -107,7 +107,7 @@ export function keyHelpGroups(): KeyHelpGroup[] {
     },
     {
       title: t('help.group.panel'),
-      lines: [line(panelLetters(), t('help.panel.letters')), line(t('help.panel.tabKeys'), t('help.panel.tab'))],
+      lines: [line(panelLetters(), t('help.panel.letters')), line(t('help.panel.tabKeys'), t('help.panel.tab')), line(t('help.panel.scrollKeys'), t('help.panel.scroll'))],
       note: t('help.panel.guard'),
     },
     {

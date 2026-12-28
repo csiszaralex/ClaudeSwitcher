@@ -1384,6 +1384,40 @@ describe('the state and the showing', () => {
   })
 })
 
+describe('PageUp and PageDown on the decision panel', () => {
+  /** Gives an element a height and a longer content: happy-dom lays nothing out. */
+  function overflow(selector: string, clientHeight: number, scrollHeight: number): Element {
+    const box = document.querySelector(selector)
+    if (box === null) throw new Error(`no ${selector}`)
+    Object.defineProperties(box, { clientHeight: { value: clientHeight }, scrollHeight: { value: scrollHeight } })
+    return box
+  }
+
+  it('scroll the part with the most hidden, from the list, and leave the selection', async () => {
+    const { user } = await renderOverlay({ sessions: [session(1, 'alpha'), session(2, 'beta')], decisions: [bashRequest(1, 'echo a')] })
+    const panel = overflow('.decision', 300, 310)
+    const command = overflow('.decision-scroll', 100, 1000)
+    await user.keyboard('{PageDown}')
+    expect(command.scrollTop).toBeGreaterThan(0)
+    expect(panel.scrollTop).toBe(0)
+    expect(selectedName()).toBe('alpha')
+    await user.keyboard('{Control>}{PageUp}{/Control}')
+    expect(command.scrollTop).toBeGreaterThan(0)
+    await user.keyboard('{PageUp}')
+    expect(command.scrollTop).toBe(0)
+  })
+
+  it('leave a text field its keys', async () => {
+    const { user, armKeys } = await renderOverlay({ sessions: [session(1, 'alpha')], decisions: [bashRequest(1, 'echo a')] })
+    const command = overflow('.decision-scroll', 100, 1000)
+    armKeys()
+    await user.keyboard('d')
+    expect(document.activeElement?.tagName).toBe('INPUT')
+    await user.keyboard('{PageDown}')
+    expect(command.scrollTop).toBe(0)
+  })
+})
+
 describe('the question form', () => {
   const branch: AskQuestion = {
     question: 'Melyik ágon dolgozzunk?',

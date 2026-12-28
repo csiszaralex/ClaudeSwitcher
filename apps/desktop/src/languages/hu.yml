@@ -488,6 +488,8 @@ messages:
   help.panel.letters: "a gomb, amelyiken a betű áll"
   help.panel.tabKeys: "Tab"
   help.panel.tab: "a gombok között"
+  help.panel.scrollKeys: "PageUp PageDown"
+  help.panel.scroll: "a hosszú tartalom görgetése"
   help.panel.guard: "A betűk nem hatnak, amikor a panel épp megjelent, nyomva tartva, Ctrl, Alt vagy Shift mellett, és nem sokkal egy mezőbe gépelés után."
   help.question.tabKeys: "Tab"
   help.question.tab: "be a válaszokba"

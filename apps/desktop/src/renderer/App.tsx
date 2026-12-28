@@ -63,6 +63,7 @@ import {
   type RowPlace,
 } from './list-cleanup.js'
 import { isPeekKey, PEEK_TEXT, peekRequest, peekScrollTop } from './peek.js'
+import { scrollPanel } from './panel-scroll.js'
 import { activeDecision, buildRows, panelRequest, pendingBadge, rowFolder, waitsOutsideApp } from './rows.js'
 import type { TaskStopReply } from '../shared/overlay-channels.js'
 import { markOpenedLinks } from '../shared/request-kind.js'
@@ -980,6 +981,11 @@ export function App({
         event.preventDefault()
         const row = selectedRowView
         if (row?.session !== undefined && letterAllowed(event)) void window.claudeswitcher.openRules(row.sessionId)
+        return
+      }
+      // PageUp and PageDown read on in the decision panel (panel-scroll.ts).
+      if (scrollPanel(event)) {
+        event.preventDefault()
         return
       }
       // On a focused button or <summary>, Enter belongs to the element (presses or opens it), not a jump.
