@@ -197,6 +197,8 @@ export interface MessageParams {
   'help.list.todo': undefined
   'help.panel.guard': undefined
   'help.panel.letters': undefined
+  'help.panel.scroll': undefined
+  'help.panel.scrollKeys': undefined
   'help.panel.tab': undefined
   'help.panel.tabKeys': undefined
   'help.peek.back': undefined
