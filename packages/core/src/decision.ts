@@ -6,6 +6,7 @@
  * packages/core/fixtures/hook-payloads.json.
  */
 
+import type { RequestLink } from './elicitation.js'
 import { flatText, isRecord, nonEmptyString } from './guards.js'
 import { isCommandTool, isEditTool, WEB_FETCH_TOOL } from './tool-names.js'
 
@@ -51,8 +52,10 @@ export interface AskQuestion {
  * - `edit` (file write): allow / deny / accept edits automatically for this session
  * - `question` (AskUserQuestion): goes through only with the user's answer
  * - `plan` (ExitPlanMode): can be rejected with feedback; the hook cannot approve it
+ * - `link` (an MCP server's Elicitation, `elicitation.ts`, not a PermissionRequest): open the link, then
+ *   done / decline / hand over to Claude Code's own card
  */
-const DECISION_KINDS = ['tool', 'edit', 'question', 'plan'] as const
+const DECISION_KINDS = ['tool', 'edit', 'question', 'plan', 'link'] as const
 
 export type DecisionKind = (typeof DECISION_KINDS)[number]
 
@@ -66,6 +69,7 @@ export function isDecisionKind(value: unknown): value is DecisionKind {
 export interface PermissionRequestInfo {
   sessionId: string
   cwd: string
+  /** The tool that asks; for the `link` kind the MCP server's name. */
   toolName: string
   toolInput: Record<string, unknown>
   /** Present only on a subagent's request. A subagent comes with its PARENT's session_id; this tells them apart. */
@@ -91,6 +95,8 @@ export interface PermissionRequestInfo {
   questions: AskQuestion[]
   /** Present only for the `plan` kind. */
   plan?: string | undefined
+  /** Present only for the `link` kind: the link to open. */
+  link?: RequestLink | undefined
   /**
    * False when the essence of the request could not be read (a changed `tool_input` shape): the
    * command, the file path or the URL is missing. The panel would show only the tool name, so

@@ -1,7 +1,8 @@
-import type { DecisionKind, SessionStatus } from '@claudeswitcher/core'
+import type { SessionStatus } from '@claudeswitcher/core'
 import { PERMISSION_RELEASE_AFTER_MS } from '@claudeswitcher/core/browser'
 import { capitalized } from '../shared/text-case.js'
 import { t } from '../shared/i18n.js'
+import type { ChoiceRequest } from '../shared/request-kind.js'
 import { sessionHost, type SessionHost } from '../shared/request-source.js'
 import type { LinkedSession } from '../shared/prompt-links.js'
 import { finishState, turnFailed, waitsOn, type SeenFinishes } from '../shared/session-finished.js'
@@ -10,8 +11,7 @@ import { sessionUsageLimit } from './usage-limit.js'
 
 /**
  * The states of the mark at the start of the row; the CSS class `tone-…` gives its color. `waiting`
- * is a yes/no request (or a Notification wait), `choice` a request that asks for more
- * (`isChoiceKind`): the same dot in another color. `done` is a finish the user has not seen yet,
+ * is a yes/no request (or a Notification wait), `choice` one that asks for more (`sessionState`): the same dot in another color. `done` is a finish the user has not seen yet,
  * `seen` one they have (`finishState`): the same ✓ in another color. `limit` is a session whose turn
  * ended at the account's usage limit (`sessionUsageLimit`). `failed` is an unseen finish an API error
  * ended (`turnFailed`), `failed-seen` the same once seen. `waits-on` is a session whose turn
@@ -116,17 +116,18 @@ export function statusMarker(
   view: {
     sessionId: string
     status: SessionStatus
+    waitingFor?: string | undefined
     stoppedAt?: number | undefined
     bridgeSessionId?: unknown
     entrypoint?: string | undefined
     messagingSocketPath?: string | undefined
     activity?: { usageLimit?: unknown; apiError?: unknown } | undefined
   },
-  decisions: readonly { released: boolean; kind: DecisionKind }[],
+  decisions: readonly (ChoiceRequest & { released: boolean })[],
   seen: SeenFinishes,
   sessions: readonly LinkedSession[],
 ): StatusMarker {
-  switch (sessionState(view.status, decisions, waitsOn(view, sessions).length > 0)) {
+  switch (sessionState(view.status, decisions, waitsOn(view, sessions).length > 0, view.waitingFor)) {
     case 'choice':
       return marker('choice')
     case 'yes-no':

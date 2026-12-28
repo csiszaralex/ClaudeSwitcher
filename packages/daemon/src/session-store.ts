@@ -527,6 +527,7 @@ export class SessionStore {
         messagingSocketPath: session.record.messagingSocketPath,
         // The hook sources are more precise; the registry only when none of them knows of the wait.
         waitingSince: wait?.since ?? pending ?? registryWait,
+        waitingFor: registryWait === undefined ? undefined : (session.record.waitingFor ?? undefined),
         notificationText: wait?.text,
         // No "just finished" beside an active subagent: the background work goes on after the main
         // turn's Stop. Only masked, not cleared: a subagent thinking between two tools is no new

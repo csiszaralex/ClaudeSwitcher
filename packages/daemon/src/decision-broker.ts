@@ -91,8 +91,8 @@ export interface DecisionChange {
    */
   readonly resolvedSessionId?: string
   /**
-   * With `resolvedSessionId` only: whether the app's answer allowed the call (`behavior: 'allow'`:
-   * a plain allow, a rule, an edit mode, a question's answers), so the session works on.
+   * With `resolvedSessionId` only: whether the app's answer let the call go on (a plain allow, a rule,
+   * an edit mode, a question's answers, a link's "done"), so the session works on.
    */
   readonly allowed?: boolean
 }
@@ -179,7 +179,8 @@ function callKey(
 }
 
 /**
- * The owner of the held PermissionRequests: the only real concurrent state machine of the system.
+ * The owner of the held requests (PermissionRequests, and MCP servers' links, the kind `link`): the
+ * only real concurrent state machine of the system.
  *
  * A decision can come from three sources, and the first one wins: the app (`decide`, or its
  * `AutoDecider` at once inside `hold`), VS Code or the
@@ -309,10 +310,15 @@ export class DecisionBroker {
     if (pending.view.released) return brokerRefusal('request-released')
     const result = buildHookResponse(pending.view, decision)
     if (!result.ok) return result
+    // Not the app's answer: the session's own card comes now, so its wait must not count as resolved.
+    if (decision.type === 'hand-over') {
+      this.#release(id)
+      return { ok: true }
+    }
     this.#finish(id, result.body, reason, {
       abortedSessionId: undefined,
       resolvedSessionId: pending.view.sessionId,
-      allowed: result.body.hookSpecificOutput.decision['behavior'] === 'allow',
+      allowed: decision.type !== 'deny',
     })
     return { ok: true }
   }
@@ -376,14 +382,15 @@ export class DecisionBroker {
    * Only where that `busy` can mean nothing else: it began after the request, `BUSY_SETTLE_MS` ago or
    * more, and the request is the session's only one and its main agent's. With several, or a
    * subagent's, the registry does not say whose prompt was answered; the PostToolUse closes those. If
-   * it were wrong, the hook gets the empty 200, so the native prompt would still be there.
+   * it were wrong, the hook gets the empty 200, so the native prompt would still be there. Never a
+   * `link`: while the app holds it there is no prompt of the session to answer.
    */
   answeredElsewhere(busySince: ReadonlyMap<string, number>): void {
     const settled = this.#clock.now() - BUSY_SETTLE_MS
     const held = [...this.#pending]
     for (const [id, { view }] of held) {
       const since = busySince.get(view.sessionId)
-      if (since === undefined || since <= view.createdAt || since > settled || view.agentId !== undefined) continue
+      if (since === undefined || since <= view.createdAt || since > settled || view.agentId !== undefined || view.kind === 'link') continue
       if (held.some(([other, pending]) => other !== id && pending.view.sessionId === view.sessionId)) continue
       this.#finish(id, undefined, 'answered-elsewhere', { abortedSessionId: view.sessionId })
     }
@@ -452,6 +459,11 @@ export class DecisionBroker {
   #release(id: string): void {
     const pending = this.#pending.get(id)
     if (pending === undefined || pending.view.released) return
+    // A link's card appears only now, and the registry then shows the session waiting: no row to keep.
+    if (pending.view.kind === 'link') {
+      this.#finish(id, undefined, 'released')
+      return
+    }
     // The answer has gone out and the connection closes normally: watching for a disconnect is no longer needed.
     pending.detach()
     pending.respond(undefined)

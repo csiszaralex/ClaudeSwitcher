@@ -1,17 +1,17 @@
-import type { DecisionKind, PromptSender, SessionStatus } from '@claudeswitcher/core'
+import type { PromptSender, SessionStatus } from '@claudeswitcher/core'
 import { lastPathSegment } from '@claudeswitcher/core/browser'
 import { t } from '../shared/i18n.js'
 import { promptersOf } from '../shared/prompt-links.js'
+import type { ChoiceRequest } from '../shared/request-kind.js'
 import { sessionName } from '../shared/session-name.js'
 import { unreadAnswerAt, waitsOn, type SeenFinishes } from '../shared/session-finished.js'
 import { statusMarker, type MarkerTone, type StatusMarker } from './session-marker.js'
 
-interface DecisionLike {
+interface DecisionLike extends ChoiceRequest {
   id: string
   sessionId: string
   createdAt: number
   released: boolean
-  kind: DecisionKind
   cwd: string
 }
 
@@ -24,6 +24,7 @@ interface SessionLike {
   // The row's name is read through `sessionName`, which checks the types too.
   name?: string | undefined
   waitingSince?: number | undefined
+  waitingFor?: string | undefined
   stoppedAt?: number | undefined
   bridgeSessionId?: unknown
   messagingSocketPath?: string | undefined

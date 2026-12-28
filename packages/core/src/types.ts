@@ -14,7 +14,7 @@ export interface SessionRecord {
    * consumer reacts only to the values it knows.
    */
   status?: string | undefined
-  /** What it waits for (`permission prompt`) when `status === 'waiting'`; otherwise `null` or absent. */
+  /** What it waits for (`permission prompt`, `INPUT_NEEDED`) when `status === 'waiting'`; otherwise `null` or absent. */
   waitingFor?: string | null | undefined
   /** When `status` last changed (epoch ms). */
   statusUpdatedAt?: number | undefined
@@ -251,6 +251,11 @@ export interface SessionView {
    */
   messagingSocketPath?: string | undefined
   waitingSince?: number | undefined
+  /**
+   * What the registry says the session waits for (`SessionRecord.waitingFor`, raw), only while that
+   * wait counts. The desktop shows `INPUT_NEEDED` (`elicitation.ts`) as a choice.
+   */
+  waitingFor?: string | undefined
   notificationText?: string | undefined
   /**
    * The time of the session's last `Stop` event (ms), as long as it has shown no new activity since

@@ -250,6 +250,7 @@ function fakeApi(
     openSettings: vi.fn(() => Promise.resolve()),
     openRules: vi.fn<ClaudeSwitcherApi['openRules']>(() => Promise.resolve()),
     decide: vi.fn(() => Promise.resolve({ ok: true })),
+    openLink: vi.fn<ClaudeSwitcherApi['openLink']>(() => Promise.resolve({ ok: true })),
     // Saved and allowed; the main side's checks and refusals are `main/app-rule-allow.test.ts`'s.
     allowWithAppRule: vi.fn(() => Promise.resolve({ ok: true })),
     settings: vi.fn(() => Promise.resolve({ hideAfterLastDecision: true })),
@@ -425,6 +426,12 @@ export function bashRequest(n: number, command: string): PendingDecisionView {
     questions: [],
     readable: true,
   }
+}
+
+/** A held link of an MCP server for the session, with an invented address. */
+export function linkRequest(n: number): PendingDecisionView {
+  const link = { url: 'https://approve.example.com/a/1', host: 'approve.example.com' }
+  return { ...bashRequest(n, ''), toolName: 'ads', toolInput: { url: link.url }, kind: 'link', summary: 'Approve the change.', link }
 }
 
 /** A held AskUserQuestion request of the session, readable and not released, with invented questions. */

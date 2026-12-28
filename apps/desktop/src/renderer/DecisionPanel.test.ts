@@ -57,6 +57,8 @@ function render(
       remoteControl: false,
       keyHistory: { current: { shownArmedAt, lastTypedAt: undefined, lastActedAt: 0 } },
       questionFocus: { current: null },
+      linkOpenedAt: undefined,
+      onLinkOpened: () => undefined,
       onDecided: () => undefined,
       onJump: () => undefined,
     }),

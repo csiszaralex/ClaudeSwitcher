@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { serve } from '@hono/node-server'
 import { HOOK_CONTRACT, STATUS_LINE_PATH, hookPath } from '@claudeswitcher/core'
-import { hookPayload, tempDir } from '@claudeswitcher/core/testing'
+import { elicitationPayload, hookPayload, tempDir } from '@claudeswitcher/core/testing'
 import { describe, expect, it, vi, type Mock } from 'vitest'
 import { STATUS_LINE_MAX_BYTES, createHookApp, type HookEvents } from './hook-server.js'
 import { waitFor } from './test-helpers.js'
@@ -361,6 +361,22 @@ describe('M2 decision routes: measured payloads', () => {
     expect(ev.onPermissionRequest).not.toHaveBeenCalled()
   })
 
+  it("holds an MCP server's link and sends its answer, and leaves a form to Claude Code at once", async () => {
+    const DONE = { hookSpecificOutput: { hookEventName: 'Elicitation' as const, action: 'accept' as const } }
+    const ev = { ...events(), onPermissionRequest: vi.fn(() => Promise.resolve(DONE)) }
+    const res = await post(createHookApp(TOKEN, ev), '/hooks/elicitation', elicitationPayload())
+    expect(await res.json()).toEqual(DONE)
+    expect(ev.onPermissionRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'link', toolName: 'ads' }),
+      expect.any(AbortSignal),
+    )
+
+    const form = await post(createHookApp(TOKEN, ev), '/hooks/elicitation', elicitationPayload({ mode: 'form' }))
+    expect(form.status).toBe(200)
+    expect(await form.text()).toBe('')
+    expect(ev.onPermissionRequest).toHaveBeenCalledTimes(1)
+  })
+
   it('forwards a PreToolUse with its tool_use_id', async () => {
     const ev = events()
     await post(createHookApp(TOKEN, ev), '/hooks/pre-tool-use', hookPayload('preToolUse_bash'))
@@ -473,7 +489,7 @@ describe('M2 decision routes: measured payloads', () => {
 
   it('rejects the new routes without the token', async () => {
     const app = createHookApp(TOKEN, events())
-    for (const route of ['/hooks/permission-request', '/hooks/pre-tool-use', '/hooks/post-tool-use', '/hooks/subagent-stop']) {
+    for (const route of ['/hooks/permission-request', '/hooks/elicitation', '/hooks/pre-tool-use', '/hooks/post-tool-use', '/hooks/subagent-stop']) {
       expect((await post(app, route, {}, 'nope')).status).toBe(401)
     }
   })
@@ -487,6 +503,9 @@ describe('hook contract coverage', () => {
       notification_type: 'permission_prompt',
       tool_use_id: 'toolu_contract',
       agent_id: 'agent-contract',
+      mode: 'url',
+      url: 'https://approve.example.com/',
+      mcp_server_name: 'ads',
     }
     for (const hook of HOOK_CONTRACT) {
       const ev = events()

@@ -1,17 +1,23 @@
 import { isRuleDestination, type PermissionRequestInfo, type PermissionRule, type RuleDestination } from './decision.js'
 import { isRecord } from './guards.js'
 
-/** The user's decision on a pending request: it comes from the overlay, over IPC. */
+/**
+ * The user's decision on a pending request: it comes from the overlay, over IPC. For a `link` request
+ * `allow` is "done", and `hand-over`, only for that kind, leaves it to Claude Code's own card.
+ */
 export type UserDecision =
   | { type: 'allow' }
   | { type: 'deny'; message?: string | undefined }
   | { type: 'allow-with-rules'; rules: PermissionRule[]; destination: RuleDestination }
   | { type: 'allow-session-edits' }
   | { type: 'answer'; answers: Record<string, string> }
+  | { type: 'hand-over' }
 
-/** The PermissionRequest hook's response, in the shape measured with the VS Code extension. */
+/** The response of the PermissionRequest or the Elicitation hook, in the shape measured with the VS Code extension. */
 export interface HookDecisionBody {
-  hookSpecificOutput: { hookEventName: 'PermissionRequest'; decision: Record<string, unknown> }
+  hookSpecificOutput:
+    | { hookEventName: 'PermissionRequest'; decision: Record<string, unknown> }
+    | { hookEventName: 'Elicitation'; action: 'accept' | 'decline' }
 }
 
 /**
@@ -38,6 +44,8 @@ const DECISION_REFUSALS = {
   'unknown-question': 'There is no such question.',
   /** `subject` is the question left without an answer. */
   'missing-answer': 'An answer is missing.',
+  'link-answer-unsupported': 'A link request can only be done, declined or handed over.',
+  'hand-over-needs-link': 'Only a link request can be handed over.',
 } as const
 
 type DecisionRefusalCode = keyof typeof DECISION_REFUSALS
@@ -54,7 +62,8 @@ interface DecisionRefusal {
   subject?: string
 }
 
-export type DecisionResult = { ok: true; body: HookDecisionBody } | DecisionRefusal
+/** `body` is `undefined` for a `hand-over`: no decision, so Claude Code shows its own card. */
+export type DecisionResult = { ok: true; body: HookDecisionBody | undefined } | DecisionRefusal
 
 function accept(decision: Record<string, unknown>): DecisionResult {
   return { ok: true, body: { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } } }
@@ -73,6 +82,22 @@ function toWire(rule: PermissionRule): Record<string, string> {
     : { toolName: rule.toolName, ruleContent: rule.ruleContent }
 }
 
+/** The Elicitation hook's response to a `link` request. A deny's message has no place in it. */
+function linkResponse(decision: UserDecision): DecisionResult {
+  switch (decision.type) {
+    case 'allow':
+      return { ok: true, body: { hookSpecificOutput: { hookEventName: 'Elicitation', action: 'accept' } } }
+    case 'deny':
+      return { ok: true, body: { hookSpecificOutput: { hookEventName: 'Elicitation', action: 'decline' } } }
+    case 'hand-over':
+      return { ok: true, body: undefined }
+    case 'allow-with-rules':
+    case 'allow-session-edits':
+    case 'answer':
+      return refuse('link-answer-unsupported')
+  }
+}
+
 /**
  * The hook response built from the user's decision, or a refusal when the decision is not valid
  * for the request. This is the one place that enforces the design's bans: a question goes through
@@ -80,6 +105,7 @@ function toWire(rule: PermissionRule): Record<string, string> {
  */
 export function buildHookResponse(request: PermissionRequestInfo, decision: UserDecision): DecisionResult {
   if (!request.readable && decision.type !== 'deny') return refuse('unreadable-request')
+  if (request.kind === 'link') return linkResponse(decision)
   switch (decision.type) {
     case 'allow':
       if (request.kind === 'question') return refuse('question-needs-answer')
@@ -132,6 +158,9 @@ export function buildHookResponse(request: PermissionRequestInfo, decision: User
       }
       return accept({ behavior: 'allow', updatedInput: { ...request.toolInput, answers: decision.answers } })
     }
+
+    case 'hand-over':
+      return refuse('hand-over-needs-link')
   }
 }
 
@@ -160,6 +189,8 @@ export function parseUserDecision(raw: unknown): UserDecision | undefined {
       return { type: 'allow' }
     case 'allow-session-edits':
       return { type: 'allow-session-edits' }
+    case 'hand-over':
+      return { type: 'hand-over' }
     case 'deny': {
       const message = raw['message']
       if (message === undefined) return { type: 'deny' }

@@ -42,6 +42,7 @@ export function DecisionContent({ decision, summary, host }: Props): JSX.Element
   if (
     !sandboxOff &&
     decision.description === undefined &&
+    decision.link === undefined &&
     gitLines.length === 0 &&
     summary === undefined &&
     preview === undefined &&
@@ -57,6 +58,12 @@ export function DecisionContent({ decision, summary, host }: Props): JSX.Element
       )}
       {/* The description above the command: below a long command it would not show without scrolling. */}
       {decision.description !== undefined && <p className="decision-description">{decision.description}</p>}
+      {/* Where an MCP server's link leads: the whole host, never cut; the full address in the tooltip. */}
+      {decision.link !== undefined && (
+        <p className="decision-link" title={decision.link.url}>
+          {t('decision.linkHost')} <strong>{decision.link.host}</strong>
+        </p>
+      )}
       {/* What each git call does, between Claude's own words and the command they explain. */}
       {gitLines.map((line, index) => (
         <p key={index} className={line.level === 'danger' ? 'decision-warning' : 'git-explain'}>

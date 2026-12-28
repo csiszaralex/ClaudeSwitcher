@@ -1,6 +1,7 @@
-import { PERMISSION_RELEASE_AFTER_MS, type DecisionKind, type SessionStatus } from '@claudeswitcher/core'
+import { PERMISSION_RELEASE_AFTER_MS, type SessionStatus } from '@claudeswitcher/core'
 import { t } from '../shared/i18n.js'
 import type { LinkedSession } from '../shared/prompt-links.js'
+import type { ChoiceRequest } from '../shared/request-kind.js'
 import { finishState, turnFailed, unreadAnswerAt, waitsOn, type SeenFinishes } from '../shared/session-finished.js'
 import { sessionState, type SessionState } from '../shared/session-state.js'
 
@@ -17,16 +18,17 @@ export const PERMISSION_WARN_AFTER_MS = PERMISSION_RELEASE_AFTER_MS - 50_000
 export interface TraySession extends LinkedSession {
   sessionId: string
   status: SessionStatus
+  /** What the registry says it waits for (`SessionView.waitingFor`). */
+  waitingFor?: string | undefined
   /** The time of the session's last `Stop`, while it has shown no new activity (`SessionView.stoppedAt`). */
   stoppedAt?: number | undefined
   activity?: (LinkedSession['activity'] & { apiError?: unknown; buriedAnswerAt?: number | undefined }) | undefined
 }
 
-/** The part of a pending request the tray reads; the daemon's `PendingDecisionView` fits it. */
-export interface TrayDecision {
+/** The part of a pending request the tray reads; the daemon's `PendingDecisionView` fits it, with its opened links marked. */
+export interface TrayDecision extends ChoiceRequest {
   /** The session that asks, to tell the session's state (`sessionState`) as the list does. */
   sessionId: string
-  kind: DecisionKind
   /** Released by the app (`PERMISSION_RELEASE_AFTER_MS`): it can no longer be decided here. */
   released: boolean
   /** When the daemon began to hold it (ms, the daemon's clock, `Date.now()`). */
@@ -129,7 +131,7 @@ function rowStates(input: TrayInput): SessionState[] {
   }
   const known = new Set(input.sessions.map((session) => session.sessionId))
   const states = input.sessions.map((session) => {
-    const state = sessionState(session.status, bySession.get(session.sessionId) ?? [], waitsOn(session, input.sessions).length > 0)
+    const state = sessionState(session.status, bySession.get(session.sessionId) ?? [], waitsOn(session, input.sessions).length > 0, session.waitingFor)
     return input.muted.has(session.sessionId) && (state === 'working' || state === 'waits-on') ? 'rest' : state
   })
   for (const [sessionId, list] of bySession) {

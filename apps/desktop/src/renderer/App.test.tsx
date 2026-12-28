@@ -12,6 +12,7 @@ import { todoTag } from './todo-mark.js'
 import { parseUntil, UNTIL_TEXT } from './until-time.js'
 import {
   bashRequest,
+  linkRequest,
   questionRequest,
   renderOverlay,
   type OverlaySetup,
@@ -719,7 +720,94 @@ describe('"Itt mindig" (I)', () => {
   it('is on the key help', async () => {
     const { user } = await renderOverlay({ sessions: [alpha] })
     await user.keyboard('?')
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('A D S P G I')
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('A D S P G I O')
+  })
+})
+
+describe("an MCP server's link", () => {
+  const LINK = linkRequest(2)
+  const button = (label: string) => screen.getByRole('button', { name: new RegExp(`${label}$`) })
+
+  it('opens on the first A, and is done on the first A after the overlay comes back', async () => {
+    // Alpha has waited longer, so the show would select it without the opened link.
+    const older = { ...bashRequest(1, 'echo a'), createdAt: START - 600_000 }
+    const { api, user, show, armKeys, sendState } = await renderOverlay({ sessions: LIST, decisions: [LINK] })
+    armKeys()
+    expect(document.querySelector('.decision-link')?.textContent).toContain('approve.example.com')
+    // A choice until it is opened, then a yes/no: only its "done" is left.
+    expect(row('beta').querySelector('.marker.tone-choice')).not.toBeNull()
+    await user.keyboard('a')
+    expect(api.openLink).toHaveBeenCalledExactlyOnceWith(LINK.id)
+    expect(api.decide).not.toHaveBeenCalled()
+    await waitFor(() => { expect(row('beta').textContent).toContain('megnyitva') })
+    expect(row('beta').querySelector('.marker.tone-waiting')).not.toBeNull()
+
+    sendState({ sessions: LIST, decisions: [LINK, older] })
+    await show()
+    expect(selectedName()).toBe('beta')
+    // Not armed yet: a key on its way must not say done.
+    await user.keyboard('a')
+    expect(api.decide).not.toHaveBeenCalled()
+    armKeys()
+    await user.keyboard('a')
+    expect(api.decide).toHaveBeenCalledExactlyOnceWith(LINK.id, { type: 'allow' })
+    expect(api.openLink).toHaveBeenCalledOnce()
+  })
+
+  it('does not take the second half of a double A for done', async () => {
+    const { api, user, armKeys, settle } = await renderOverlay({ sessions: LIST, decisions: [LINK] })
+    armKeys()
+    await user.keyboard('a')
+    await settle()
+    await user.keyboard('a')
+    expect(button('Kész')).toHaveProperty('disabled', true)
+    expect(api.decide).not.toHaveBeenCalled()
+  })
+
+  it('prefers the opened link only on the first show, and not once it is gone', async () => {
+    const older = { ...bashRequest(1, 'echo a'), createdAt: START - 600_000 }
+    const { api, user, show, armKeys, sendState, settle } = await renderOverlay({ sessions: LIST, decisions: [LINK] })
+    armKeys()
+    await user.keyboard('a')
+    await settle()
+    sendState({ sessions: LIST, decisions: [LINK, older] })
+    await show()
+    expect(selectedName()).toBe('beta')
+    await show()
+    expect(selectedName()).toBe('alpha')
+
+    // Its panel mounts again, so it arms again before the O.
+    await user.keyboard('{ArrowDown}')
+    armKeys()
+    await user.keyboard('o')
+    await settle()
+    expect(api.openLink).toHaveBeenCalledTimes(2)
+    sendState({ sessions: LIST, decisions: [older] })
+    await show()
+    expect(selectedName()).toBe('alpha')
+  })
+
+  it("shows a form open in the session's own prompt as a choice, with the jump", async () => {
+    await renderOverlay({ sessions: [session(1, 'alpha', { status: 'waiting', waitingFor: 'input needed' })] })
+    expect(row('alpha').querySelector('.marker.tone-choice')).not.toBeNull()
+    expect(screen.getByRole('button', { name: /Ugrás/ })).toBeTruthy()
+  })
+
+  it('declines at once on D, opened or not', async () => {
+    const { api, user, armKeys } = await renderOverlay({ sessions: LIST, decisions: [LINK] })
+    armKeys()
+    await user.keyboard('d')
+    expect(api.decide).toHaveBeenCalledExactlyOnceWith(LINK.id, { type: 'deny', message: '' })
+  })
+
+  it('stays unopened and shows the reason when the browser did not open', async () => {
+    const { api, user, armKeys } = await renderOverlay({ sessions: LIST, decisions: [LINK] })
+    api.openLink.mockResolvedValueOnce({ ok: false, reason: 'nem nyílt meg' })
+    armKeys()
+    await user.keyboard('a')
+    await screen.findByText('nem nyílt meg')
+    expect(button('Megnyitás')).toBeTruthy()
+    expect(row('beta').textContent).not.toContain('megnyitva')
   })
 })
 

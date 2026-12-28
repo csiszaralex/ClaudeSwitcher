@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { isChoiceKind } from './request-kind.js'
+import { asksForChoice, markOpenedLinks } from './request-kind.js'
 
-describe('isChoiceKind', () => {
+describe('asksForChoice', () => {
   it('is false for the yes/no kinds and true for a question and a plan', () => {
-    expect(isChoiceKind('tool')).toBe(false)
-    expect(isChoiceKind('edit')).toBe(false)
-    expect(isChoiceKind('question')).toBe(true)
-    expect(isChoiceKind('plan')).toBe(true)
+    expect(asksForChoice({ kind: 'tool' })).toBe(false)
+    expect(asksForChoice({ kind: 'edit' })).toBe(false)
+    expect(asksForChoice({ kind: 'question' })).toBe(true)
+    expect(asksForChoice({ kind: 'plan' })).toBe(true)
+  })
+
+  it('is true for a link until the user has opened it', () => {
+    const links = [{ id: 'a', kind: 'link' as const }, { id: 'b', kind: 'link' as const }]
+    expect(markOpenedLinks(links, new Set(['b'])).map(asksForChoice)).toEqual([true, false])
   })
 })

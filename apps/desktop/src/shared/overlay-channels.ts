@@ -124,6 +124,14 @@ export const OVERLAY_CHANNELS = {
    * registry `cwd`. Answers like `decide` (`DecideOutcome`).
    */
   allowWithAppRule: 'decision:allow-with-app-rule',
+  /**
+   * Opens the link of a held `link` request in the browser and hides the overlay (main
+   * `link-request.ts` `openLinkHandler`). The one argument is the request's id: main reads the link
+   * from the daemon's mirror and checks it again, so the renderer sends no address. Answers like
+   * `decide` (`DecideOutcome`); it decides nothing.
+   */
+  openLink: 'decision:open-link',
+  /** Jumps to a session's window. It hands the session's held `link` requests over first (`handOverLinks`). */
   focusSession: 'session:focus',
   /**
    * Ctrl+, in the overlay: opens the setup window on its settings tab, as the tray's "Beállítások"

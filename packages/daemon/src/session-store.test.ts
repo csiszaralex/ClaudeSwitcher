@@ -427,6 +427,7 @@ describe('SessionStore: waiting from the registry (after an app restart)', () =>
     const first = store.views().find((v) => v.sessionId === 'b')
     expect(first?.status).toBe('waiting')
     expect(first?.waitingSince).toBe(4_000)
+    expect(first?.waitingFor).toBe('permission prompt')
     expect(first?.notificationText).toBeUndefined()
   })
 
@@ -455,6 +456,7 @@ describe('SessionStore: waiting from the registry (after an app restart)', () =>
     store.applyPending(new Map([['s1', 1_000]]), 1_000)
     store.applyPending(new Map(), 3_000, 's1')
     expect(store.views()[0]?.status).toBe('idle')
+    expect(store.views()[0]?.waitingFor).toBeUndefined()
 
     store.applySnapshot([registryWaiting('s1', 1_000)], noActivity, 4_000)
     expect(store.views()[0]?.status).toBe('idle')

@@ -92,6 +92,8 @@ export interface ClaudeSwitcherApi {
   hide: () => Promise<void>
   /** The main process gives the reply as a `DecideResult`; the renderer reads it with a check. */
   decide: (id: string, decision: UserDecision) => Promise<unknown>
+  /** Opens a `link` request's link in the browser, by the request's id. Answers like `decide`; it decides nothing. */
+  openLink: (requestId: string) => Promise<unknown>
   /**
    * "Itt mindig": saves `rules` as app rules of the request's session's project and allows the
    * request. No folder: the main process takes it from the session. Answers like `decide`.
