@@ -1,6 +1,6 @@
 import type { BackgroundTaskView, HeldPlanUsage, PlanUsageWindow, SessionView, SubagentView } from '@claudeswitcher/core'
 import type { DaemonState, PendingDecisionView } from '@claudeswitcher/daemon'
-import { isDecisionKind, isRecord } from '@claudeswitcher/core/browser'
+import { isDecisionKind, isFormField, isRecord } from '@claudeswitcher/core/browser'
 
 function isQuestion(value: unknown): boolean {
   if (!isRecord(value)) return false
@@ -46,6 +46,8 @@ function isDecision(value: unknown): value is PendingDecisionView {
     isDecisionKind(value['kind']) &&
     // Required for a `link`: the panel names its host, and opens it by the request's id (main `link-request.ts`).
     (value['kind'] !== 'link' || isLink(value['link'])) &&
+    // Required for a `form`: without its fields there is nothing to fill in.
+    (value['kind'] !== 'form' || (Array.isArray(value['fields']) && value['fields'].every(isFormField))) &&
     Array.isArray(questions) &&
     questions.every(isQuestion) &&
     Array.isArray(rules) &&

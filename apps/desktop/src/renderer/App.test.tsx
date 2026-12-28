@@ -12,6 +12,7 @@ import { todoTag } from './todo-mark.js'
 import { parseUntil, UNTIL_TEXT } from './until-time.js'
 import {
   bashRequest,
+  formRequest,
   linkRequest,
   questionRequest,
   renderOverlay,
@@ -808,6 +809,127 @@ describe("an MCP server's link", () => {
     await screen.findByText('nem nyílt meg')
     expect(button('Megnyitás')).toBeTruthy()
     expect(row('beta').textContent).not.toContain('megnyitva')
+  })
+})
+
+describe("an MCP server's form", () => {
+  const FORM = formRequest(2)
+  const setup = (): OverlaySetup => ({ sessions: LIST, decisions: [FORM] })
+  const field = (label: string): HTMLElement => screen.getByLabelText(new RegExp(`^${label}`))
+  /** Arms the panel: its own timer would redraw the buttons, here the next state does. */
+  function arm({ armKeys, sendState }: RenderedOverlay): void {
+    armKeys()
+    sendState({ sessions: LIST, decisions: [FORM] })
+  }
+  const problems = (): string[] => [...document.querySelectorAll('.form-problem')].map((element) => element.textContent)
+
+  it('is filled in by keys alone: Tab enters, Enter steps, and the last Enter sends', async () => {
+    const overlay = await renderOverlay(setup())
+    const { api, user } = overlay
+    arm(overlay)
+    expect(document.querySelector('.form-panel')?.textContent).toContain('Fill in the campaign.')
+    expect(row('beta').querySelector('.marker.tone-choice')).not.toBeNull()
+    await user.keyboard('{Tab}')
+    expect(document.activeElement).toBe(field('Name'))
+    // The panel's and the list's letters are text here.
+    await user.keyboard('adj/{Enter}')
+    expect(document.activeElement).toBe(field('Email'))
+    await user.keyboard('{Enter}')
+    expect(document.activeElement).toBe(field('Budget'))
+    await user.selectOptions(field('Platform'), 'Meta')
+    await user.click(field('Wed'))
+    await user.click(field('Live'))
+    expect(api.decide).not.toHaveBeenCalled()
+    await user.keyboard('{Enter}')
+    expect(api.decide).toHaveBeenCalledExactlyOnceWith(FORM.id, {
+      type: 'fill',
+      content: { name: 'adj/', budget: 1000, platform: 'meta', days: ['wed'], live: true },
+    })
+    expect(api.focusSession).not.toHaveBeenCalled()
+  })
+
+  it('shows every problem at the first try to send, goes to the first bad field, and follows the typing', async () => {
+    const overlay = await renderOverlay(setup())
+    const { api, user } = overlay
+    arm(overlay)
+    await user.keyboard('{Tab}ab')
+    expect(problems()).toEqual([])
+    await user.click(field('Budget'))
+    await user.clear(field('Budget'))
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(problems()).toEqual(['Legalább 3 karakter kell.', 'Kötelező kitölteni.', 'Kötelező kitölteni.'])
+    expect(document.activeElement).toBe(field('Name'))
+    expect(field('Name').getAttribute('aria-invalid')).toBe('true')
+    await user.keyboard('c')
+    expect(problems()).toEqual(['Kötelező kitölteni.', 'Kötelező kitölteni.'])
+    expect(api.decide).not.toHaveBeenCalled()
+  })
+
+  it('does not send before the panel is armed, nor on a held Enter', async () => {
+    const overlay = await renderOverlay(setup())
+    const { api, user } = overlay
+    await user.type(field('Name'), 'Spring')
+    await user.selectOptions(field('Platform'), 'Google')
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(api.decide).not.toHaveBeenCalled()
+    arm(overlay)
+    field('Live').focus()
+    fireEvent.keyDown(field('Live'), { key: 'Enter', repeat: true })
+    expect(api.decide).not.toHaveBeenCalled()
+    fireEvent.keyDown(field('Live'), { key: 'Enter' })
+    expect(api.decide).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the fields on Esc and keeps the text there, on another row and over the next show', async () => {
+    const older = { ...bashRequest(1, 'echo a'), createdAt: START - 600_000 }
+    const { api, user, show, sendState } = await renderOverlay(setup())
+    await user.keyboard('{Tab}Spring{Escape}')
+    expect(document.activeElement).toBe(document.body)
+    expect(api.hide).not.toHaveBeenCalled()
+    await user.keyboard('{ArrowDown}')
+    expect(document.querySelector('.form-panel')).toBeNull()
+    await user.keyboard('{ArrowUp}')
+    expect(field('Name')).toHaveProperty('value', 'Spring')
+
+    // Alpha has waited longer, so the show would select it without the half-filled form.
+    sendState({ sessions: LIST, decisions: [FORM, older] })
+    await show()
+    expect(selectedName()).toBe('beta')
+    expect(field('Name')).toHaveProperty('value', 'Spring')
+    await show()
+    expect(selectedName()).toBe('alpha')
+  })
+
+  it('is declined by its button only: no letter throws the text away', async () => {
+    const overlay = await renderOverlay(setup())
+    const { api, user } = overlay
+    arm(overlay)
+    await user.keyboard('ad')
+    expect(api.decide).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: /Elutasít/ }))
+    expect(api.decide).toHaveBeenCalledExactlyOnceWith(FORM.id, { type: 'deny', message: '' })
+  })
+
+  it("keeps the list's keys from acting on a check box and on a button of the form", async () => {
+    const overlay = await renderOverlay(setup())
+    const { api, user, settle } = overlay
+    // The buttons take the focus only once armed.
+    arm(overlay)
+    await user.click(field('Live'))
+    await user.keyboard(' ')
+    screen.getByRole('button', { name: /Elutasít/ }).focus()
+    await user.keyboard('{Delete}/')
+    await settle()
+    expect(field('Live')).toHaveProperty('checked', false)
+    expect(peek()).toBeNull()
+    expect(searchField()).toBeNull()
+    expect(api.setExcluded).not.toHaveBeenCalled()
+  })
+
+  it('hands over to the session by the jump button', async () => {
+    const { api, user } = await renderOverlay(setup())
+    await user.click(screen.getByRole('button', { name: /Ugrás/ }))
+    expect(api.focusSession.mock.calls).toEqual([[sessionId(2)]])
   })
 })
 

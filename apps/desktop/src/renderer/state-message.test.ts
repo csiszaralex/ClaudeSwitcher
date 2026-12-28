@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readTickAt, sanitizeState } from './state-message.js'
-import { parsedLink, parsedPayload } from '@claudeswitcher/core/testing'
+import { parsedForm, parsedLink, parsedPayload } from '@claudeswitcher/core/testing'
 
 /** A pending decision as the daemon sends it: the real payload parsed, with the broker's fields. */
 function decisionFrom(name: string): Record<string, unknown> {
@@ -200,6 +200,15 @@ describe('sanitizeState', () => {
     const clean = sanitizeState({
       sessions: [],
       decisions: [good, { ...good, id: 'a', link: undefined }, { ...good, id: 'b', link: { url: good.link?.url } }, { ...good, id: 'c', link: { host: 'x' } }],
+    })
+    expect(clean?.decisions).toEqual([good])
+  })
+
+  it('keeps a form request with its fields, and drops one whose fields the form could not render', () => {
+    const good = { ...parsedForm(), id: 'f', createdAt: 1, released: false }
+    const clean = sanitizeState({
+      sessions: [],
+      decisions: [good, { ...good, id: 'a', fields: undefined }, { ...good, id: 'b', fields: [{ key: 'x' }] }],
     })
     expect(clean?.decisions).toEqual([good])
   })

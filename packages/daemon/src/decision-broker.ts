@@ -3,6 +3,7 @@ import {
   PERMISSION_RELEASE_AFTER_MS,
   POLL_INTERVAL_MS,
   buildHookResponse,
+  isElicitation,
   type HookDecisionBody,
   type PermissionRequestInfo,
   type UserDecision,
@@ -92,7 +93,8 @@ export interface DecisionChange {
   readonly resolvedSessionId?: string
   /**
    * With `resolvedSessionId` only: whether the app's answer let the call go on (a plain allow, a rule,
-   * an edit mode, a question's answers, a link's "done"), so the session works on.
+   * an edit mode, a question's answers, a link's "done", a
+   * filled-in form), so the session works on.
    */
   readonly allowed?: boolean
 }
@@ -179,7 +181,7 @@ function callKey(
 }
 
 /**
- * The owner of the held requests (PermissionRequests, and MCP servers' links, the kind `link`): the
+ * The owner of the held requests (PermissionRequests, and MCP servers' links and forms, `isElicitation`): the
  * only real concurrent state machine of the system.
  *
  * A decision can come from three sources, and the first one wins: the app (`decide`, or its
@@ -383,14 +385,14 @@ export class DecisionBroker {
    * more, and the request is the session's only one and its main agent's. With several, or a
    * subagent's, the registry does not say whose prompt was answered; the PostToolUse closes those. If
    * it were wrong, the hook gets the empty 200, so the native prompt would still be there. Never a
-   * `link`: while the app holds it there is no prompt of the session to answer.
+   * link or a form: while the app holds it there is no prompt of the session to answer.
    */
   answeredElsewhere(busySince: ReadonlyMap<string, number>): void {
     const settled = this.#clock.now() - BUSY_SETTLE_MS
     const held = [...this.#pending]
     for (const [id, { view }] of held) {
       const since = busySince.get(view.sessionId)
-      if (since === undefined || since <= view.createdAt || since > settled || view.agentId !== undefined || view.kind === 'link') continue
+      if (since === undefined || since <= view.createdAt || since > settled || view.agentId !== undefined || isElicitation(view.kind)) continue
       if (held.some(([other, pending]) => other !== id && pending.view.sessionId === view.sessionId)) continue
       this.#finish(id, undefined, 'answered-elsewhere', { abortedSessionId: view.sessionId })
     }
@@ -459,8 +461,8 @@ export class DecisionBroker {
   #release(id: string): void {
     const pending = this.#pending.get(id)
     if (pending === undefined || pending.view.released) return
-    // A link's card appears only now, and the registry then shows the session waiting: no row to keep.
-    if (pending.view.kind === 'link') {
+    // Its card appears only now, and the registry then shows the session waiting: no row to keep.
+    if (isElicitation(pending.view.kind)) {
       this.#finish(id, undefined, 'released')
       return
     }

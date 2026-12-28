@@ -7,6 +7,7 @@
  */
 
 import type { RequestLink } from './elicitation.js'
+import type { FormField } from './elicitation-form.js'
 import { flatText, isRecord, nonEmptyString } from './guards.js'
 import { isCommandTool, isEditTool, WEB_FETCH_TOOL } from './tool-names.js'
 
@@ -54,8 +55,9 @@ export interface AskQuestion {
  * - `plan` (ExitPlanMode): can be rejected with feedback; the hook cannot approve it
  * - `link` (an MCP server's Elicitation, `elicitation.ts`, not a PermissionRequest): open the link, then
  *   done / decline / hand over to Claude Code's own card
+ * - `form` (an MCP server's Elicitation too): fill in / decline / hand over
  */
-const DECISION_KINDS = ['tool', 'edit', 'question', 'plan', 'link'] as const
+const DECISION_KINDS = ['tool', 'edit', 'question', 'plan', 'link', 'form'] as const
 
 export type DecisionKind = (typeof DECISION_KINDS)[number]
 
@@ -69,7 +71,7 @@ export function isDecisionKind(value: unknown): value is DecisionKind {
 export interface PermissionRequestInfo {
   sessionId: string
   cwd: string
-  /** The tool that asks; for the `link` kind the MCP server's name. */
+  /** The tool that asks; for the `link` and `form` kinds the MCP server's name. */
   toolName: string
   toolInput: Record<string, unknown>
   /** Present only on a subagent's request. A subagent comes with its PARENT's session_id; this tells them apart. */
@@ -97,6 +99,8 @@ export interface PermissionRequestInfo {
   plan?: string | undefined
   /** Present only for the `link` kind: the link to open. */
   link?: RequestLink | undefined
+  /** Present only for the `form` kind: the fields to fill in, in order. */
+  fields?: FormField[] | undefined
   /**
    * False when the essence of the request could not be read (a changed `tool_input` shape): the
    * command, the file path or the URL is missing. The panel would show only the tool name, so

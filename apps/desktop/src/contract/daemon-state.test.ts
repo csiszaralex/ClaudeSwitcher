@@ -22,7 +22,7 @@ import {
   type SubagentView,
   type UsageLimit,
 } from '@claudeswitcher/core'
-import { elicitationPayload, fakeProbe, hookPayload, tempDir } from '@claudeswitcher/core/testing'
+import { elicitationPayload, fakeProbe, formPayload, hookPayload, tempDir } from '@claudeswitcher/core/testing'
 import { startDaemon, type Daemon, type DaemonState, type PendingDecisionView } from '@claudeswitcher/daemon'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sanitizeState } from '../renderer/state-message.js'
@@ -127,6 +127,7 @@ const DECISION_FIELDS = {
   questions: true,
   plan: true,
   link: true,
+  fields: true,
   readable: true,
 } satisfies FieldList<PendingDecisionView>
 
@@ -333,19 +334,21 @@ describe('the daemon state message and the renderer sanitizer', () => {
     expect((await post('lifecycle/stop', measured('stop', FINISHED))).status).toBe(200)
     expect((await post('notification', measured('notification_permissionPrompt', WAITING))).status).toBe(200)
     // Held until the daemon stops. Every optional field of a request between them: a command with
-    // its description, permission mode and suggested rules, a subagent's, a plan, a question and a link.
+    // its description, permission mode and suggested rules, a subagent's, a plan, a question,
+    // a link and a form.
     held.push(
       post('permission-request', measured('permissionRequest_bash', WAITING)),
       post('permission-request', measured('permissionRequest_subagent', WAITING, { agent_id: SUBAGENT })),
       post('permission-request', measured('permissionRequest_plan', WAITING)),
       post('permission-request', measured('permissionRequest_askSingle', WAITING)),
       post('elicitation', elicitationPayload({ session_id: WAITING })),
-      // None of the optional fields: no description, mode, agent, plan, link or suggestions (and no cwd,
+      post('elicitation', formPayload({ session_id: WAITING })),
+      // None of the optional fields: no description, mode, agent, plan, link, fields or suggestions (and no cwd,
       // which the daemon sends as '').
       post('permission-request', { session_id: WAITING, tool_name: 'Bash', tool_input: { command: BARE_COMMAND } }),
     )
     await vi.waitFor(() => {
-      expect(daemon.state().decisions).toHaveLength(6)
+      expect(daemon.state().decisions).toHaveLength(7)
     })
     // A statusLine report with both windows (invented values in the measured shape).
     const statusLine = await fetch(`http://${DAEMON_HOST}:${String(daemon.port)}${STATUS_LINE_PATH}`, {
@@ -401,7 +404,7 @@ describe('the daemon state message and the renderer sanitizer', () => {
     expect(bare.activity).toEqual({})
     const bareRequest = decisions.find((decision) => decision.summary === BARE_COMMAND)!
     expect(carried(bareRequest).sort()).toEqual(
-      sorted(DECISION_FIELDS).filter((field) => !['agentId', 'agentType', 'description', 'permissionMode', 'plan', 'link'].includes(field)),
+      sorted(DECISION_FIELDS).filter((field) => !['agentId', 'agentType', 'description', 'permissionMode', 'plan', 'link', 'fields'].includes(field)),
     )
   })
 })

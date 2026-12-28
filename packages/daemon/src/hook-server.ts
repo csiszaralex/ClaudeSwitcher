@@ -36,7 +36,7 @@ export interface HookEvents {
   onNotification(event: NotificationEvent): void | Promise<void>
   onLifecycle(event: LifecycleEvent): void | Promise<void>
   /**
-   * A request to hold: a PermissionRequest, or an MCP server's link (`parseElicitation`).
+   * A request to hold: a PermissionRequest, or an MCP server's link or form (`parseElicitation`).
    * The hook's answer: a decision, or `undefined` = no decision (an empty 200, the native prompt stays).
    * The `signal` is the hook client's connection: it aborts when the client disconnects before the answer.
    */

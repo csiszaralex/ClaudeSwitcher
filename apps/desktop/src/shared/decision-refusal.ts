@@ -39,7 +39,7 @@ export function hostRefusal(code: HostRefusalCode): HostDecideResult {
 
 /**
  * The message of each code. A `Record`, so a code the daemon or the core adds fails the type check
- * here until it has its message; the messages with `{subject}` name the question it is about.
+ * here until it has its message; the messages with `{subject}` name the question or the field it is about.
  */
 const REFUSAL_MESSAGES: Readonly<Record<RefusalCode, MessageKey>> = {
   'unreadable-request': 'refusal.unreadable-request',
@@ -54,7 +54,10 @@ const REFUSAL_MESSAGES: Readonly<Record<RefusalCode, MessageKey>> = {
   'unknown-question': 'refusal.unknown-question',
   'missing-answer': 'refusal.missing-answer',
   'link-answer-unsupported': 'refusal.link-answer-unsupported',
-  'hand-over-needs-link': 'refusal.hand-over-needs-link',
+  'form-answer-unsupported': 'refusal.form-answer-unsupported',
+  'form-content-invalid': 'refusal.form-content-invalid',
+  'fill-needs-form': 'refusal.fill-needs-form',
+  'hand-over-unsupported': 'refusal.hand-over-unsupported',
   'request-closed': 'refusal.request-closed',
   'request-released': 'refusal.request-released',
   'host-not-running': 'refusal.host-not-running',

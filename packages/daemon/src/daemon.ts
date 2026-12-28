@@ -5,6 +5,7 @@ import { serve, type ServerType } from '@hono/node-server'
 import {
   DAEMON_HOST,
   POLL_INTERVAL_MS,
+  isElicitation,
   planUsageOf,
   statusLineModelOf,
   type HeldPlanUsage,
@@ -198,8 +199,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   })
   decisions.onClose((view, reason) => {
     report({ kind: 'closed', reason })
-    // A held link leaves the session `busy`, so its answer changes no status `ack` could see.
-    if ((reason === 'decided' || reason === 'auto-accepted') && view.kind !== 'link') ack.decided(view.sessionId, view.toolName)
+    // A held link or form leaves the session `busy`, so its answer changes no status `ack` could see.
+    if ((reason === 'decided' || reason === 'auto-accepted') && !isElicitation(view.kind)) ack.decided(view.sessionId, view.toolName)
   })
   let lastHookAt: number | undefined
   let usage: PlanUsage | undefined

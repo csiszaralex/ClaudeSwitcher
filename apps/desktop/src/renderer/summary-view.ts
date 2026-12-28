@@ -99,7 +99,8 @@ export function summaryView(summary: string, limit: number = DETAILS_LIMIT): Sum
  * released (a released request gets just the jump row there):
  * - a question: its summary is its first question (the core's `summarize`), which `QuestionForm`
  *   shows next to its options;
- * - a plan: its summary is the plan's first line, which `PlanPanel` shows with the full text.
+ * - a plan: its summary is the plan's first line, which `PlanPanel` shows with the full text;
+ * - a form, which is never released: its summary is the server's message, which `FormPanel` shows.
  *
  * An unreadable question (decision-actions.ts `isUnreadableQuestion`) never shows it: its summary
  * is the tool name, which the header already shows.
@@ -114,6 +115,8 @@ export function showsSummary(request: {
       return request.released && !isUnreadableQuestion(request)
     case 'plan':
       return request.released
+    case 'form':
+      return false
     case 'tool':
     case 'edit':
     case 'link':

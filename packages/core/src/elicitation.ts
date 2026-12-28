@@ -1,4 +1,5 @@
-import type { PermissionRequestInfo } from './decision.js'
+import type { DecisionKind, PermissionRequestInfo } from './decision.js'
+import { parseFormFields } from './elicitation-form.js'
 import { flatText, isRecord, nonEmptyString } from './guards.js'
 
 /**
@@ -39,30 +40,45 @@ export function openableLink(raw: unknown): RequestLink | undefined {
   return { url: url.href, host: url.host }
 }
 
+/** True for the kinds an Elicitation hook holds: while it is held, the session has no prompt of its own (measured). */
+export function isElicitation(kind: DecisionKind): boolean {
+  return kind === 'link' || kind === 'form'
+}
+
 /**
- * The parsed body of the Elicitation hook as a request of the kind `link`, or `undefined` when the
- * app leaves it to Claude Code's own card: a form (`mode: "form"`), a link it may not open
- * (`openableLink`), or an unusable body. Never throws.
+ * The parsed body of the Elicitation hook as a request of the kind `link` or `form`, or `undefined`
+ * when the app leaves it to Claude Code's own card: a link it may not open (`openableLink`), a form
+ * it cannot show or check (`parseFormFields`), or an unusable body. Never throws.
  */
 export function parseElicitation(body: unknown): PermissionRequestInfo | undefined {
-  if (!isRecord(body) || body['mode'] !== 'url') return undefined
+  if (!isRecord(body)) return undefined
   const sessionId = nonEmptyString(body['session_id'])
   const server = flatText(body['mcp_server_name'])
-  const link = openableLink(body['url'])
-  if (sessionId === undefined || server === undefined || link === undefined) return undefined
-  return {
+  if (sessionId === undefined || server === undefined) return undefined
+  const message = nonEmptyString(body['message'])?.trim()
+  const common = {
     sessionId,
     cwd: nonEmptyString(body['cwd']) ?? '',
     toolName: server,
-    toolInput: { url: link.url },
     agentId: nonEmptyString(body['agent_id']),
     agentType: nonEmptyString(body['agent_type']),
     permissionMode: nonEmptyString(body['permission_mode']),
-    kind: 'link',
-    summary: nonEmptyString(body['message'])?.trim() ?? link.host,
     suggestedRules: [],
     questions: [],
-    link,
     readable: true,
+  }
+  switch (body['mode']) {
+    case 'url': {
+      const link = openableLink(body['url'])
+      return link && { ...common, toolInput: { url: link.url }, kind: 'link', summary: message ?? link.host, link }
+    }
+    // The specification: a request without a mode is a form.
+    case undefined:
+    case 'form': {
+      const fields = parseFormFields(body['requested_schema'])
+      return fields && { ...common, toolInput: {}, kind: 'form', summary: message ?? server, fields }
+    }
+    default:
+      return undefined
   }
 }

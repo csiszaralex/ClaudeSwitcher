@@ -9,7 +9,7 @@ export interface ChoiceRequest {
 
 /**
  * True for a request that asks for more than a yes or a no: a question to answer, a plan to review,
- * or an MCP server's link still to open; once opened, a link needs only its "done". The list's
+ * an MCP server's form to fill in, or its link still to open; once opened, a link needs only its "done". The list's
  * waiting dot (`renderer/session-marker.ts`) and the tray icon (`main/tray-state.ts`) show these in
  * their own colour. An exhaustive switch over core's `DecisionKind`, so a new kind must be
  * classified here.
@@ -18,6 +18,7 @@ export function asksForChoice(request: ChoiceRequest): boolean {
   switch (request.kind) {
     case 'question':
     case 'plan':
+    case 'form':
       return true
     case 'link':
       return request.linkOpened !== true
