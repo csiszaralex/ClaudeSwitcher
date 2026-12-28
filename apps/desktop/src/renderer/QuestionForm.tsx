@@ -65,6 +65,7 @@ export function QuestionForm({ questions, draft, onDraft, busy, onSubmit, focus 
   const [focusRequest, setFocusRequest] = useState(0)
   const form = useRef<HTMLFormElement | null>(null)
   const optionBox = useRef<HTMLDivElement | null>(null)
+  const list = useRef<HTMLDivElement | null>(null)
   const otherField = useRef<HTMLInputElement | null>(null)
   const idPrefix = useId()
   const complete = isComplete(questions, state)
@@ -76,14 +77,24 @@ export function QuestionForm({ questions, draft, onDraft, busy, onSubmit, focus 
   }, [state, active])
 
   function focusCursor(): void {
-    if (question !== undefined && cursor === otherCursor(question)) otherField.current?.focus()
-    else optionBox.current?.focus()
+    if (question !== undefined && cursor === otherCursor(question)) {
+      otherField.current?.focus()
+      return
+    }
+    // The focus is on the whole box, so the browser would not scroll to the option the cursor is on.
+    optionBox.current?.focus({ preventScroll: true })
+    optionBox.current?.children[cursor]?.scrollIntoView({ block: 'nearest' })
   }
 
   /** The focus follows the cursor after the next render, but only if it is in the form already. */
   function requestFocus(): void {
     if (form.current?.contains(document.activeElement) === true) setFocusRequest((count) => count + 1)
   }
+
+  // Another question starts at its top. Before the effect below, which scrolls on to its cursor.
+  useEffect(() => {
+    if (list.current !== null) list.current.scrollTop = 0
+  }, [active])
 
   useEffect(() => {
     if (focusRequest > 0) focusCursor()
@@ -208,7 +219,7 @@ export function QuestionForm({ questions, draft, onDraft, busy, onSubmit, focus 
       )}
       {/* The question scrolls, the submit button stays at the bottom (see DecisionPanel). */}
       {question !== undefined && (
-        <div className="question-list">
+        <div ref={list} className="question-list">
           {questions.length === 1 && question.header !== undefined && question.header.trim() !== '' && (
             <p className="question-header">{question.header}</p>
           )}
