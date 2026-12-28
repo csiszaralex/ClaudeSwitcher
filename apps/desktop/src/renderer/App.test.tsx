@@ -762,6 +762,30 @@ describe('the selection after a decision', () => {
     expect(selectedName()).toBe('gamma')
   })
 
+  it.each([
+    ['at once when nothing was done since the decision', false, 'alpha'],
+    ['only later when the mouse moved since the decision', true, 'beta'],
+  ])('moves the selection to the next new request %s', async (_name, moved, name) => {
+    const overlay = await pulled()
+    await allow(overlay)
+    expect(selectedName()).toBe('beta')
+    if (moved) fireEvent.pointerMove(document.body)
+    overlay.sendState({ sessions: [waiting(1, 'alpha'), LIST[1]!, LIST[2]!], decisions: [{ ...bashRequest(1, 'pnpm lint'), id: 'req-next' }] })
+    expect(selectedName()).toBe(name)
+  })
+
+  it('keeps waiting when the user did something while the step after the decision was on its way', async () => {
+    const overlay = await pulled()
+    overlay.api.settings.mockImplementationOnce(() => {
+      vi.setSystemTime(Date.now() + 1)
+      fireEvent.pointerMove(document.body)
+      return Promise.resolve({ hideAfterLastDecision: true })
+    })
+    await allow(overlay)
+    overlay.sendState({ sessions: [waiting(1, 'alpha'), LIST[1]!, LIST[2]!], decisions: [{ ...bashRequest(1, 'pnpm lint'), id: 'req-next' }] })
+    expect(selectedName()).toBe('beta')
+  })
+
   it('leaves the selection while the peek is open, however long, and moves it after', async () => {
     const overlay = await renderOverlay({ sessions: LIST })
     await overlay.user.keyboard('{ArrowDown} ')

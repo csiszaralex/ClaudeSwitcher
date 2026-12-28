@@ -15,7 +15,8 @@ export const TYPING_COOLDOWN_MS = 1500
 
 /**
  * For this long after the user's last action in the overlay (a key, a click, the wheel, the mouse
- * moving, or opening it) a new request does not move the selection (`userActive`).
+ * moving, or opening it) a new request does not move the selection (`userActive`). A decision ends
+ * that wait at once (App's `afterDecision`).
  */
 export const ACTIVE_COOLDOWN_MS = 3000
 
@@ -55,7 +56,7 @@ export interface KeyHistory {
   shownArmedAt: number
   /** See `ShortcutClock.lastTypedAt`. */
   lastTypedAt: number | undefined
-  /** The time of the user's last action in the overlay (`ACTIVE_COOLDOWN_MS`); 0 before the first. */
+  /** The time of the user's last action in the overlay (`ACTIVE_COOLDOWN_MS`); 0 before the first, and after a decision. */
   lastActedAt: number
 }
 

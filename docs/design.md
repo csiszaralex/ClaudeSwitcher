@@ -1129,6 +1129,9 @@ is now `ACTION_BUTTONS`, read by `shortcutFor`):
   idle, so an A is enough, but it kept taking the row from under an Enter meant for a green ✓. For
   the press already on its way there is a grace: within `PULL_GRACE_MS` after a pull Enter, Space
   and Delete act on the row before it (App's `rowBeforePull`).
+- added later (2026-12-28): a decision ends the user's action (`afterDecision`), so a request that
+  comes right after an A pulls at once. The A itself had counted as doing something, and the next
+  request waited out `ACTIVE_COOLDOWN_MS` on a green ✓.
 
 ## 5. Data flow
 
