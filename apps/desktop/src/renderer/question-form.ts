@@ -10,6 +10,13 @@ interface QuestionState {
 /** The choice per question: the key is the question text, as in the hook reply. */
 export type FormState = Record<string, QuestionState>
 
+/** What the user has done in a question form so far, kept by App while the panel is gone. */
+export interface QuestionDraft {
+  state: FormState
+  /** The index of the question shown. */
+  active: number
+}
+
 const EMPTY: QuestionState = { selected: [], other: '' }
 
 export function initialFormState(questions: readonly AskQuestion[]): FormState {

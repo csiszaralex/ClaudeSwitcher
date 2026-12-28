@@ -60,6 +60,8 @@ function render(
       linkOpenedAt: undefined,
       formDraft: undefined,
       onFormDraft: () => undefined,
+      questionDraft: undefined,
+      onQuestionDraft: () => undefined,
       onLinkOpened: () => undefined,
       onDecided: () => undefined,
       onJump: () => undefined,

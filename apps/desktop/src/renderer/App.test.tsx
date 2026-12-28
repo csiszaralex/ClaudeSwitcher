@@ -1533,6 +1533,29 @@ describe('the question form', () => {
     expect(shownQuestion()).toBe(tests.question)
   })
 
+  it('keeps the answers, the free text and the shown question on another row and through the peek', async () => {
+    const { api, user, settle } = await renderOverlay(setup())
+    await user.keyboard('{Tab}2')
+    expect(shownQuestion()).toBe(tests.question)
+    await user.keyboard('1{Enter}')
+    await user.type(otherField(), 'gamma')
+    await user.keyboard('{Escape}{ArrowDown}')
+    expect(document.querySelector('.question-form')).toBeNull()
+    await user.keyboard('{ArrowUp}')
+    expect(shownQuestion()).toBe(name.question)
+    expect(otherField().value).toBe('gamma')
+    expect(tabTexts()).toEqual(['✓ Ág', '✓ Tesztek', '✓ 3. kérdés'])
+    await user.keyboard(' ')
+    await settle()
+    expect(peek()).not.toBeNull()
+    await user.keyboard(' ')
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(api.decide).toHaveBeenCalledExactlyOnceWith(request.id, {
+      type: 'answer',
+      answers: { [branch.question]: 'fejlesztés', [tests.question]: 'egység', [name.question]: 'gamma' },
+    })
+  })
+
   it('sends by Ctrl+Enter from the list after a click, and goes to the question while an answer is missing', async () => {
     const one = questionRequest(1, [name])
     const { api, user, show, armKeys } = await renderOverlay({ sessions: [session(1, 'alpha')], decisions: [one] })
