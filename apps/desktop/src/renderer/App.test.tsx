@@ -764,7 +764,7 @@ describe('"Itt mindig" (I)', () => {
   it('is on the key help', async () => {
     const { user } = await renderOverlay({ sessions: [alpha] })
     await user.keyboard('?')
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('A D S P G I O')
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('A D S P G I E O')
   })
 })
 

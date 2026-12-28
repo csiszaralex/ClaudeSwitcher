@@ -41,7 +41,7 @@ describe('isKeyHelpKey', () => {
 
 describe('the help', () => {
   it("names the decision panel's letters once each, upper case, in the button order", () => {
-    expect(panelLetters()).toBe('A D S P G I O')
+    expect(panelLetters()).toBe('A D S P G I E O')
   })
 
   it('fills its placeholders from their homes: the search keys, the hold time and the due tag', () => {

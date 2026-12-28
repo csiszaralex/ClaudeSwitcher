@@ -417,7 +417,7 @@ describe('the session rule button', () => {
     expect(html).not.toContain('Értem, hogy ez a gép minden sessionjére érvényes')
   })
 
-  it('is not on a file edit: there S stays the session edits button', () => {
+  it('is not on a file edit: there E is the session edits button', () => {
     const html = render(
       bashDecision({
         kind: 'edit',
@@ -427,7 +427,7 @@ describe('the session rule button', () => {
         description: undefined,
       }),
     )
-    expect(keysInOrder(html)).toEqual(['A', 'D', 'S'])
+    expect(keysInOrder(html)).toEqual(['A', 'D', 'E'])
     expect(html).toContain('Erre a sessionre automatikusan')
     expect(html).not.toContain('Sessionszabály')
     expect(html).not.toContain('rule-group')

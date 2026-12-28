@@ -173,7 +173,8 @@ export const ACTION_BUTTONS: Readonly<Record<DecisionKind, readonly ActionButton
   edit: [
     ALLOW_BUTTON,
     DENY_BUTTON,
-    actionButton('session-edits', 's', true),
+    // Not S: on a command S only opens the rule editor, while this allows at once, for the whole session.
+    actionButton('session-edits', 'e', true),
   ],
   question: [],
   plan: [],
