@@ -97,12 +97,12 @@ import './styles.css'
 function JumpNotice({
   text,
   host,
-  sessionId,
+  onJump,
   origin,
 }: {
   text: string
   host: SessionHost
-  sessionId: string
+  onJump: () => void
   origin?: { source: RequestSource; agent: AgentLabel | undefined; folder: string | undefined } | undefined
 }): JSX.Element {
   return (
@@ -120,12 +120,7 @@ function JumpNotice({
       <div className="decision-actions">
         <div className="decision-row">
           <span className="muted">{text}</span>
-          <JumpButton
-            host={host}
-            onJump={() => {
-              void window.claudeswitcher.focusSession(sessionId)
-            }}
-          />
+          <JumpButton host={host} onJump={onJump} />
         </div>
       </div>
     </section>
@@ -569,9 +564,41 @@ export function App({
   const escapeHides = useReleaseKey<undefined>(() => {
     void window.claudeswitcher.hide()
   })
-  const jumpOnRelease = useReleaseKey<string>((sessionId) => {
-    void window.claudeswitcher.focusSession(sessionId)
-  })
+  const jumpOnRelease = useReleaseKey<string>(jump)
+
+  // The session whose jump found no window (`jump`), for the line above the status bar, until the
+  // user's next key or click, or the next show. In the capture phase, so a form's keys count too.
+  const [jumpFailedId, setJumpFailedId] = useState<string | undefined>()
+  useEffect(() => {
+    const clear = (): void => {
+      setJumpFailedId(undefined)
+    }
+    window.addEventListener('keydown', clear, true)
+    window.addEventListener('pointerdown', clear, true)
+    const offShown = window.claudeswitcher.onShown(clear)
+    return () => {
+      window.removeEventListener('keydown', clear, true)
+      window.removeEventListener('pointerdown', clear, true)
+      offShown()
+    }
+  }, [])
+  const jumpFailedRow = allRows.find((row) => row.sessionId === jumpFailedId)
+
+  /**
+   * Jumps to the session's window: every jump of the overlay goes through here. The main process
+   * hides the overlay when a window came up; when none did, it stays and says so (`jumpFailedId`).
+   */
+  function jump(sessionId: string): void {
+    window.claudeswitcher.focusSession(sessionId).then(
+      (arrived) => {
+        if (!arrived) setJumpFailedId(sessionId)
+      },
+      (error: unknown) => {
+        console.error('[overlay] the jump failed', error)
+        setJumpFailedId(sessionId)
+      },
+    )
+  }
 
   /** Back from the peek to the list, with the peeked session selected (a new request may have moved the selection meanwhile). */
   function closePeek(id: string): void {
@@ -1071,7 +1098,7 @@ export function App({
             selectByUser(row.sessionId)
           }}
           onDoubleClick={() => {
-            void window.claudeswitcher.focusSession(row.sessionId)
+            jump(row.sessionId)
           }}
         >
           <span className={`marker tone-${marker.tone}`} title={marker.title}>
@@ -1279,7 +1306,9 @@ export function App({
                 <JumpNotice
                   text={t('decision.unrenderable')}
                   host={selectedSource.host}
-                  sessionId={panel.row.sessionId}
+                  onJump={() => {
+                    jump(panel.row.sessionId)
+                  }}
                   origin={{ source: selectedSource, agent: selectedAgent, folder: selectedFolder }}
                 />
               )}
@@ -1317,7 +1346,7 @@ export function App({
                 onJump={() => {
                   // By the session id. For an unknown session the main process finds no window and does
                   // not jump. The native prompt is still there, in VS Code or in the terminal.
-                  void window.claudeswitcher.focusSession(panel.row.sessionId)
+                  jump(panel.row.sessionId)
                 }}
               />
             </ErrorBoundary>
@@ -1329,10 +1358,18 @@ export function App({
             <JumpNotice
               text={outsideAppMessage(selectedSource.host, selectedRowView.session?.untakenTool)}
               host={selectedSource.host}
-              sessionId={selectedRowView.sessionId}
+              onJump={() => {
+                jump(selectedRowView.sessionId)
+              }}
             />
           )}
         </>
+      )}
+
+      {jumpFailedRow !== undefined && (
+        <p className="overlay-notice" role="alert">
+          {t('overlay.jumpFailed', { name: jumpFailedRow.name })}
+        </p>
       )}
 
       <div className="status-bar">

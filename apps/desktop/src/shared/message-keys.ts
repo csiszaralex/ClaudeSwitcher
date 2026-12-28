@@ -310,6 +310,7 @@ export interface MessageParams {
   'mute.title': undefined
   'overlay.crashed': { error: string | number }
   'overlay.crashedRetries': { error: string | number }
+  'overlay.jumpFailed': { name: string | number }
   'peek.decideHere': undefined
   'peek.decideInVSCode': undefined
   'peek.empty': undefined

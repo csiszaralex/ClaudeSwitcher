@@ -790,8 +790,9 @@ async function startApp(): Promise<void> {
       if (view === undefined) return false
       // One jump at a time: a held Enter repeats its keydown, and each repeat started another jump
       // while the first still brought the window up (the owner's log, 2026-11-21: six jumps to one
-      // session within 0.4 s). A request that arrives meanwhile is dropped.
-      if (jumpInFlight) return false
+      // session within 0.4 s). A request that arrives meanwhile is dropped, and is no failure: the
+      // first one answers for itself.
+      if (jumpInFlight) return true
       // Before the window comes up: until it shows this session's tab, the tab active before in that
       // window must not count as seen by the watch (`SEEN_JUMP_HOLD_MS`).
       const jumpedAt = Date.now()
@@ -813,17 +814,18 @@ async function startApp(): Promise<void> {
       }
       // So the jump's paths and their times can be measured (`focus-window.ts` `focusWith`).
       console.log(`[focus] session ${view.sessionId}: window by ${outcome} in ${String(Date.now() - jumpedAt)} ms`)
+      // No window came up, so the user has opened nothing: the overlay stays and says so (App's
+      // `jump`), and the session keeps its marks. A ✓ whose window never comes forward (a terminal
+      // the console search does not recognise) is seen with Space or cleared with Delete.
+      if (outcome === 'failed') return false
       overlay.hide()
-      // The user has opened the session from the overlay: its finish is seen whatever the outcome
-      // (a session whose window cannot be brought forward, such as a terminal the console search
-      // does not recognise, fails every time and would otherwise stay green). The tray's done mark
+      // The user has opened the session from the overlay, so its finish is seen. The tray's done mark
       // goes and the list's ✓ turns blue (`finishState`). Recorded only after `overlay.hide()`: the
       // overlay reads the map on `shown` (`useSeenFinishes`), so its next pull has this finish. A
       // session that waits on the sessions it prompted records nothing (`acknowledgeFinish`).
       acknowledgeFinish(finishesSeen, view, sessions)
       // The first jump ends the mark of a session that came back because it started running or
-      // because its time passed, and its one-shot to-do mark (`acknowledgeReturn`), whatever the
-      // outcome, as the finish above.
+      // because its time passed, and its one-shot to-do mark (`acknowledgeReturn`).
       if (excludedSessions.acknowledgeReturn(view.sessionId)) pushExcluded()
       // The exact tab only AFTER the window, and only if every condition of `tabFocusUri` holds.
       // The decisions are read AFTER the focus: a file-write request may have arrived during the
@@ -838,7 +840,7 @@ async function startApp(): Promise<void> {
         })
         if (view.activity.tabTitle !== undefined) void logTabArrival(view.sessionId, jumpedAt, showsTab)
       }
-      return outcome !== 'failed'
+      return true
     },
     () => false,
   )

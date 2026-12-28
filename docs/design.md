@@ -1564,7 +1564,8 @@ the list; the ids are stored in `config.json`. The decisions:
   return happens in the tray tick (`observe`), before the tray and the notifier read the set, so a
   session that came back counts as any session's in that tick.
 - *The returned mark is memory only.* It only says why a row reappeared, until the user first
-  jumps to it from the overlay (the `focusSession` handler, whatever the outcome), excludes it
+  jumps to it from the overlay (the `focusSession` handler; a jump that finds no window ends no
+  mark, the overlay stays open and says so, since 2026-12-28), excludes it
   again, or its session is gone by the same rule as the excluded ids. After a restart the reason is
   stale, so no row carries it; storing it would add a second file key for a hint.
 - *Excluded until a time* (issue #73, the owner's request, 2026-11-23). Shift+Delete (since

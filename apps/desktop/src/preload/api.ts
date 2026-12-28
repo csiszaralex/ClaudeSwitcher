@@ -69,6 +69,7 @@ export interface ClaudeSwitcherApi {
    * the returned function unsubscribes. As with `onShown`, the callback gets only the payload.
    */
   onAutoAcceptChanged: (callback: (raw: unknown) => void) => () => void
+  /** Jumps to the session's window; false when none came to the front, and the overlay then stays open. */
   focusSession: (sessionId: string) => Promise<boolean>
   /** Opens the setup window on its settings tab (Ctrl+,). */
   openSettings: () => Promise<void>

@@ -67,6 +67,38 @@ describe('the list keys', () => {
     expect(api.focusSession.mock.calls).toEqual([[sessionId(2)]])
   })
 
+  it('says so when a jump finds no window, until the next key, click or show', async () => {
+    const overlay = await renderOverlay({ sessions: LIST })
+    const { api, user } = overlay
+    const notice = (): string | null | undefined => document.querySelector('.overlay-notice')?.textContent
+    await user.keyboard('{Enter}')
+    await overlay.settle()
+    expect(notice()).toBeUndefined()
+
+    api.focusSession.mockResolvedValue(false)
+    await user.keyboard('{Enter}')
+    await overlay.settle()
+    expect(notice()).toBe('Nem jött elő ablak ehhez: alpha. Szóközzel itt is elolvashatod a beszélgetést.')
+    await user.keyboard('{ArrowDown}')
+    expect(notice()).toBeUndefined()
+
+    await user.dblClick(row('gamma'))
+    await overlay.settle()
+    expect(notice()).toContain('gamma')
+    await user.click(row('gamma'))
+    expect(notice()).toBeUndefined()
+
+    api.focusSession.mockRejectedValue(new Error('gone'))
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    await user.keyboard('{Enter}')
+    await overlay.settle()
+    expect(notice()).toContain('gamma')
+    expect(logged).toHaveBeenCalled()
+    logged.mockRestore()
+    await overlay.show()
+    expect(notice()).toBeUndefined()
+  })
+
   it('selects the next green ✓ on the next show after a jump to one, not the one just opened', async () => {
     // The jump sees the finish in main; the show reads the seen finishes again, and only that reply
     // turns alpha's ✓ blue, after the show's own selection.
