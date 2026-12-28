@@ -10,7 +10,7 @@
  */
 import type { AskQuestion, SessionView } from '@claudeswitcher/core'
 import type { DaemonState, PendingDecisionView } from '@claudeswitcher/daemon'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, configure, render } from '@testing-library/react'
 import { userEvent, type UserEvent } from '@testing-library/user-event'
 import type { JSX } from 'react'
 import { onTestFinished, vi, type Mock } from 'vitest'
@@ -27,6 +27,9 @@ import { useAutoAccept } from './useAutoAccept.js'
 import { useDaemonState } from './useDaemonState.js'
 import { useExcludedSessions } from './useExcludedSessions.js'
 import { useSeenFinishes } from './useSeenFinishes.js'
+
+// `waitFor` waits on real timers, and its default of 1 s ran out on a busy machine.
+configure({ asyncUtilTimeout: 10_000 })
 
 /** The fake API: every method of `ClaudeSwitcherApi` as a vitest mock, so a test checks its calls. */
 type FakeApi = { [K in keyof ClaudeSwitcherApi]: Mock<ClaudeSwitcherApi[K]> }

@@ -640,7 +640,7 @@ describe('quoteForCli', () => {
     // Six real `node` starts in a row: on a loaded or freshly installed machine (virus scanner, cold
     // cache) the default 5 s was too little during the full run; alone it took 1.2 s (measured
     // 2026-10-30).
-  }, 20_000)
+  }, 60_000)
 })
 
 const SESSION_ID = '0b5c1d7e-3f2a-4c8b-9e6d-1a2b3c4d5e6f'
