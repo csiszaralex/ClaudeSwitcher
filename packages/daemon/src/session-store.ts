@@ -154,6 +154,11 @@ export class SessionStore {
    */
   readonly #allowedAt = new Map<string, number>()
   /**
+   * The decisions of the app Claude Code did not take (`applyUntaken`): the request's tool, and the
+   * `statusUpdatedAt` of the registry's `waiting` that stayed. It holds while that very wait does.
+   */
+  readonly #untaken = new Map<string, { toolName: string; waitingSince: number }>()
+  /**
    * The kept finishes still waiting for their session (`keep`), session id to the kept `stoppedAt`.
    * A candidate is settled (removed) when a snapshot lists its session, when a hook ends the
    * session's finish first (`#endFinish`), or after the wait (`KEPT_FINISH_WAIT_MS`).
@@ -297,6 +302,7 @@ export class SessionStore {
   /** A hook ended the wait: the Notification wait goes, and the registry's old `waiting` becomes stale. */
   #clearWait(sessionId: string, now: number): void {
     this.#waiting.delete(sessionId)
+    this.#untaken.delete(sessionId)
     this.#clearedAt.set(sessionId, now)
   }
 
@@ -359,6 +365,10 @@ export class SessionStore {
     }
     for (const [id, at] of [...this.#resolvedAt]) {
       if (now - at >= LATE_PROMPT_WINDOW_MS) this.#resolvedAt.delete(id)
+    }
+    for (const [id, { waitingSince }] of [...this.#untaken]) {
+      const record = this.#sessions.get(id)?.record
+      if (record?.status !== 'waiting' || record.statusUpdatedAt !== waitingSince) this.#untaken.delete(id)
     }
     // An allow's mark gives way to a registry status written after it, and ends after its bound
     // (which also drops a vanished session's).
@@ -469,6 +479,25 @@ export class SessionStore {
   }
 
   /**
+   * Nothing showed that Claude Code took the app's decision (`ack-watch.ts`). While the registry
+   * still shows the very wait the decision should have ended, the session's own prompt is open: the
+   * wait counts again (`#clearedAt`), with the tool the decision was for. Else nothing changes: a
+   * session that is not waiting may only be slow, and with another request held or released the
+   * registry does not say whose prompt it means.
+   *
+   * @returns Whether the session waits again.
+   */
+  applyUntaken(sessionId: string, toolName: string): boolean {
+    const record = this.#sessions.get(sessionId)?.record
+    if (record?.status !== 'waiting' || record.statusUpdatedAt === undefined || this.#pending.has(sessionId)) return false
+    this.#clearedAt.delete(sessionId)
+    this.#allowedAt.delete(sessionId)
+    this.#untaken.set(sessionId, { toolName, waitingSince: record.statusUpdatedAt })
+    this.#emit()
+    return true
+  }
+
+  /**
    * When the registry last saw the session's `status` change (`SessionRecord.statusUpdatedAt`, from
    * the latest snapshot); `undefined` for a session it does not list or a record without it.
    */
@@ -529,6 +558,7 @@ export class SessionStore {
         waitingSince: wait?.since ?? pending ?? registryWait,
         waitingFor: registryWait === undefined ? undefined : (session.record.waitingFor ?? undefined),
         notificationText: wait?.text,
+        untakenTool: this.#untaken.get(sessionId)?.toolName,
         // No "just finished" beside an active subagent: the background work goes on after the main
         // turn's Stop. Only masked, not cleared: a subagent thinking between two tools is no new
         // activity, and when it disappears the old Stop shows again.

@@ -60,6 +60,7 @@ const REFUSAL_MESSAGES: Readonly<Record<RefusalCode, MessageKey>> = {
   'hand-over-unsupported': 'refusal.hand-over-unsupported',
   'request-closed': 'refusal.request-closed',
   'request-released': 'refusal.request-released',
+  'prompt-only': 'refusal.prompt-only',
   'host-not-running': 'refusal.host-not-running',
   'host-no-reply': 'refusal.host-no-reply',
   'host-exited': 'refusal.host-exited',

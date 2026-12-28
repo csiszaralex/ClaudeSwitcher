@@ -82,12 +82,24 @@ export function unreadableMessage(host: SessionHost): string {
   return t('decision.unreadable', { where: host.inside })
 }
 
+/** The decision panel's text for a request only the session's own prompt can allow (`PendingDecisionView.promptOnly`). */
+export function promptOnlyMessage(host: SessionHost): string {
+  return t('decision.promptOnly', { where: host.inside })
+}
+
 /**
  * The notice of a session that waits for a decision the app holds no request for (`rows.ts`
- * `waitsOutsideApp`): only the session's own prompt can decide it.
+ * `waitsOutsideApp`): only the session's own prompt can decide it. With `untakenTool`
+ * (`SessionView.untakenTool`) the user did decide it here, and the notice says so.
  */
-export function outsideAppMessage(host: SessionHost): string {
+export function outsideAppMessage(host: SessionHost, untakenTool?: string): string {
+  if (untakenTool !== undefined) return t('marker.untaken', { where: capitalized(host.inside), tool: untakenTool })
   return t('marker.outsideApp', { where: capitalized(host.inside) })
+}
+
+/** The released mark on a wait only the session's own prompt can end, though the app let go of nothing. */
+function ownPromptMarker(title: string): StatusMarker {
+  return { tone: 'released', glyph: GLYPHS.released, title }
 }
 
 function releasedMarker(remoteControl: boolean, host: SessionHost): StatusMarker {
@@ -103,9 +115,8 @@ function releasedMarker(remoteControl: boolean, host: SessionHost): StatusMarker
  * finishes the user has seen (`useSeenFinishes`).
  *
  * Order: first the steps the tray icon shows too (`sessionState`, their one home): a request the
- * app can still decide (not released) is the strongest sign, in the choice color if one of them asks
- * for more than a yes or a no; if there are only released ones, that is a state of its own, because
- * from there the app can no longer decide; then the Notification wait, running, and waiting on the
+ * app can still decide (`decidableHere`) is the strongest sign, in the choice color if one of them asks
+ * for more than a yes or a no; if only the session's own prompt can decide, that is a state of its own; then the Notification wait, running, and waiting on the
  * sessions it prompted (`waitsOn`; `sessions` are all the live sessions).
  * Then come the usage limit (`sessionUsageLimit`: a turn the limit
  * ended has a `stoppedAt` too, from the `StopFailure` hook, and the limit says more than the ✓), and
@@ -117,23 +128,28 @@ export function statusMarker(
     sessionId: string
     status: SessionStatus
     waitingFor?: string | undefined
+    untakenTool?: string | undefined
     stoppedAt?: number | undefined
     bridgeSessionId?: unknown
     entrypoint?: string | undefined
     messagingSocketPath?: string | undefined
     activity?: { usageLimit?: unknown; apiError?: unknown } | undefined
   },
-  decisions: readonly (ChoiceRequest & { released: boolean })[],
+  decisions: readonly (ChoiceRequest & { released: boolean; promptOnly?: boolean | undefined })[],
   seen: SeenFinishes,
   sessions: readonly LinkedSession[],
 ): StatusMarker {
-  switch (sessionState(view.status, decisions, waitsOn(view, sessions).length > 0, view.waitingFor)) {
+  switch (sessionState(view.status, decisions, waitsOn(view, sessions).length > 0, view.waitingFor, view.untakenTool)) {
     case 'choice':
       return marker('choice')
     case 'yes-no':
       return marker('waiting')
-    case 'released':
-      return releasedMarker(hasRemoteControl(view), sessionHost(view.entrypoint))
+    case 'released': {
+      const host = sessionHost(view.entrypoint)
+      if (decisions.length === 0) return ownPromptMarker(outsideAppMessage(host, view.untakenTool))
+      if (decisions.some((decision) => !decision.released)) return ownPromptMarker(promptOnlyMessage(host))
+      return releasedMarker(hasRemoteControl(view), host)
+    }
     case 'working':
       return marker('working')
     case 'waits-on':

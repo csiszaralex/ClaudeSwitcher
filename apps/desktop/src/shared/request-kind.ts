@@ -28,6 +28,15 @@ export function asksForChoice(request: ChoiceRequest): boolean {
   }
 }
 
+/**
+ * Whether the app can still say yes to a held request: neither released (`PERMISSION_RELEASE_AFTER_MS`)
+ * nor one only the session's own prompt can allow (`PendingDecisionView.promptOnly`; the app can deny
+ * it, but its place is with the released ones: the user has to go to the session).
+ */
+export function decidableHere(request: { released: boolean; promptOnly?: boolean | undefined }): boolean {
+  return !request.released && request.promptOnly !== true
+}
+
 /** The requests, those whose link the user has opened (`opened`, by request id) marked `linkOpened`. */
 export function markOpenedLinks<D extends { id: string }>(
   decisions: readonly D[],

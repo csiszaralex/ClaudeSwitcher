@@ -40,7 +40,7 @@ function setup(statusChangedAt: (sessionId: string) => number | undefined = () =
   const watch = createAckWatch({
     clock,
     statusChangedSince: (sessionId, since) => (statusChangedAt(sessionId) ?? 0) > since,
-    report: (sessionId, toolName) => reports.push(`${sessionId} ${toolName}`),
+    report: (sessionId, toolName, allowed) => reports.push(`${sessionId} ${toolName}${allowed ? '' : ' denied'}`),
   })
   return { clock, reports, watch }
 }
@@ -48,7 +48,7 @@ function setup(statusChangedAt: (sessionId: string) => number | undefined = () =
 describe('createAckWatch', () => {
   it('reports a decision nothing acknowledged within ACK_TIMEOUT_MS, once', () => {
     const { clock, reports, watch } = setup()
-    watch.decided('s1', 'Bash')
+    watch.decided('s1', 'Bash', true)
     clock.advance(ACK_TIMEOUT_MS - 1)
     expect(reports).toEqual([])
     clock.advance(1)
@@ -57,11 +57,18 @@ describe('createAckWatch', () => {
     expect(reports).toEqual(['s1 Bash'])
   })
 
+  it('says whether the decision was an allow', () => {
+    const { clock, reports, watch } = setup()
+    watch.decided('s1', 'Bash', false)
+    clock.advance(ACK_TIMEOUT_MS)
+    expect(reports).toEqual(['s1 Bash denied'])
+  })
+
   it('ends every wait of the session on an acknowledgement, and only of that session', () => {
     const { clock, reports, watch } = setup()
-    watch.decided('s1', 'Bash')
-    watch.decided('s1', 'Edit')
-    watch.decided('s2', 'Write')
+    watch.decided('s1', 'Bash', true)
+    watch.decided('s1', 'Edit', true)
+    watch.decided('s2', 'Write', true)
     watch.acknowledged('s1')
     clock.advance(ACK_TIMEOUT_MS)
     expect(reports).toEqual(['s2 Write'])
@@ -70,11 +77,11 @@ describe('createAckWatch', () => {
   it('counts a registry status change after the decision as an acknowledgement, not one from before', () => {
     let changedAt: number | undefined = 500
     const { clock, reports, watch } = setup(() => changedAt)
-    watch.decided('s1', 'Bash')
+    watch.decided('s1', 'Bash', true)
     clock.advance(ACK_TIMEOUT_MS)
     expect(reports).toEqual(['s1 Bash'])
 
-    watch.decided('s1', 'Bash')
+    watch.decided('s1', 'Bash', true)
     changedAt = clock.now() + 3_000
     clock.advance(ACK_TIMEOUT_MS)
     expect(reports).toEqual(['s1 Bash'])
@@ -82,9 +89,9 @@ describe('createAckWatch', () => {
 
   it('keeps the later wait of a session when the earlier one ran out', () => {
     const { clock, reports, watch } = setup()
-    watch.decided('s1', 'Bash')
+    watch.decided('s1', 'Bash', true)
     clock.advance(5_000)
-    watch.decided('s1', 'Edit')
+    watch.decided('s1', 'Edit', true)
     clock.advance(5_000)
     expect(reports).toEqual(['s1 Bash'])
     clock.advance(5_000)
@@ -93,8 +100,8 @@ describe('createAckWatch', () => {
 
   it('stops every wait without a report', () => {
     const { clock, reports, watch } = setup()
-    watch.decided('s1', 'Bash')
-    watch.decided('s2', 'Bash')
+    watch.decided('s1', 'Bash', true)
+    watch.decided('s2', 'Bash', true)
     watch.stop()
     expect(clock.pending()).toBe(0)
     clock.advance(ACK_TIMEOUT_MS)

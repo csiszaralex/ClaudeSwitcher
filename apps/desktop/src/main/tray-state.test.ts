@@ -55,6 +55,14 @@ describe('trayState', () => {
     expect(trayState(input([waiting], [held('edit')])).wait).toBe('yes-no')
   })
 
+  it('shows what only the session can decide as released, below what the app can, and does not flash for it', () => {
+    const promptOnly = { ...held('tool', NOW - PERMISSION_WARN_AFTER_MS - 1), promptOnly: true }
+    expect(trayState(input([waiting], [promptOnly]))).toMatchObject({ wait: 'released', flash: false })
+    const untaken = { ...waiting, untakenTool: 'mcp__mail__send' }
+    expect(trayState(input([untaken], [])).wait).toBe('released')
+    expect(trayState(input([untaken, idle], [held('tool', NOW, idle.sessionId)])).wait).toBe('yes-no')
+  })
+
   it('shows a Notification wait without a held request as yes/no', () => {
     expect(trayState(input([waiting], []))).toEqual({ ...IDLE_TRAY_STATE, waitingCount: 1, wait: 'yes-no' })
   })
@@ -259,7 +267,7 @@ describe('trayTooltip', () => {
 
   it('names a released wait, and adds the working sessions last', () => {
     expect(trayTooltip({ ...IDLE_TRAY_STATE, waitingCount: 1, wait: 'released' })).toBe(
-      'ClaudeSwitcher: 1 session vár rád, az app elengedte',
+      'ClaudeSwitcher: 1 session vár rád, már csak a sessionben dönthető el',
     )
     expect(trayTooltip({ ...IDLE_TRAY_STATE, finishedCount: 1, workingCount: 2 })).toBe('ClaudeSwitcher: 1 végzett, 2 dolgozik')
   })
@@ -270,7 +278,7 @@ describe('trayTooltip', () => {
       'ClaudeSwitcher: 1 session waits for you, waits for a choice, 2 finished, 1 working',
     )
     expect(trayTooltip({ ...IDLE_TRAY_STATE, waitingCount: 3, wait: 'released' })).toBe(
-      'ClaudeSwitcher: 3 sessions wait for you, the app let go of it',
+      'ClaudeSwitcher: 3 sessions wait for you, only the session itself can decide it',
     )
   })
 })

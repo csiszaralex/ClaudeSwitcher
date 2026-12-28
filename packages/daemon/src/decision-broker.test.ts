@@ -572,6 +572,32 @@ describe('DecisionBroker: an AutoDecider', () => {
     expect(told).toEqual([{ id: asked[0], result: { ok: true } }])
   })
 
+  it('lets nobody allow a tool Claude Code did not take an allow of, only deny it', async () => {
+    const broker = new DecisionBroker(fakeClock())
+    const { auto, asked } = decider({ type: 'allow' })
+    broker.autoDecideWith(auto)
+    const closed: Array<[CloseReason, boolean]> = []
+    broker.onClose((_view, reason, allowed) => closed.push([reason, allowed]))
+    const request = { ...parsedPayload('permissionRequest_bash'), toolName: 'mcp__mail__send' }
+    void broker.hold(request)
+    expect(closed).toEqual([['auto-accepted', true]])
+
+    broker.allowedOnlyAtPrompt('mcp__mail__send')
+    const held = observe(broker.hold(request))
+    expect(asked).toHaveLength(1)
+    const [view] = broker.views()
+    expect(view?.promptOnly).toBe(true)
+    expect(broker.decide(view!.id, { type: 'allow' })).toMatchObject({ ok: false, code: 'prompt-only' })
+    await flush()
+    expect(held.done).toBe(false)
+    expect(broker.decide(view!.id, { type: 'deny', message: '' })).toEqual({ ok: true })
+    expect(closed.at(-1)).toEqual(['decided', false])
+
+    // Another tool is decided as before.
+    void broker.hold({ ...request, toolName: 'mcp__mail__read' })
+    expect(broker.views()).toEqual([])
+  })
+
   it('holds the request as usual when the decider gives no decision', async () => {
     const broker = new DecisionBroker(fakeClock())
     const listener = vi.fn()

@@ -36,7 +36,7 @@ import { SourceLabel } from './SourceLabel.js'
 import type { AgentLabel } from './agent-label.js'
 import { ruleEditorSeed, suggestionTooltip } from './rule-editor.js'
 import { requestFacts, type RequestSource } from '../shared/request-source.js'
-import { releasedMessage, unreadableMessage } from './session-marker.js'
+import { promptOnlyMessage, releasedMessage, unreadableMessage } from './session-marker.js'
 import { showsSummary, summaryView } from './summary-view.js'
 
 type Mode = 'buttons' | 'deny' | RuleAction
@@ -191,7 +191,7 @@ export function DecisionPanel({
       }
       const clock = { armedAt: armedAt(), lastTypedAt: keyHistory.current.lastTypedAt, now: Date.now() }
       if (!shortcutAllowed(key, clock)) return
-      const action = shortcutFor(decision.kind, event.key, decision.readable, appRule, linkOpened)
+      const action = shortcutFor(decision.kind, event.key, decision.readable && decision.promptOnly !== true, appRule, linkOpened)
       if (action === undefined) return
       event.preventDefault()
       run(action)
@@ -314,11 +314,12 @@ export function DecisionPanel({
     }
 
     // An unreadable command, file or URL: the core would reject allowing anyway. The row must not be
-    // a dead end: denying works, and the native prompt is there, in VS Code or in the terminal.
-    if (!decision.readable) {
+    // a dead end: denying works, and the native prompt is there, in VS Code or in the terminal. The
+    // same for a tool Claude Code lets only that prompt allow: an allow from here would be lost.
+    if (!decision.readable || decision.promptOnly === true) {
       return (
         <div className="decision-row">
-          <span className="muted">{unreadableMessage(source.host)}</span>
+          <span className="muted">{decision.readable ? promptOnlyMessage(source.host) : unreadableMessage(source.host)}</span>
           {actionButton(DENY_BUTTON)}
           <JumpButton host={source.host} onJump={onJump} />
         </div>

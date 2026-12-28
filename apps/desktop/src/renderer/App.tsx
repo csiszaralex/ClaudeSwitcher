@@ -65,7 +65,7 @@ import { isPeekKey, PEEK_TEXT, peekRequest, peekScrollTop } from './peek.js'
 import { activeDecision, buildRows, panelRequest, pendingBadge, rowFolder, waitsOutsideApp } from './rows.js'
 import type { TaskStopReply } from '../shared/overlay-channels.js'
 import { markOpenedLinks } from '../shared/request-kind.js'
-import { pendingRowText } from '../shared/row-text.js'
+import { pendingRowText, untakenRowText } from '../shared/row-text.js'
 import { requestSource, type RequestSource, type SessionHost } from '../shared/request-source.js'
 import { isMuteKey } from './mute-mark.js'
 import { moveSelection, nextAfterDecision, resolveSelectedIndex, selectOnShow, trackArrivals, type Pull } from './selection.js'
@@ -1140,6 +1140,8 @@ export function App({
               <span className="auto-hold">{holdText(rowHold, Date.now())}</span>
             ) : pending !== undefined ? (
               pendingRowText(pending)
+            ) : row.session?.untakenTool !== undefined ? (
+              untakenRowText(row.session.untakenTool, source.host)
             ) : row.waitsOn.length > 0 ? (
               waitsOnText(row.waitsOn)
             ) : row.session !== undefined ? (
@@ -1313,7 +1315,7 @@ export function App({
             // No held request, so nothing to decide, but the row must not be a dead end: the native
             // prompt is there, in VS Code or in the terminal.
             <JumpNotice
-              text={outsideAppMessage(selectedSource.host)}
+              text={outsideAppMessage(selectedSource.host, selectedRowView.session?.untakenTool)}
               host={selectedSource.host}
               sessionId={selectedRowView.sessionId}
             />
