@@ -29,6 +29,7 @@ import { ErrorBoundary } from './ErrorBoundary.js'
 import { JumpButton } from './JumpButton.js'
 import { KeyHelp } from './KeyHelp.js'
 import type { FormDraft } from './form-draft.js'
+import type { QuestionDraft } from './question-form.js'
 import { isKeyHelpKey } from './key-help.js'
 import { PeekPanel } from './PeekPanel.js'
 import { TasksPanel } from './TasksPanel.js'
@@ -206,6 +207,8 @@ export function App({
   // What the user typed into each `form` request, by request id: the panel is gone while another row
   // is selected, and the text must not be. Read only when a panel appears, so no render needs it.
   const formDrafts = useRef(new Map<string, FormDraft>())
+  // Likewise the answers given to each `question` request.
+  const questionDrafts = useRef(new Map<string, QuestionDraft>())
   // The link opened or the form edited last, until the next show, which selects its row while it is still held.
   const returnTo = useRef<PendingDecisionView | undefined>(undefined)
 
@@ -218,12 +221,17 @@ export function App({
     })
   }
 
-  /** The user changed a form: the draft is kept while its request is held. */
+  /** Keeps a request's draft while the request is held; the drafts of the requests gone are dropped. */
+  function keepDraft<T>(drafts: Map<string, T>, requestId: string, draft: T): void {
+    const held = new Set(latest.current.decisions.map((d) => d.id))
+    for (const id of drafts.keys()) if (!held.has(id)) drafts.delete(id)
+    drafts.set(requestId, draft)
+  }
+
+  /** The user changed a form: the draft is kept, and the next show selects its row. */
   function formEdited(decision: PendingDecisionView, draft: FormDraft): void {
     returnTo.current = decision
-    const held = new Set(latest.current.decisions.map((d) => d.id))
-    for (const id of formDrafts.current.keys()) if (!held.has(id)) formDrafts.current.delete(id)
-    formDrafts.current.set(decision.id, draft)
+    keepDraft(formDrafts.current, decision.id, draft)
   }
 
   // All rows: the sessions, plus a row of its own for each pending request whose session the
@@ -1293,6 +1301,10 @@ export function App({
                 formDraft={formDrafts.current.get(panel.decision.id)}
                 onFormDraft={(draft) => {
                   formEdited(panel.decision, draft)
+                }}
+                questionDraft={questionDrafts.current.get(panel.decision.id)}
+                onQuestionDraft={(draft) => {
+                  keepDraft(questionDrafts.current, panel.decision.id, draft)
                 }}
                 onLinkOpened={() => {
                   linkOpened(panel.decision)

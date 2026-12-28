@@ -26,6 +26,7 @@ import {
 } from './decision-actions.js'
 import { DecisionContent } from './DecisionContent.js'
 import type { FormDraft } from './form-draft.js'
+import type { QuestionDraft } from './question-form.js'
 import { formKeyDown } from './form-keys.js'
 import { FormPanel } from './FormPanel.js'
 import { JumpButton } from './JumpButton.js'
@@ -66,6 +67,9 @@ interface Props {
   /** What the user has typed into this `form` request so far (App keeps it), and where a change goes. */
   formDraft: FormDraft | undefined
   onFormDraft: (draft: FormDraft) => void
+  /** The answers given to this `question` request so far, likewise. */
+  questionDraft: QuestionDraft | undefined
+  onQuestionDraft: (draft: QuestionDraft) => void
   /** The main process opened the request's link in the browser: App marks the request. */
   onLinkOpened: () => void
   /** The daemon accepted the decision: from this App steps the selection or hides the overlay. */
@@ -90,6 +94,8 @@ export function DecisionPanel({
   linkOpenedAt,
   formDraft,
   onFormDraft,
+  questionDraft,
+  onQuestionDraft,
   onLinkOpened,
   onDecided,
   onJump,
@@ -413,6 +419,8 @@ export function DecisionPanel({
         return (
           <QuestionForm
             questions={decision.questions}
+            draft={questionDraft}
+            onDraft={onQuestionDraft}
             busy={busy}
             focus={questionFocus}
             onSubmit={(answers) => {

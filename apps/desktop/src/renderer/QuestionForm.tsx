@@ -11,6 +11,7 @@ import {
   setOtherText,
   toggleOption,
   type FormState,
+  type QuestionDraft,
 } from './question-form.js'
 import {
   initialCursor,
@@ -34,6 +35,9 @@ export interface QuestionFocus {
 
 interface Props {
   questions: readonly AskQuestion[]
+  /** The answers given before the panel was last gone (another row, a peek); App keeps them. */
+  draft: QuestionDraft | undefined
+  onDraft: (draft: QuestionDraft) => void
   busy: boolean
   onSubmit: (answers: Record<string, string>) => void
   /** Filled while the form is shown, `null` otherwise. */
@@ -50,10 +54,13 @@ function keepFocus(event: { preventDefault: () => void }): void {
  * It cannot be sent until every question has an answer. The keys are in question-keys.ts
  * (`questionKeyCommand`); every key pressed inside the form stays in it (`onKeyDown`).
  */
-export function QuestionForm({ questions, busy, onSubmit, focus }: Props): JSX.Element {
-  const [state, setState] = useState(() => initialFormState(questions))
-  const [active, setActive] = useState(0)
-  const [cursor, setCursor] = useState(0)
+export function QuestionForm({ questions, draft, onDraft, busy, onSubmit, focus }: Props): JSX.Element {
+  const [state, setState] = useState(() => draft?.state ?? initialFormState(questions))
+  const [active, setActive] = useState(draft?.active ?? 0)
+  const [cursor, setCursor] = useState(() => {
+    const shown = questions[active]
+    return shown === undefined ? 0 : initialCursor(shown, state)
+  })
   // Bumped when the focus has to follow the cursor (`requestFocus`); the effect below moves it.
   const [focusRequest, setFocusRequest] = useState(0)
   const form = useRef<HTMLFormElement | null>(null)
@@ -62,6 +69,11 @@ export function QuestionForm({ questions, busy, onSubmit, focus }: Props): JSX.E
   const idPrefix = useId()
   const complete = isComplete(questions, state)
   const question = questions[active]
+
+  // Kept at every change, so whatever takes the panel away loses no answer.
+  useEffect(() => {
+    onDraft({ state, active })
+  }, [state, active])
 
   function focusCursor(): void {
     if (question !== undefined && cursor === otherCursor(question)) otherField.current?.focus()
