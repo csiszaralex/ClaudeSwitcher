@@ -415,9 +415,11 @@ export function App({
    * After a SUCCESSFUL decision made in the app: steps to the next waiting one, back to the item a
    * pulling request took the selection from, to the first green ✓, or hides (selection.ts
    * `nextAfterDecision`). The remembered pull is used once: only a sibling request still to decide
-   * keeps it.
+   * keeps it. The decision ends the user's action: with nothing done since, the next new request
+   * pulls the selection at once, without the wait of `ACTIVE_COOLDOWN_MS`.
    */
   async function afterDecision(decided: PendingDecisionView): Promise<void> {
+    const actedAt = keyHistory.current.lastActedAt
     // Asked fresh on every decision: the tray checkbox can flip at any time, and a cache would need
     // its own notification channel for that. If the IPC fails, the default (hide) applies.
     const raw = await window.claudeswitcher.settings().catch((error: unknown) => {
@@ -434,6 +436,7 @@ export function App({
       latest.current.ids,
     )
     if (!next.staysOnSession) pull.current = undefined
+    if (keyHistory.current.lastActedAt === actedAt) keyHistory.current.lastActedAt = 0
     if (next.select !== undefined) setSelectedId(next.select)
     if (next.hide) await window.claudeswitcher.hide()
   }
