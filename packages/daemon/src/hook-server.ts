@@ -128,8 +128,15 @@ export function createHookApp(token: string, events: HookEvents, rawLogPath?: st
   }
 
   const expectedAuthorization = `Bearer ${token}`
+  let refusalLogged = false
   app.use('*', async (c, next) => {
     if (!matchesSecret(c.req.header('authorization'), expectedAuthorization)) {
+      // Once per run: an integration with another token sends every one of its hooks here, and
+      // without a line in the log the list would only look empty. Never the token that came.
+      if (!refusalLogged) {
+        refusalLogged = true
+        console.warn(`[hook] refused a request without the app's token (${c.req.path}); the next ones are not logged`)
+      }
       return c.text('unauthorized', 401)
     }
     try {
