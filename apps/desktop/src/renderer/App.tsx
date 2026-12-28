@@ -33,7 +33,7 @@ import { isKeyHelpKey } from './key-help.js'
 import { PeekPanel } from './PeekPanel.js'
 import { TasksPanel } from './TasksPanel.js'
 import type { QuestionFocus } from './QuestionForm.js'
-import { isActivationTarget, isTypingTarget, readOverlaySettings } from './decision-actions.js'
+import { isActivationTarget, isSubmitChord, isTypingTarget, readOverlaySettings } from './decision-actions.js'
 import {
   formatDuration,
   promptedByNote,
@@ -292,7 +292,7 @@ export function App({
   // For the guard on the panel's key letters (key-guard.ts): when the overlay appeared, and when
   // the user last typed into a text field.
   const keyHistory = useRef<KeyHistory>({ shownArmedAt: 0, lastTypedAt: undefined, lastActedAt: 0 })
-  // The question form's focus while one shows (`QuestionForm`): Tab enters it, a show leaves it.
+  // The question form or an MCP server's form while one shows: Tab enters it, Ctrl+Enter sends it, a show leaves it.
   const questionFocus = useRef<QuestionFocus | null>(null)
   // Only triggers a re-render on show: from it the panel dims the allowing buttons.
   const [, rerenderOnShow] = useState(0)
@@ -988,6 +988,21 @@ export function App({
           event.preventDefault()
           form.enter()
         }
+        return
+      }
+      // Ctrl+Enter from the list is the form's send button, never a jump: the focus is still on the
+      // list after a click on an option, and after Esc. Right after a show or a pull the form is one
+      // the user has not seen yet, so nothing happens then.
+      if (panel !== undefined && questionFocus.current !== null && isSubmitChord(event)) {
+        event.preventDefault()
+        if (!event.repeat && Date.now() >= Math.max(keyHistory.current.shownArmedAt, pullGraceUntil.current)) questionFocus.current.submit()
+        return
+      }
+      // Enter on a form the user has started goes back into it: a jump hands the request over to the
+      // session (main `handOverElicitations`), and what was typed would be lost. Its button still jumps.
+      if (event.key === 'Enter' && panel !== undefined && formDrafts.current.has(panel.decision.id) && rowBeforePull() === undefined) {
+        event.preventDefault()
+        if (!event.repeat) questionFocus.current?.enter()
         return
       }
       // In the search, Enter opens the selected match; without a match there is nothing to open. On

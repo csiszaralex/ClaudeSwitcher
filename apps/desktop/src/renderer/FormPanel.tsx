@@ -18,7 +18,7 @@ interface Props {
   /** The panel's arming (key-guard.ts): a double click meant for the request before must not send or decline. */
   armed: boolean
   host: SessionHost
-  /** Filled while the form is shown, `null` otherwise: Tab from the list enters it, a show leaves it. */
+  /** Filled while the form is shown, `null` otherwise, for App's keys (`QuestionFocus`). */
   focus: RefObject<QuestionFocus | null>
   onSubmit: (content: FormContent) => void
   onDecline: () => void
@@ -73,6 +73,7 @@ export function FormPanel({ message, fields, draft: kept, onDraft, busy, armed, 
         const element = document.activeElement
         if (element instanceof HTMLElement && form.current?.contains(element) === true) element.blur()
       },
+      submit: send,
     }
     return () => {
       focus.current = null

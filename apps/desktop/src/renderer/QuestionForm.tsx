@@ -22,12 +22,14 @@ import {
   type QuestionPlace,
 } from './question-keys.js'
 
-/** The form's focus, for App's keys: Tab from the list enters it, a new show of the overlay leaves it. */
+/** The form, for App's keys: Tab from the list enters it, Ctrl+Enter there sends it, a new show of the overlay leaves it. */
 export interface QuestionFocus {
   /** Moves the focus onto the active question's cursor (its option box, or its free text field). */
   enter: () => void
   /** Takes the focus out of the form, if it is inside: the list's keys act again. */
   leave: () => void
+  /** Ctrl+Enter with the focus outside: sends as from inside; what cannot be sent yet gets the focus instead. */
+  submit: () => void
 }
 
 interface Props {
@@ -81,6 +83,10 @@ export function QuestionForm({ questions, busy, onSubmit, focus }: Props): JSX.E
       leave: () => {
         const element = document.activeElement
         if (element instanceof HTMLElement && form.current?.contains(element) === true) element.blur()
+      },
+      submit: () => {
+        if (complete) send()
+        else focusCursor()
       },
     }
     return () => {
