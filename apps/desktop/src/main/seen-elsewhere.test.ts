@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { acknowledgeFinish, clearFinish, type SeenFinish } from '../shared/session-finished.js'
-import { CLI_ENTRYPOINT, VSCODE_ENTRYPOINT } from '../shared/entrypoint.js'
+import { CLI_ENTRYPOINT, VSCODE_ENTRYPOINT } from '@claudeswitcher/core'
 import type { ForegroundTitle } from './focus-window.js'
 import {
   SEEN_DWELL_MS,

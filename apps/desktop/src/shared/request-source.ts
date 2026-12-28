@@ -1,4 +1,4 @@
-import { CLI_ENTRYPOINT, HEADLESS_ENTRYPOINT, VSCODE_ENTRYPOINT } from './entrypoint.js'
+import { CLI_ENTRYPOINT, HEADLESS_ENTRYPOINT, VSCODE_ENTRYPOINT } from '@claudeswitcher/core/browser'
 import { t } from './i18n.js'
 
 /**

@@ -1,6 +1,6 @@
 import path from 'node:path'
 import type { SessionStatus } from '@claudeswitcher/core'
-import { VSCODE_ENTRYPOINT } from '../shared/entrypoint.js'
+import { VSCODE_ENTRYPOINT } from '@claudeswitcher/core'
 import type { LinkedSession } from '../shared/prompt-links.js'
 import { finishState, unreadAnswerAt, type SeenFinishes } from '../shared/session-finished.js'
 import type { ForegroundTitle } from './focus-window.js'

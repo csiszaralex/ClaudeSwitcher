@@ -1,7 +1,7 @@
 import { exec, type ExecOptions } from 'node:child_process'
 import { createRequire } from 'node:module'
 import type { PermissionRequestInfo, SessionView } from '@claudeswitcher/core'
-import { VSCODE_ENTRYPOINT } from '../shared/entrypoint.js'
+import { VSCODE_ENTRYPOINT } from '@claudeswitcher/core'
 import { takeProcessTree, type ProcessTree } from './process-probe.js'
 
 // Not named `require`: in the module wrapper of the CJS bundle `require` already exists as a

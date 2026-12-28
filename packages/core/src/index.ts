@@ -1,5 +1,6 @@
 export * from './types.js'
 export * from './paths.js'
+export * from './entrypoint.js'
 export * from './session-registry.js'
 export * from './liveness.js'
 export * from './transcript.js'

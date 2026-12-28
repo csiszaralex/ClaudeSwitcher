@@ -112,7 +112,7 @@ Both can be switched in the tray and in the settings window, and take effect at 
 
 ### The list
 
-The default hotkey is **Shift+Alt+Space**; change it in the settings window (**"Gyorsbillentyű"**). The list appears on the display where the mouse is and hides when it loses focus. Each row starts with a marker:
+The default hotkey is **Shift+Alt+Space**; change it in the settings window (**"Gyorsbillentyű"**). The list appears on the display where the mouse is and hides when it loses focus. A VS Code session shows from its first prompt on: the extension also starts sessions nobody opened, and those cannot be opened from outside. Each row starts with a marker:
 
 | Marker | Meaning |
 |---|---|
