@@ -234,6 +234,10 @@ tested.
 file: `queue-operation`, `user`, `attachment`, `file-history-snapshot`, `ai-title`, `atis-latch`,
 `assistant`, and more. Little of it is needed; **an unknown type is skipped, it must never throw.**
 
+A session resumed from another folder goes on in a new file under that folder's name, and the old
+file stays as it was (measured 2026-12-28, one session with two files). So `findTranscriptPath`
+takes the most recently written one, and the daemon's cache searches again every minute.
+
 #### The usage limit record (measured 2026-11-18, Claude Code 2.1.326)
 
 When the account hits its 5-hour limit, Claude Code ends the turn and writes one synthetic

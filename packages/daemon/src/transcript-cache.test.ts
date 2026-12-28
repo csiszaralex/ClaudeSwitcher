@@ -78,6 +78,23 @@ describe('createTranscriptCache', () => {
     expect(await cache.read(dir, 'sid-100', PROCESS_START)).toMatchObject({ transcript: moved, activity: { runningTool: 'Grep' } })
   })
 
+  it('goes over to the newer transcript of a session that moved, at the next search, a minute after the last', async () => {
+    const { dir, file } = await fixture()
+    let clock = 0
+    const cache = createTranscriptCache(() => clock)
+    const read = async (): Promise<string | undefined> => (await cache.read(dir, 'sid-100', PROCESS_START))?.transcript
+    expect(await read()).toBe(file)
+    clock = 60_000
+    expect(await read()).toBe(file)
+    const moved = path.join(dir, 'projects', 'encoded-beta', 'sid-100.jsonl')
+    await mkdir(path.dirname(moved), { recursive: true })
+    await writeFile(moved, `${toolLine('Bash')}\n`)
+    clock = 119_999
+    expect(await read()).toBe(file)
+    clock = 120_000
+    expect(await cache.read(dir, 'sid-100', PROCESS_START)).toMatchObject({ transcript: moved, activity: { runningTool: 'Bash' } })
+  })
+
   it('returns nothing once the transcript is gone', async () => {
     const { dir, file } = await fixture()
     const cache = createTranscriptCache()

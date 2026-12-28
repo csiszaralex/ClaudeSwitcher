@@ -137,6 +137,10 @@ export function readActivityFromLines(lines: readonly string[], earlierLines: re
 /**
  * Finds the session's transcript. It searches every project directory on purpose instead of
  * deriving the directory name from the cwd: that encoding is undocumented and may change.
+ *
+ * A session resumed from another folder has a transcript in each (measured 2026-12-28: one moved on
+ * 12-24 left the old file as it was, and the app read only that one). The most recently written one
+ * is the session's.
  */
 export async function findTranscriptPath(
   claudeDir: string,
@@ -150,6 +154,7 @@ export async function findTranscriptPath(
     return undefined
   }
 
+  let newest: { file: string; mtimeMs: number } | undefined
   for (const entry of entries) {
     const candidate = path.join(projects, entry, `${sessionId}.jsonl`)
     try {
@@ -157,7 +162,8 @@ export async function findTranscriptPath(
       try {
         // Opening is not enough: a *directory* named `<sessionId>.jsonl` opens too, and tailLines
         // then returns nothing or fails with EISDIR. The type has to be checked as well.
-        if ((await handle.stat()).isFile()) return candidate
+        const info = await handle.stat()
+        if (info.isFile() && (newest === undefined || info.mtimeMs > newest.mtimeMs)) newest = { file: candidate, mtimeMs: info.mtimeMs }
       } finally {
         await handle.close()
       }
@@ -167,7 +173,7 @@ export async function findTranscriptPath(
       continue
     }
   }
-  return undefined
+  return newest?.file
 }
 
 /** The tail a session's activity is read from (`tailLines`' default, `readTranscriptActivity`). */
