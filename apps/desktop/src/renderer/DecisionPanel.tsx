@@ -26,6 +26,7 @@ import {
 } from './decision-actions.js'
 import { DecisionContent } from './DecisionContent.js'
 import type { FormDraft } from './form-draft.js'
+import { formKeyDown } from './form-keys.js'
 import { FormPanel } from './FormPanel.js'
 import { JumpButton } from './JumpButton.js'
 import { armUntil, isArmed, shortcutAllowed, type KeyHistory } from './key-guard.js'
@@ -239,6 +240,9 @@ export function DecisionPanel({
       return (
         <form
           className="decision-row"
+          onKeyDown={formKeyDown(() => {
+            setMode('buttons')
+          })}
           onSubmit={(event) => {
             event.preventDefault()
             void submit({ type: 'deny', message: denyText })
@@ -251,12 +255,6 @@ export function DecisionPanel({
             placeholder={t('decision.denyReason')}
             onChange={(event) => {
               setDenyText(event.target.value)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.stopPropagation()
-                setMode('buttons')
-              }
             }}
           />
           <button type="submit" disabled={busy}>

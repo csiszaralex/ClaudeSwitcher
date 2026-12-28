@@ -725,6 +725,57 @@ describe('"Itt mindig" (I)', () => {
   })
 })
 
+describe("the panel's small forms", () => {
+  const text = (): string => (document.activeElement as HTMLInputElement).value
+
+  it('keep the deny reason from the list keys on a button, and Space presses the button', async () => {
+    const { api, user, armKeys } = await renderOverlay({ sessions: LIST, decisions: [bashRequest(1, 'echo a')] })
+    armKeys()
+    await user.keyboard('dnem kell{Tab}{ArrowDown}n?{Shift>}{Tab}{/Shift}')
+    expect(selectedName()).toBe('alpha')
+    expect(text()).toBe('nem kell')
+    await user.keyboard('{Tab}{Tab} ')
+    expect(peek()).toBeNull()
+    expect(screen.queryByPlaceholderText(/indok/i)).toBeNull()
+    expect(screen.getByRole('button', { name: /Tiltás/ })).toBeTruthy()
+    expect(api.decide).not.toHaveBeenCalled()
+    expect(api.setMuted).not.toHaveBeenCalled()
+  })
+
+  it('cancel on Esc from a button too, without hiding the overlay', async () => {
+    const { api, user, armKeys } = await renderOverlay({ sessions: LIST, decisions: [bashRequest(1, 'echo a')] })
+    armKeys()
+    await user.keyboard('s{Tab}{Escape}')
+    expect(document.querySelector('.rule-editor')).toBeNull()
+    expect(api.hide).not.toHaveBeenCalled()
+  })
+
+  it("send the rule by Ctrl+Enter from its button, once, and never jump", async () => {
+    const request = { ...bashRequest(1, 'echo a'), suggestedRules: [{ toolName: 'Bash', ruleContent: 'echo a' }] }
+    const { api, user, armKeys } = await renderOverlay({ sessions: LIST, decisions: [request] })
+    armKeys()
+    await user.keyboard('s{Tab}')
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter', ctrlKey: true, repeat: true })
+    expect(api.decide).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter', ctrlKey: true })
+    expect(api.decide).toHaveBeenCalledTimes(1)
+    expect(api.focusSession).not.toHaveBeenCalled()
+  })
+
+  it("leave the plan's feedback on Esc with the text kept, and the next Esc hides", async () => {
+    const plan = { ...bashRequest(1, 'x'), kind: 'plan' as const, plan: 'A terv' }
+    const { api, user } = await renderOverlay({ sessions: LIST, decisions: [plan] })
+    const field = document.querySelector<HTMLTextAreaElement>('.plan-panel textarea')!
+    await user.type(field, 'rövidebben')
+    await user.keyboard('{Escape}')
+    expect(document.activeElement).toBe(document.body)
+    expect(field.value).toBe('rövidebben')
+    expect(api.hide).not.toHaveBeenCalled()
+    await user.keyboard('{Escape}')
+    expect(api.hide).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('a decision only the session can take', () => {
   it('says on the row and under the list that the decision did not get through, with the jump', async () => {
     const { api, user } = await renderOverlay({ sessions: [session(1, 'alpha', { status: 'waiting', untakenTool: 'mcp__mail__send', entrypoint: 'claude-vscode' })] })

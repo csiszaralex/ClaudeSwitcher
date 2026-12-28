@@ -1,6 +1,7 @@
 import { useState, type JSX } from 'react'
 import { t } from '../shared/i18n.js'
-import { isSubmitChord, SUBMIT_CHORD_LABEL } from './decision-actions.js'
+import { SUBMIT_CHORD_LABEL } from './decision-actions.js'
+import { formKeyDown } from './form-keys.js'
 import { useJumpButton } from './JumpButton.js'
 import type { SessionHost } from '../shared/request-source.js'
 
@@ -25,13 +26,21 @@ export function PlanPanel({ plan, busy, host, onReject, onJump }: Props): JSX.El
   // The approval jumps to the session's own prompt, on Enter's release as the other jumps.
   const jumpHandlers = useJumpButton(onJump)
 
+  function reject(): void {
+    if (canReject) onReject(feedback)
+  }
+
   return (
     <div className="plan-panel">
       <pre className="plan">{plan ?? t('plan.missing')}</pre>
       <form
+        // Esc goes back to the list with the text kept, as from the question form.
+        onKeyDown={formKeyDown(() => {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        }, reject)}
         onSubmit={(event) => {
           event.preventDefault()
-          if (canReject) onReject(feedback)
+          reject()
         }}
       >
         <textarea
@@ -40,13 +49,6 @@ export function PlanPanel({ plan, busy, host, onReject, onJump }: Props): JSX.El
           placeholder={t('plan.feedback')}
           onChange={(event) => {
             setFeedback(event.target.value)
-          }}
-          onKeyDown={(event) => {
-            // As in the rule editor: Ctrl+Enter submits from the field, a plain Enter starts a new line.
-            if (isSubmitChord(event) && canReject) {
-              event.preventDefault()
-              onReject(feedback)
-            }
           }}
         />
         <div className="decision-row">
