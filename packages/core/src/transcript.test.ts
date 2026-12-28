@@ -1,4 +1,4 @@
-import { appendFile, mkdir, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -896,6 +896,18 @@ describe('findTranscriptPath', () => {
     const file = path.join(claudeDir, 'projects', 'some-encoded-name', 'sid-1.jsonl')
     await writeFile(file, '')
     expect(await findTranscriptPath(claudeDir, 'sid-1')).toBe(file)
+  })
+
+  it('finds the most recently written one of a session that moved to another folder', async () => {
+    const claudeDir = await projectsFixture()
+    const files = ['a-old', 'b-new', 'c-old'].map((name) => path.join(claudeDir, 'projects', name, 'sid-1.jsonl'))
+    for (const [index, file] of files.entries()) {
+      await mkdir(path.dirname(file), { recursive: true })
+      await writeFile(file, '')
+      const at = index === 1 ? 2_000 : 1_000
+      await utimes(file, at, at)
+    }
+    expect(await findTranscriptPath(claudeDir, 'sid-1')).toBe(files[1])
   })
 
   it('ignores a directory that happens to carry the transcript name', async () => {

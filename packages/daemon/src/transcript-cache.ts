@@ -63,6 +63,8 @@ interface FileVersion {
 
 interface Entry extends FileVersion {
   transcript: string
+  /** When the path was last searched for (`RESEARCH_MS`). */
+  searchedAt: number
   activity: SessionActivity
 }
 
@@ -93,11 +95,19 @@ const sameVersion = (a: FileVersion | undefined, b: FileVersion | undefined): bo
   a !== undefined && b !== undefined && a.size === b.size && a.mtimeMs === b.mtimeMs
 
 /**
+ * How long a transcript's path is trusted before it is searched for again: a session resumed from
+ * another folder goes on in a new file, and the old one stays. A search through every project folder takes
+ * about 7 ms per session (measured 2026-12-28), so once a minute costs next to nothing.
+ */
+const RESEARCH_MS = 60_000
+
+/**
  * A `TranscriptReader` that remembers, per session, the transcript's path, its size and last write
  * (`mtimeMs`), and the activity read from it. The next read costs one `stat` of the remembered path:
  * the same size and last write give back the remembered activity, without searching every project
  * folder (`findTranscriptPath`) or reading the tail again (`readTranscriptActivity`); a change reads
- * again; a failed `stat` (the file moved or was deleted) searches again.
+ * again; a failed `stat` (the file moved or was deleted) searches again, and so does every read
+ * `RESEARCH_MS` after the last search.
  *
  * This is exact because `readActivityFromLines` depends only on the lines it gets: no clock, no
  * other session. The `stat` comes before the read, so a write in between leaves an older size or
@@ -114,11 +124,10 @@ const sameVersion = (a: FileVersion | undefined, b: FileVersion | undefined): bo
  * is exact for an append-only file: the tracker sees every line once, in file order, whether the
  * lines came in one read or in many. The version is taken before the read, as for the entry.
  *
- * One known difference to searching every time: when a second file of the same session appears in
- * another project folder while the remembered one still exists, the remembered one is kept, where
- * `findTranscriptPath` would return the first folder in `readdir` order.
+ * One known difference to searching every time: when the session goes on in a second file while the
+ * remembered one still exists, it is found up to `RESEARCH_MS` later.
  */
-export function createTranscriptCache(): TranscriptReader {
+export function createTranscriptCache(now: () => number = Date.now): TranscriptReader {
   const entries = new Map<string, Entry>()
   const cursors = new Map<string, ProcessCursor>()
 
@@ -157,10 +166,14 @@ export function createTranscriptCache(): TranscriptReader {
       let version: FileVersion | undefined
       if (known !== undefined) {
         version = await fileVersion(known.transcript)
-        // Changed: read the same file again. Gone or not a file: search again.
-        if (version !== undefined) transcript = known.transcript
+        // Changed: read the same file again. Gone, not a file, or searched for long ago: search again.
+        if (version !== undefined && now() - known.searchedAt < RESEARCH_MS) transcript = known.transcript
       }
-      transcript ??= await findTranscriptPath(claudeDir, sessionId)
+      let searchedAt = known?.searchedAt ?? 0
+      if (transcript === undefined) {
+        searchedAt = now()
+        transcript = await findTranscriptPath(claudeDir, sessionId)
+      }
       if (transcript === undefined) {
         entries.delete(sessionId)
         cursors.delete(sessionId)
@@ -169,10 +182,11 @@ export function createTranscriptCache(): TranscriptReader {
       let activity: SessionActivity
       if (known !== undefined && known.transcript === transcript && sameVersion(version, known)) {
         activity = known.activity
+        known.searchedAt = searchedAt
       } else {
         version = await fileVersion(transcript)
         activity = await readTranscriptActivity(transcript)
-        if (version !== undefined && Object.keys(activity).length > 0) entries.set(sessionId, { transcript, ...version, activity })
+        if (version !== undefined && Object.keys(activity).length > 0) entries.set(sessionId, { transcript, ...version, activity, searchedAt })
         else entries.delete(sessionId)
       }
       return { transcript, ...readingOf(activity, await trackerOf(sessionId, transcript, since, version)) }
