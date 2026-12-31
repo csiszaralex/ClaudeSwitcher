@@ -57,8 +57,9 @@ body {
 
 .session {
   display: grid;
-  /* The name column is wide enough for typical `project-NN` names and the Remote Control dot. */
-  grid-template-columns: 16px 170px 1fr;
+  /* The name column is wide enough for typical `project-NN` names and the Remote Control dot; a row
+     with tags widens it by their width, so they do not cut the name (`.name-text` has the limit). */
+  grid-template-columns: 16px minmax(170px, max-content) 1fr;
   /* The waiting time (`.age`) adds a column of its own width, only on a row that has one. */
   grid-auto-flow: column;
   grid-auto-columns: auto;
@@ -90,9 +91,9 @@ body {
 
 /* Flex, so only the text is truncated (…), never the Remote Control dot. */
 .name { display: flex; align-items: baseline; min-width: 0; font-weight: 600; }
-.name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name-text { min-width: 0; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .remote { flex: none; margin-left: 4px; color: var(--link); font-size: 9px; font-weight: 400; cursor: default; }
-/* The source tag of a request that stands out: the name is truncated instead, the tag always shows. */
+/* The source tag of a request that stands out: it always shows; the name gives way if the row is too narrow. */
 .source-tag {
   flex: none;
   margin-left: 4px;
@@ -104,7 +105,7 @@ body {
   font-weight: 400;
   cursor: default;
 }
-/* The pending-count badge (rows.ts `pendingBadge`): the name is truncated instead, the count always shows. */
+/* The pending-count badge (rows.ts `pendingBadge`): it always shows, as the source tag. */
 .pending-count {
   flex: none;
   margin-left: 4px;
@@ -508,6 +509,8 @@ body {
 .question-form .other { width: 100%; margin-top: 4px; }
 .question-form .other:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .form-panel { display: flex; flex-direction: column; min-height: 0; }
+/* Room for a field's focus ring, which the scrolling list would cut at its sides. */
+.form-panel .question-list { margin: 0 -3px; padding: 0 3px; }
 .form-field { margin: 8px 0; }
 .form-field > label { display: block; margin-bottom: 3px; color: var(--text); }
 /* A yes/no: its box stands before its name. */
