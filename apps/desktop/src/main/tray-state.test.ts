@@ -254,7 +254,7 @@ describe('trayTooltip', () => {
   it('keeps the count wording, and adds the choice', () => {
     expect(trayTooltip({ ...IDLE_TRAY_STATE, waitingCount: 2, wait: 'yes-no' })).toBe('ClaudeSwitcher: 2 session vár rád')
     expect(trayTooltip({ ...IDLE_TRAY_STATE, waitingCount: 1, wait: 'choice' })).toBe(
-      'ClaudeSwitcher: 1 session vár rád, választásra vár',
+      'ClaudeSwitcher: 1 session vár rád, kérdés, terv, űrlap vagy link vár',
     )
   })
 
@@ -275,7 +275,7 @@ describe('trayTooltip', () => {
   it('reads in English, with the plural form the count takes', () => {
     useBuiltInLanguage('en')
     expect(trayTooltip({ ...IDLE_TRAY_STATE, waitingCount: 1, wait: 'choice', finishedCount: 2, workingCount: 1 })).toBe(
-      'ClaudeSwitcher: 1 session waits for you, waits for a choice, 2 finished, 1 working',
+      'ClaudeSwitcher: 1 session waits for you, a question, a plan, a form or a link waits, 2 finished, 1 working',
     )
     expect(trayTooltip({ ...IDLE_TRAY_STATE, waitingCount: 3, wait: 'released' })).toBe(
       'ClaudeSwitcher: 3 sessions wait for you, only the session itself can decide it',

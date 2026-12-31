@@ -169,7 +169,7 @@ messages:
   tray.tooltip.waiting:
     one: "{count} session waits for you"
     other: "{count} sessions wait for you"
-  tray.tooltip.choice: "waits for a choice"
+  tray.tooltip.choice: "a question, a plan, a form or a link waits"
   tray.tooltip.released: "only the session itself can decide it"
   tray.tooltip.finished:
     other: "{count} finished"
@@ -199,7 +199,7 @@ messages:
   tray.status.noScan: "Last scan: none yet"
   tray.status.versions: "Claude Code: {versions}"
   tray.status.noVersion: "Claude Code: no version seen yet"
-  tray.status.counters: "Since the start: dropped records {dropped}, unknown notifications {unknown}, new versions {versions}, unacknowledged decisions {unacked}, closed requests {closed}, released {released}"
+  tray.status.counters: "Since the start: dropped records {dropped}, unknown notifications {unknown}, new versions {versions}, unacknowledged decisions {unacked}, closed requests {closed}, timed out here or handed over {released}"
   tray.status.ago.now: "within a minute"
   tray.status.ago.minutes:
     one: "{count} minute ago"
@@ -243,8 +243,8 @@ messages:
   decision.invalid: "Invalid decision."
 
   # The overlay: the list's rows and their markers.
-  marker.waiting: "Waits for an answer"
-  marker.choice: "Waits for a choice"
+  marker.waiting: "Waits for your permission"
+  marker.choice: "A question, a plan, a form or a link waits for you"
   marker.working: "Working"
   marker.waits-on: "Finished, but waits on the sessions it asked"
   marker.done: "Just finished"
@@ -253,7 +253,7 @@ messages:
   marker.failed-seen: "Stopped by an error, you have opened it"
   marker.limit: "Stopped at the usage limit"
   marker.idle: "Idle"
-  marker.released: "The app let go of it ({seconds} s). {where}"
+  marker.released: "It can no longer be decided here: the time ran out ({seconds} s), or you handed it over. {where}"
   marker.releasedWhere: "{where} you can still decide."
   marker.releasedWherePhone: "{where} or on the phone you can still decide."
   marker.outsideApp: "{where} it waits for approval. The app cannot decide it (the app restarted, or the request did not come to it)."
@@ -300,8 +300,8 @@ messages:
   list.noMatch: "No match"
   list.noSession: "No running session"
   list.noDaemon: "No connection to the daemon…"
-  status.notChecked: "checked: not yet"
-  status.checked: "checked: {ago}"
+  status.notChecked: "list updated: not yet"
+  status.checked: "list updated: {ago}"
   status.reconnecting: "connection lost, reconnecting…"
   status.daemonStopped: "the daemon stopped, restart the app"
   overlay.jumpFailed: "No window came up for {name}. Space shows its conversation here."
@@ -420,7 +420,7 @@ messages:
   appRule.refusal.request-gone: "This request is no longer in the list; nothing was saved."
   appRule.refusal.request-not-tool: "An app rule can only be saved for a command, a WebFetch or an MCP tool."
   appRule.refusal.request-unreadable: "The request's content cannot be read, so it cannot be allowed here."
-  appRule.refusal.request-released: "The app has already released this request; nothing was saved."
+  appRule.refusal.request-released: "This request can no longer be decided here; nothing was saved."
   appRule.refusal.session-unknown: "The session is not in the registry, so its project is unknown. Nothing was saved."
   appRule.refusal.session-stands-out: "This session was not started from VS Code or a terminal; no app rule can be saved for it."
   appRule.refusal.session-folder-invalid: "The session's folder is not an absolute path, so it cannot be a project. Nothing was saved."
@@ -530,7 +530,7 @@ messages:
 
   # The background tasks: the row's tag, the details view and the peek's bar (renderer/background-tasks.ts).
   tasks.tag:
-    other: "background {count}"
+    other: "still running: {count}"
   tasks.tagTitle:
     one: "{count} background task is still running. Details: →"
     other: "{count} background tasks are still running. Details: →"
@@ -578,7 +578,7 @@ messages:
   decision.linkHost: "It leads to:"
   decision.linkRefused: "The app does not open this address."
   decision.linkOpenFailed: "The browser did not open (the reason is in the log)."
-  decision.released: "The app let go of it. {where}"
+  decision.released: "It can no longer be decided here. {where}"
   decision.unreadable: "The request's content cannot be read (unknown format), so it cannot be allowed here. You can deny it, or decide {where}."
   decision.promptOnly: "Claude Code lets this be allowed only {where}. You can deny it here."
   decision.questionUnreadable: "The question's format is unknown; it cannot be answered here."
@@ -606,7 +606,7 @@ messages:
   action.rule-machine: "Machine rule"
   action.rule-app: "Always here (app)"
   action.session-edits: "Automatically for this session"
-  action.ruleGroup: "Rule"
+  action.ruleGroup: "Allow with a rule"
   action.scope.rule-session: "Session"
   action.scope.rule-project: "Project"
   action.scope.rule-machine: "Machine"
@@ -750,7 +750,7 @@ messages:
   refusal.fill-needs-form: "Only a form can be filled in."
   refusal.hand-over-unsupported: "Only an MCP server's link or form can be handed over."
   refusal.request-closed: "This request is already closed."
-  refusal.request-released: "The app has already let go of this request."
+  refusal.request-released: "This request can no longer be decided here."
   refusal.prompt-only: "Claude Code lets this tool be allowed only at the session's own prompt."
   refusal.host-not-running: "The daemon is not running now."
   refusal.host-no-reply: "The daemon did not answer in time."

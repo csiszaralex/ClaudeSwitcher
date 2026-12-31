@@ -1219,7 +1219,7 @@ rule; see "App rules" in §7.)
 **Session rule (added 2026-11-28, unmeasured until the owner's live test).** The third rule
 button, "Sessionszabály" (key S; the edit kind's session option had the same letter until
 2026-12-28, now E, because S opens an editor here and decided at once there;
-since 2026-11-30 the three rule buttons sit in one box titled "Szabály" and show only their scope,
+since 2026-11-30 the three rule buttons sit in one box (titled "Engedélyezés szabállyal" since 2026-12-31) and show only their scope,
 "Session", "Projekt", "Gép", so the tool row fits on one line),
 sends the same `addRules` entry with `destination: 'session'`. The hooks reference
 (https://code.claude.com/docs/en/hooks, "Permission update entries", "Destinations", read
@@ -1429,7 +1429,7 @@ gets the token or the port, and the CSP lost `ws:`. The decisions:
   no more work than a change costs, the same as with the socket. A state sent only on `shown` would
   arrive after the `shown` handler had already selected a row from the old list (`selectOnShow`).
 - *The heartbeat only while the overlay shows* (`daemon:state-tick`). The `tick` still comes from
-  the daemon after every successful scan, so "ellenőrizve" keeps its meaning (the daemon scanned,
+  the daemon after every successful scan, so the status bar's "lista frissítve" keeps its meaning (the daemon scanned,
   not merely that the main process is alive), and the relay forwards it only while the overlay is
   visible: a hidden page would re-render every `POLL_INTERVAL_MS` for a time it does not show. The
   relay keeps the latest one and sends it right before every `shown` (`overlay-window.ts`

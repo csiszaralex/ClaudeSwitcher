@@ -166,7 +166,7 @@ messages:
   tray.tooltip: "{app}: {parts}"
   tray.tooltip.waiting:
     other: "{count} session vár rád"
-  tray.tooltip.choice: "választásra vár"
+  tray.tooltip.choice: "kérdés, terv, űrlap vagy link vár"
   tray.tooltip.released: "már csak a sessionben dönthető el"
   tray.tooltip.finished:
     other: "{count} végzett"
@@ -195,7 +195,7 @@ messages:
   tray.status.noScan: "Utolsó beolvasás: még nem volt"
   tray.status.versions: "Claude Code: {versions}"
   tray.status.noVersion: "Claude Code: még nem látott verzió"
-  tray.status.counters: "Indítás óta: eldobott rekord {dropped}, ismeretlen értesítés {unknown}, új verzió {versions}, nyugtázatlan döntés {unacked}, lezárt kérés {closed}, elengedett {released}"
+  tray.status.counters: "Indítás óta: eldobott rekord {dropped}, ismeretlen értesítés {unknown}, új verzió {versions}, nyugtázatlan döntés {unacked}, lezárt kérés {closed}, itt lejárt vagy átadott {released}"
   tray.status.ago.now: "egy percen belül"
   tray.status.ago.minutes:
     other: "{count} perce"
@@ -237,8 +237,8 @@ messages:
   decision.invalid: "Érvénytelen döntés."
 
   # The overlay: the list's rows and their markers.
-  marker.waiting: "Válaszra vár"
-  marker.choice: "Választásra vár"
+  marker.waiting: "Engedélyre vár"
+  marker.choice: "Kérdés, terv, űrlap vagy link vár rád"
   marker.working: "Dolgozik"
   marker.waits-on: "Végzett, de vár a sessionökre, amelyeket megkért"
   marker.done: "Épp végzett"
@@ -247,7 +247,7 @@ messages:
   marker.failed-seen: "Hiba miatt leállt, már megnyitottad"
   marker.limit: "Használati limit miatt állt meg"
   marker.idle: "Tétlen"
-  marker.released: "Az app elengedte ({seconds} mp). {where}"
+  marker.released: "Itt már nem dönthető el: lejárt a döntési idő ({seconds} mp), vagy átadtad. {where}"
   marker.releasedWhere: "{where} még dönthetsz."
   marker.releasedWherePhone: "{where} vagy a telefonon még dönthetsz."
   marker.outsideApp: "{where} vár jóváhagyásra. Az appból ezt nem lehet eldönteni (az app újraindult, vagy a kérés nem hozzá érkezett)."
@@ -294,8 +294,8 @@ messages:
   list.noMatch: "Nincs találat"
   list.noSession: "Nincs futó session"
   list.noDaemon: "Nincs kapcsolat a daemonnal…"
-  status.notChecked: "ellenőrizve: még nem"
-  status.checked: "ellenőrizve: {ago}"
+  status.notChecked: "lista frissítve: még nem"
+  status.checked: "lista frissítve: {ago}"
   status.reconnecting: "kapcsolat megszakadt, újracsatlakozás…"
   status.daemonStopped: "a daemon leállt, indítsd újra az appot"
   overlay.jumpFailed: "Nem jött elő ablak ehhez: {name}. Szóközzel itt is elolvashatod a beszélgetést."
@@ -347,7 +347,7 @@ messages:
   todo.stickyTag: "teendő 📌"
   todo.stickyTitle: "Tartós teendőnek jelölted: csak a T veszi le, az ugrás és az új prompt nem."
   # The mute mark (N on a row).
-  mute.tag: "néma"
+  mute.tag: "némítva"
   mute.title: "Elnémítottad: a lista alján marad, a befejezése nem ugrik fel, nem értesít és nem színezi a tálcát. Az engedélykérése igen. N: visszakapcsolás."
 
   # The excluded sessions and the time bar of a timed exclusion.
@@ -412,7 +412,7 @@ messages:
   appRule.refusal.request-gone: "Ez a kérés már nincs a listában, semmit nem mentettem."
   appRule.refusal.request-not-tool: "App szabály csak parancsra, WebFetch-re vagy MCP-toolra menthető."
   appRule.refusal.request-unreadable: "A kérés tartalma nem olvasható, ezért itt nem engedélyezhető."
-  appRule.refusal.request-released: "Az app már elengedte ezt a kérést, semmit nem mentettem."
+  appRule.refusal.request-released: "Erről a kérésről itt már nem dönthetsz, semmit nem mentettem."
   appRule.refusal.session-unknown: "A session nincs a regiszterben, így a projektje nem ismert. Semmit nem mentettem."
   appRule.refusal.session-stands-out: "Ez a session nem VS Code-ból vagy terminálból indult, app szabály nem menthető hozzá."
   appRule.refusal.session-folder-invalid: "A session mappája nem abszolút elérési út, így nem lehet projekt. Semmit nem mentettem."
@@ -521,7 +521,7 @@ messages:
 
   # The background tasks: the row's tag, the details view and the peek's bar (renderer/background-tasks.ts).
   tasks.tag:
-    other: "háttér {count}"
+    other: "még fut: {count}"
   tasks.tagTitle:
     other: "{count} háttérfeladat fut még. Részletek: →"
   tasks.title: "{name} háttérfeladatai"
@@ -567,7 +567,7 @@ messages:
   decision.linkHost: "Ide visz:"
   decision.linkRefused: "Ezt a címet az app nem nyitja meg."
   decision.linkOpenFailed: "A böngésző nem nyílt meg (az ok a naplóban)."
-  decision.released: "Az app elengedte. {where}"
+  decision.released: "Itt már nem dönthető el. {where}"
   decision.unreadable: "A kérés tartalma nem olvasható (ismeretlen formátum), ezért itt nem engedélyezhető. Tilthatod, vagy dönts {where}."
   decision.promptOnly: "Ezt a Claude Code csak {where} engedi jóváhagyni. Tiltani itt is tudod."
   decision.questionUnreadable: "A kérdés formátuma ismeretlen, itt nem válaszolható meg."
@@ -594,7 +594,7 @@ messages:
   action.rule-machine: "Gépszintű szabály"
   action.rule-app: "Itt mindig (app)"
   action.session-edits: "Erre a sessionre automatikusan"
-  action.ruleGroup: "Szabály"
+  action.ruleGroup: "Engedélyezés szabállyal"
   action.scope.rule-session: "Session"
   action.scope.rule-project: "Projekt"
   action.scope.rule-machine: "Gép"
@@ -737,7 +737,7 @@ messages:
   refusal.fill-needs-form: "Csak űrlap tölthető ki."
   refusal.hand-over-unsupported: "Csak MCP szerver linkje vagy űrlapja adható át."
   refusal.request-closed: "Ez a kérés már lezárult."
-  refusal.request-released: "Az app már elengedte ezt a kérést."
+  refusal.request-released: "Erről a kérésről itt már nem dönthetsz."
   refusal.prompt-only: "Ezt az eszközt a Claude Code csak a session saját kérdésénél engedi jóváhagyni."
   refusal.host-not-running: "A daemon most nem fut."
   refusal.host-no-reply: "A daemon nem válaszolt időben."

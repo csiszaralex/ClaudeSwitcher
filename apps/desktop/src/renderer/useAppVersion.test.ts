@@ -16,10 +16,10 @@ describe('readAppVersion', () => {
 
 describe('withAppVersion', () => {
   it('puts the version before the check time', () => {
-    expect(withAppVersion('0.2.0', 'ellenőrizve: 2 mp')).toBe('0.2.0 · ellenőrizve: 2 mp')
+    expect(withAppVersion('0.2.0', 'lista frissítve: 2 mp')).toBe('0.2.0 · lista frissítve: 2 mp')
   })
 
   it('leaves the check time alone without a version', () => {
-    expect(withAppVersion(undefined, 'ellenőrizve: még nem')).toBe('ellenőrizve: még nem')
+    expect(withAppVersion(undefined, 'lista frissítve: még nem')).toBe('lista frissítve: még nem')
   })
 })
