@@ -68,6 +68,7 @@ export interface MessageParams {
   'decision.kind.plan': undefined
   'decision.kind.question': undefined
   'decision.kind.tool': undefined
+  'decision.lines': { count: number; shown: string | number }
   'decision.linkHost': undefined
   'decision.linkOpenFailed': undefined
   'decision.linkRefused': undefined

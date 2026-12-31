@@ -1,6 +1,6 @@
 import type { UserDecision } from '@claudeswitcher/core'
 import { formatRule } from '@claudeswitcher/core/browser'
-import { t } from '../shared/i18n.js'
+import { formatNumber, t } from '../shared/i18n.js'
 import type { PendingDecisionView, SessionFacts } from '@claudeswitcher/daemon'
 import { useEffect, useMemo, useState, type JSX, type RefObject } from 'react'
 import { ALLOW_DECISION } from '../shared/auto-accept.js'
@@ -461,7 +461,9 @@ export function DecisionPanel({
       <header className="decision-head">
         <span className="decision-kind">{t(`decision.kind.${decision.kind}`)}</span>
         <span className="decision-tool">{decision.toolName}</span>
-        {summary !== undefined && summary.lines > 1 && <span className="decision-lines">{summary.lines.toLocaleString('hu-HU')} sor</span>}
+        {summary !== undefined && summary.lines > 1 && (
+          <span className="decision-lines">{t('decision.lines', { count: summary.lines, shown: formatNumber(summary.lines) })}</span>
+        )}
         {agentLabel !== undefined && (
           <span className="decision-agent" title={agentLabel}>
             {agentLabel}

@@ -581,6 +581,8 @@ messages:
   decision.danger: "Veszélyes:"
   decision.preview: "Előnézet"
   decision.details: "Részletek"
+  decision.lines:
+    other: "{shown} sor"
   decision.moreLines:
     other: "… {shown} további sor"
   action.allow: "Engedélyezés"

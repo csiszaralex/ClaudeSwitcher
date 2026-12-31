@@ -592,6 +592,9 @@ messages:
   decision.danger: "Dangerous:"
   decision.preview: "Preview"
   decision.details: "Details"
+  decision.lines:
+    one: "{shown} line"
+    other: "{shown} lines"
   decision.moreLines:
     one: "… {shown} more line"
     other: "… {shown} more lines"
