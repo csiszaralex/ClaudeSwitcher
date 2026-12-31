@@ -3,6 +3,7 @@ import type { PendingDecisionView, SessionFacts } from '@claudeswitcher/daemon'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { useBuiltInLanguage } from '../main/language-testing.js'
 import { agentLabel } from './agent-label.js'
 import { ACTION_BUTTONS, DENY_BUTTON, offersAppRule, SUBMIT_CHORD_LABEL, shortcutFor } from './decision-actions.js'
 import { DecisionPanel } from './DecisionPanel.js'
@@ -107,7 +108,9 @@ describe('DecisionPanel layout', () => {
   })
 
   it('shows the line count of a multi-line command in the header', () => {
-    expect(render(bashDecision({ summary: 'node a.js\nnode b.js' }))).toContain('decision-lines')
+    expect(render(bashDecision({ summary: 'node a.js\nnode b.js' }))).toContain('<span class="decision-lines">2 sor</span>')
+    useBuiltInLanguage('en')
+    expect(render(bashDecision({ summary: 'node a.js\n'.repeat(1200) + 'node b.js' }))).toContain('<span class="decision-lines">1,201 lines</span>')
   })
 })
 
