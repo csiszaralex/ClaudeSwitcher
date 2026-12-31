@@ -196,6 +196,7 @@ export interface MessageParams {
   'help.list.timed': undefined
   'help.list.timedKeys': undefined
   'help.list.todo': undefined
+  'help.markers': undefined
   'help.panel.guard': undefined
   'help.panel.letters': undefined
   'help.panel.scroll': undefined
@@ -304,6 +305,7 @@ export interface MessageParams {
   'marker.limit': undefined
   'marker.outsideApp': { where: string | number }
   'marker.released': { seconds: string | number; where: string | number }
+  'marker.releasedLegend': undefined
   'marker.releasedWhere': { where: string | number }
   'marker.releasedWherePhone': { where: string | number }
   'marker.seen': undefined

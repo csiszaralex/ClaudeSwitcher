@@ -248,6 +248,7 @@ messages:
   marker.limit: "Használati limit miatt állt meg"
   marker.idle: "Tétlen"
   marker.released: "Itt már nem dönthető el: lejárt a döntési idő ({seconds} mp), vagy átadtad. {where}"
+  marker.releasedLegend: "Már csak a sessionben dönthető el"
   marker.releasedWhere: "{where} még dönthetsz."
   marker.releasedWherePhone: "{where} vagy a telefonon még dönthetsz."
   marker.outsideApp: "{where} vár jóváhagyásra. Az appból ezt nem lehet eldönteni (az app újraindult, vagy a kérés nem hozzá érkezett)."
@@ -427,6 +428,7 @@ messages:
   # and what they do. The setup window tells about it (`setup.keyHelp`).
   help.keys: "Bezárás: ? vagy Esc"
   help.title: "Billentyűk"
+  help.markers: "Jelek a sorok elején"
   help.group.list: "A lista"
   help.group.search: "Keresés"
   help.group.peek: "Betekintés"

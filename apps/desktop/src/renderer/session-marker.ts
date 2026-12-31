@@ -11,7 +11,7 @@ import { sessionUsageLimit } from './usage-limit.js'
 
 /**
  * The states of the mark at the start of the row; the CSS class `tone-…` gives its color. `waiting`
- * is a yes/no request (or a Notification wait), `choice` one that asks for more (`sessionState`): the same dot in another color. `done` is a finish the user has not seen yet,
+ * is a yes/no request (or a Notification wait), `choice` one that asks for more (`sessionState`). `done` is a finish the user has not seen yet,
  * `seen` one they have (`finishState`): the same ✓ in another color. `limit` is a session whose turn
  * ended at the account's usage limit (`sessionUsageLimit`). `failed` is an unseen finish an API error
  * ended (`turnFailed`), `failed-seen` the same once seen. `waits-on` is a session whose turn
@@ -40,8 +40,7 @@ export interface StatusMarker {
 // The shape differs too, not just the color: it stays readable for a color-blind eye.
 const GLYPHS: Readonly<Record<MarkerTone, string>> = {
   waiting: '●',
-  // The same dot: the kind of the request is told by the color and the tooltip, not the shape.
-  choice: '●',
+  choice: '◉',
   released: '◆',
   working: '◐',
   'waits-on': '◌',
@@ -62,6 +61,15 @@ const GLYPHS: Readonly<Record<MarkerTone, string>> = {
  */
 function marker(tone: Exclude<MarkerTone, 'released'>): StatusMarker {
   return { tone, glyph: GLYPHS[tone], title: t(`marker.${tone}`) }
+}
+
+/** One line of the key help's marker legend. */
+export type MarkerLegendLine = Pick<StatusMarker, 'tone' | 'glyph'> & { text: string }
+
+/** Every marker with what it means, in the order the list groups the rows (`rows.ts`), for the key help. */
+export function markerLegend(): MarkerLegendLine[] {
+  const tones = ['waiting', 'choice', 'released', 'failed', 'done', 'limit', 'working', 'waits-on', 'seen', 'failed-seen', 'idle'] as const
+  return tones.map((tone) => ({ tone, glyph: GLYPHS[tone], text: tone === 'released' ? t('marker.releasedLegend') : t(`marker.${tone}`) }))
 }
 
 /**
