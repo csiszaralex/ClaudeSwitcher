@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, screen } from 'electron'
 import type { Language } from '../shared/i18n.js'
 import { SETUP_CHANNELS, type SetupTab, type SetupView } from '../shared/setup-channels.js'
 import { hardenWindow, loadPage, secureWebPreferences } from './harden-window.js'
@@ -6,11 +6,13 @@ import { captureStep } from './hotkey-capture.js'
 import type { RendererLocation } from './ipc-sender.js'
 
 /**
- * Content size of the setup window: every setting, the integration row and the button fit. Each
- * checkbox row is about 28 px (`styles.css` `.setup-row`: a 13 px × 1.4 line plus 2 × 5 px padding).
+ * Content size of the setup window: every setting, the integration section and the save button fit
+ * (measured in Chrome with the Hungarian texts: 690 px). A new row needs its height added here; without it the page scrolls.
  */
 const SETUP_WIDTH = 480
-const SETUP_HEIGHT = 548
+const SETUP_HEIGHT = 692
+/** Kept free of the display's work area, for the window's title bar and border. */
+const FRAME_HEIGHT = 40
 /**
  * Content width while the rules tab shows: a rule, its source and the buttons on one line, and the
  * shadowing notes under it. The height stays what it is.
@@ -20,6 +22,11 @@ const RULES_WIDTH = 760
 /** The content width of a tab: the rules tab is wider, the settings page keeps `SETUP_WIDTH`. */
 export function tabWidth(tab: SetupTab): number {
   return tab === 'rules' ? RULES_WIDTH : SETUP_WIDTH
+}
+
+/** The content height on a display with this work area height: `SETUP_HEIGHT`, less on a low display. */
+export function setupHeight(workAreaHeight: number): number {
+  return Math.min(SETUP_HEIGHT, workAreaHeight - FRAME_HEIGHT)
 }
 
 /** What `open` is asked for. */
@@ -105,7 +112,7 @@ export function createSetupWindowController(options: {
   const create = (): BrowserWindow => {
     const created = new BrowserWindow({
       width: tabWidth(view.tab),
-      height: SETUP_HEIGHT,
+      height: setupHeight(screen.getPrimaryDisplay().workArea.height),
       useContentSize: true,
       minWidth: 380,
       minHeight: 300,

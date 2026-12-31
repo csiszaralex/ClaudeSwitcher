@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SETUP_CHANNELS } from '../shared/setup-channels.js'
-import { createSetupWindowController, tabWidth } from './setup-window.js'
+import { createSetupWindowController, setupHeight, tabWidth } from './setup-window.js'
 
 /** The windows the controller created, each with what it was asked to do. */
 const created = vi.hoisted(() => {
@@ -9,10 +9,11 @@ const created = vi.hoisted(() => {
     contentSize: [number, number]
     sent: [string, unknown][]
   }
-  return { windows: [] as FakeWindow[] }
+  return { windows: [] as FakeWindow[], workAreaHeight: 1040 }
 })
 
 vi.mock('electron', () => ({
+  screen: { getPrimaryDisplay: () => ({ workArea: { height: created.workAreaHeight } }) },
   BrowserWindow: class {
     readonly record: (typeof created.windows)[number]
     readonly webContents: { send: (channel: string, payload?: unknown) => void; on: () => void }
@@ -73,6 +74,7 @@ function only(): (typeof created.windows)[number] {
 
 beforeEach(() => {
   created.windows.length = 0
+  created.workAreaHeight = 1040
 })
 
 describe('the setup window controller', () => {
@@ -81,15 +83,23 @@ describe('the setup window controller', () => {
     expect(tabWidth('rules')).toBe(760)
     const setup = controller()
     setup.open({ showAll: false, tab: 'settings' })
-    expect(only().options).toMatchObject({ width: 480, height: 548 })
+    expect(only().options).toMatchObject({ width: 480, height: 692 })
     expect(setup.showAll()).toBe(false)
     expect(setup.view()).toEqual({ tab: 'settings' })
+  })
+
+  it('stays inside a low display, with room for the title bar', () => {
+    expect(setupHeight(732)).toBe(692)
+    expect(setupHeight(731)).toBe(691)
+    created.workAreaHeight = 672
+    controller().open({ showAll: true, tab: 'settings' })
+    expect(only().options).toMatchObject({ width: 480, height: 632 })
   })
 
   it('opens a new window on the rules tab and its folder, as the settings window', () => {
     const setup = controller()
     setup.open({ showAll: false, tab: 'rules', folder: 'P:\\proj\\alpha' })
-    expect(only().options).toMatchObject({ width: 760, height: 548 })
+    expect(only().options).toMatchObject({ width: 760, height: 692 })
     expect(setup.view()).toEqual({ tab: 'rules', folder: 'P:\\proj\\alpha' })
     expect(setup.showAll()).toBe(true)
     // The page asks the view itself: a push would find no listener while it loads.
