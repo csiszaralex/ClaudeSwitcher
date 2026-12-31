@@ -20,7 +20,7 @@ export const TRAY_COLORS = {
   /** A session works: `--info`, the list's ◐. */
   working: '#7aa2c4',
   /** The flash frame of a request about to be released: `--danger`, the list's warning red. */
-  flash: '#e0796b',
+  flash: '#ff5f5f',
   /** The exclamation mark on the flash frame. */
   mark: '#ffffff',
 } as const

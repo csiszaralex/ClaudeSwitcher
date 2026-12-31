@@ -9,15 +9,14 @@
   --control-border: #4a4845; /* button and input borders */
   --kbd-border: #5a5855; /* key-letter borders */
   --text: #e8e6e3; /* main text */
-  --text-dim: #a8a6a2; /* secondary text */
-  --text-soft: #8a8885; /* the command description */
-  --text-faint: #6b6a67; /* muted text */
+  --text-dim: #b8b6b2; /* secondary text */
+  --text-faint: #9a9894; /* muted text; at least 4.5:1 on each background above (styles.test.ts) */
   --accent: #d97757; /* waiting, key letters, focus, primary button, the question form's cursor */
   --choice: #b8406a; /* the waiting dot of a question or a plan; the tray icon repeats it (main/tray-icon.ts) */
   --accent-tint: #d977572e; /* the pending-count badge */
-  --danger: #e0796b; /* warnings, errors, removed diff lines, the overlay's border at a usage limit */
-  --danger-tint: #e0796b1a; /* removed diff lines */
-  --danger-tint-strong: #e0796b33; /* escaped invisible characters */
+  --danger: #ff5f5f; /* warnings, errors, removed diff lines, the overlay's border at a usage limit */
+  --danger-tint: #ff5f5f1a; /* removed diff lines */
+  --danger-tint-strong: #ff5f5f33; /* escaped invisible characters */
   --warning: #e3b341; /* released marker, line count, setup warnings, the due tag */
   --warning-tint: #e3b3411f; /* the due tag */
   --info: #7aa2c4; /* working marker, seen done marker, subagent description */
@@ -83,7 +82,7 @@ body {
 .marker.tone-done { color: var(--success); }
 .marker.tone-seen { color: var(--info); }
 .marker.tone-failed { color: var(--danger); }
-.marker.tone-failed-seen { color: var(--text-soft); }
+.marker.tone-failed-seen { color: var(--text-faint); }
 .marker.tone-limit { color: var(--limit); }
 .marker.tone-idle { color: var(--text-faint); }
 
@@ -389,9 +388,9 @@ body {
   color: var(--text);
 }
 /* It stands above the command (DecisionContent): the gap below it comes from the command's top margin. */
-.decision-description { margin: 8px 0 0; color: var(--text-soft); }
+.decision-description { margin: 8px 0 0; color: var(--text-dim); }
 /* The host of an MCP server's link: it wraps, so the end of a long host (the part that counts) shows. */
-.decision-link { margin: 8px 0 0; color: var(--text-soft); overflow-wrap: anywhere; }
+.decision-link { margin: 8px 0 0; color: var(--text-dim); overflow-wrap: anywhere; }
 /* A git call's plain line (git-explain.ts): quieter than the description (smaller, fainter, the
    lines of one command close together), since a command can make many git calls. A dangerous one is
    a `.decision-warning` instead and stays loud. */
@@ -571,7 +570,7 @@ body {
 .setup-tabs { display: flex; gap: 4px; margin: 0 0 10px; border-bottom: 1px solid var(--border); }
 .setup button.setup-tab { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--text-dim); }
 .setup button.setup-tab.active { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
-.setup h3 { margin: 6px 0 2px; font-size: 12px; font-weight: 600; color: var(--text-soft); }
+.setup h3 { margin: 6px 0 2px; font-size: 12px; font-weight: 600; color: var(--text-dim); }
 .rules-list { margin: 0; padding: 0; list-style: none; }
 .rules-rule { border-top: 1px solid var(--border); }
 .rules-rule:first-child { border-top: none; }
