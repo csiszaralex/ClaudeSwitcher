@@ -12,7 +12,7 @@
   --text-dim: #b8b6b2; /* secondary text */
   --text-faint: #9a9894; /* muted text; at least 4.5:1 on each background above (styles.test.ts) */
   --accent: #d97757; /* waiting, key letters, focus, primary button, the question form's cursor */
-  --choice: #b8406a; /* the waiting dot of a question or a plan; the tray icon repeats it (main/tray-icon.ts) */
+  --choice: #b8406a; /* the waiting mark of a question, a plan, a form or a link; the tray icon repeats it (main/tray-icon.ts) */
   --accent-tint: #d977572e; /* the pending-count badge */
   --danger: #ff5f5f; /* warnings, errors, removed diff lines, the overlay's border at a usage limit */
   --danger-tint: #ff5f5f1a; /* removed diff lines */
@@ -71,9 +71,11 @@ body {
 
 /* Only the selection has a background and the bar on the left: no state of a row may look like it. */
 .session.selected, .excluded-header.selected { background: var(--raised); box-shadow: inset 3px 0 0 var(--accent); }
-/* The status marker (session-marker.ts): the shape differs besides the color, except between the
-   yes/no and the choice dot, which tell the kind of the request. */
-.marker { cursor: default; }
+/* The status marker (session-marker.ts): the shape differs besides the color, except between a seen and
+   an unseen finish. The two that wait for the user are drawn larger, without making the row taller. */
+.marker { cursor: default; text-align: center; }
+.marker.tone-waiting { transform: translateY(-1px) scale(1.6); }
+.marker.tone-choice { transform: scale(1.2); }
 .marker.tone-waiting { color: var(--accent); }
 .marker.tone-choice { color: var(--choice); }
 .marker.tone-released { color: var(--warning); }
@@ -284,11 +286,16 @@ body {
 .tasks-output { background: var(--bg); }
 .tasks-stop.confirm { color: var(--accent); }
 
-/* The key help (?, KeyHelp.tsx) in place of the list: the groups in two columns, each line the keys
-   and what they do; it scrolls with the peek's keys only if it does not fit. */
+/* The key help (?, KeyHelp.tsx) in place of the list: the markers' legend, then the groups in two
+   columns, each line the keys and what they do. The body scrolls with the peek's keys if it does not fit;
+   the columns are inside it, because in a box of fixed height they would overflow to the side. */
 .key-help { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .key-help-head { flex: none; padding: 8px 14px; border-bottom: 1px solid var(--raised); font-weight: 600; }
-.key-help-body { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 14px 8px; columns: 2; column-gap: 20px; font-size: 12px; }
+.key-help-body { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 14px 8px; font-size: 12px; }
+.key-help-columns { columns: 2; column-gap: 20px; }
+.key-help-markers { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 20px; margin: 0; }
+.key-help-marker { display: grid; grid-template-columns: 16px 1fr; gap: 8px; }
+.key-help-marker dd { margin: 0; color: var(--text-dim); }
 .key-help-group { break-inside: avoid; padding-top: 6px; }
 .key-help-group-title { margin: 0 0 3px; color: var(--accent); font-size: 12px; font-weight: 600; }
 .key-help-lines { margin: 0; }

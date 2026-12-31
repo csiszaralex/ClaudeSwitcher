@@ -2454,6 +2454,7 @@ describe('the key help (?)', () => {
     await user.keyboard('?')
     expect(help()?.getAttribute('aria-label')).toBe('Billentyűk')
     expect(help()?.textContent).toContain('ugrás a sessionhöz')
+    expect(help()?.querySelector('.tone-choice')?.nextElementSibling?.textContent).toBe('Kérdés, terv, űrlap vagy link vár rád')
     expect(rows()).toEqual([])
     expect(statusHint()).toContain('Bezárás: ? vagy Esc')
 

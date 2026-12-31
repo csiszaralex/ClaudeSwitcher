@@ -4,7 +4,7 @@ import { PERMISSION_RELEASE_AFTER_MS } from '@claudeswitcher/core/browser'
 import { useBuiltInLanguage } from '../main/language-testing.js'
 import { sessionHost } from '../shared/request-source.js'
 import type { SeenFinish } from '../shared/session-finished.js'
-import { hasRemoteControl, outsideAppMessage, releasedMessage, statusMarker, unreadableMessage } from './session-marker.js'
+import { hasRemoteControl, markerLegend, outsideAppMessage, releasedMessage, statusMarker, unreadableMessage } from './session-marker.js'
 
 const SESSION_ID = '6f1c2a3e-0000-4000-8000-000000000031'
 const session = (status: Status, stoppedAt?: number): { sessionId: string; status: Status; stoppedAt?: number | undefined } => ({
@@ -143,6 +143,7 @@ describe('statusMarker', () => {
   it('gives every state its own glyph and a Hungarian tooltip', () => {
     const markers = [
       statusMarker(session('waiting'), [], NONE_SEEN, []),
+      statusMarker(session('waiting'), [{ released: false, kind: 'plan' as const }], NONE_SEEN, []),
       statusMarker(session('waiting'), [{ released: true, kind: 'tool' as const }], NONE_SEEN, []),
       statusMarker(session('working'), [], NONE_SEEN, []),
       statusMarker(session('idle', 1), [], NONE_SEEN, []),
@@ -153,6 +154,17 @@ describe('statusMarker', () => {
     // A color-blind user must tell them apart too: the glyph's shape differs, not just its color.
     expect(new Set(markers.map((m) => m.glyph)).size).toBe(markers.length)
     for (const marker of markers) expect(marker.title.trim()).not.toBe('')
+  })
+})
+
+describe('markerLegend', () => {
+  it('names every marker once, with the text its row shows', () => {
+    const legend = markerLegend()
+    expect(new Set(legend.map((line) => line.tone)).size).toBe(11)
+    expect(legend).toHaveLength(11)
+    expect(legend[0]).toEqual({ tone: 'waiting', glyph: '●', text: 'Engedélyre vár' })
+    expect(legend[1]).toEqual({ tone: 'choice', glyph: '◉', text: 'Kérdés, terv, űrlap vagy link vár rád' })
+    expect(legend[2]).toEqual({ tone: 'released', glyph: '◆', text: 'Már csak a sessionben dönthető el' })
   })
 })
 

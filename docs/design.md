@@ -1247,7 +1247,7 @@ A server can ask the user to open a link, for example to approve a change with a
 - **A opens it** in the browser and the overlay hides; the row gets the tag `megnyitva`. On the first
   show after that the row is selected, and **A is now "done"** (`accept`). It is armed again after the
   opening, so a double A cannot say done. O opens the link again, D declines.
-- **The colour** (the owner's request): burgundy, a choice, until the link is opened, since it is more
+- **The colour** (the owner's request): burgundy, a choice (◉ since 2026-12-31, ● before), until the link is opened, since it is more
   than a yes or a no; then orange, since only "done" is left (`shared/request-kind.ts`
   `asksForChoice`). A form or a link open in Claude Code's own card is burgundy too: the registry's
   `waitingFor: "input needed"` tells (`INPUT_NEEDED`). That value was measured only for these; if
