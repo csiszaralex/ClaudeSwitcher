@@ -156,7 +156,7 @@ describe('question request', () => {
       }),
     )
     expect(html).toContain('<pre class="decision-summary">Which one?</pre>')
-    expect(html).toContain('Az app elengedte.')
+    expect(html).toContain('Itt már nem dönthető el.')
   })
 
   it('offers the deny button by its full label when the questions cannot be read', () => {
@@ -372,7 +372,7 @@ describe('the rule box', () => {
     const html = render(bashDecision())
     // The title first, then the buttons in a row of their own: the CSS puts that row under the title.
     const box =
-      /<div class="rule-group" role="group" aria-label="Szabály"><span class="rule-group-title">Szabály<\/span><div class="rule-group-buttons">(.*?)<\/div><\/div>/.exec(
+      /<div class="rule-group" role="group" aria-label="Engedélyezés szabállyal"><span class="rule-group-title">Engedélyezés szabállyal<\/span><div class="rule-group-buttons">(.*?)<\/div><\/div>/.exec(
         html,
       )
     expect(box).not.toBeNull()

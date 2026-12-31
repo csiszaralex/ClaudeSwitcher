@@ -33,7 +33,7 @@ export interface StateRelay {
  *   list the moment it appears: its `shown` handler selects from the list it already holds
  *   (`selectOnShow`), so a state sent only on `shown` could arrive after that selection.
  * - The heartbeat (`tick`) only while the overlay shows (`isVisible`). It comes after every scan
- *   (`POLL_INTERVAL_MS`) and changes only the status bar's "ellenőrizve" time, which a hidden
+ *   (`POLL_INTERVAL_MS`) and changes only the status bar's "lista frissítve" time, which a hidden
  *   overlay does not show; skipping it spares the hidden page a render every scan. The latest one
  *   is kept and goes out on `beforeShown`, so the time is right from the first frame.
  */

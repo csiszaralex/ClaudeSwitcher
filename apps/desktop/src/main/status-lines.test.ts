@@ -30,7 +30,7 @@ describe('statusLines', () => {
       'Utolsó hook: egy percen belül',
       'Utolsó beolvasás: egy percen belül',
       'Claude Code: 2.1.330',
-      'Indítás óta: eldobott rekord 0, ismeretlen értesítés 0, új verzió 0, nyugtázatlan döntés 0, lezárt kérés 0, elengedett 0',
+      'Indítás óta: eldobott rekord 0, ismeretlen értesítés 0, új verzió 0, nyugtázatlan döntés 0, lezárt kérés 0, itt lejárt vagy átadott 0',
     ])
   })
 
@@ -73,7 +73,7 @@ describe('statusLines', () => {
     diagnostics.record({ kind: 'closed', reason: 'tool-ran' })
     diagnostics.record({ kind: 'closed', reason: 'host-lost' })
     expect(statusLines(input({ counts: diagnostics.totals() }))[6]).toBe(
-      'Indítás óta: eldobott rekord 1, ismeretlen értesítés 0, új verzió 0, nyugtázatlan döntés 0, lezárt kérés 2, elengedett 1',
+      'Indítás óta: eldobott rekord 1, ismeretlen értesítés 0, új verzió 0, nyugtázatlan döntés 0, lezárt kérés 2, itt lejárt vagy átadott 1',
     )
   })
 })

@@ -42,7 +42,7 @@ const rowOf = (tone: MarkerTone, tasks: BackgroundTaskView[] | undefined) => ({
 describe('taskTag', () => {
   it('shows on the rows whose turn is over: ✓ green or blue, ○ and ◷', () => {
     for (const tone of ['done', 'seen', 'idle', 'limit'] as const) {
-      expect(taskTag(rowOf(tone, [TASK, AGENT]))).toEqual({ text: 'háttér 2', title: '2 háttérfeladat fut még. Részletek: →' })
+      expect(taskTag(rowOf(tone, [TASK, AGENT]))).toEqual({ text: 'még fut: 2', title: '2 háttérfeladat fut még. Részletek: →' })
     }
   })
 
@@ -57,7 +57,7 @@ describe('taskTag', () => {
 
   it('has its texts in English too', () => {
     useBuiltInLanguage('en')
-    expect(taskTag(rowOf('idle', [TASK]))).toEqual({ text: 'background 1', title: '1 background task is still running. Details: →' })
+    expect(taskTag(rowOf('idle', [TASK]))).toEqual({ text: 'still running: 1', title: '1 background task is still running. Details: →' })
   })
 })
 

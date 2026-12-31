@@ -1094,7 +1094,7 @@ export function App({
     // What an app rule allowed since the last own prompt: a neutral tag only, never the mode's look.
     const ruleAllows = autoAccept.rules.get(row.sessionId)
     const rowHold = hold?.sessionId === row.sessionId ? hold : undefined
-    // The grey `háttér N` tag of a session whose turn is over but runs background tasks (background-tasks.ts).
+    // The grey `még fut: N` tag of a session whose turn is over but runs background tasks (background-tasks.ts).
     const tasksTag = taskTag(row)
     const session = row.session
     return (

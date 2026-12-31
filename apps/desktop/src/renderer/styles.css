@@ -117,7 +117,7 @@ body {
 }
 /* The tags of a row's exclusion, such as `kizárt` (list-cleanup.ts `exclusionTags`), the neutral
    tag of what an app rule allowed (app-rule-tag.ts `ruleTagText`): no mode, so not the green `auto` tag,
-   and the `háttér N` tag of a session's running background tasks (background-tasks.ts `taskTag`). */
+   and the `még fut: N` tag of a session's running background tasks (background-tasks.ts `taskTag`). */
 .excluded-tag,
 .rule-tag,
 .task-tag {
